@@ -160,7 +160,7 @@ class AppLifecycleNotifier extends StateNotifier<AppLifecycleState>
     } catch (error, stack) {
       AppLog.swallowed(
         LogTag.platform,
-        'Could not ask the window whether it is minimised; trusting the focus',
+        'Could not ask the window whether it is minimized; trusting the focus',
         error,
         stack,
       );

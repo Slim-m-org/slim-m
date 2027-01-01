@@ -10,7 +10,7 @@ import '../../../sync/providers/sync_failure.dart';
 
 /// What a person is told for [SyncFailure.refused] with channels on screen.
 const refusedSignInSentence =
-    'This Space does not recognise your sign-in right now. The app keeps '
+    'This Space does not recognize your sign-in right now. The app keeps '
     'trying; if this stays, sign in again. Your drafts are kept.';
 
 /// Shown above the channel list while there is one; an empty rail says it in the list's place.

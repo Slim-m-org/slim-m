@@ -141,6 +141,7 @@ impl Entry {
             visibility: None,
             activities: Default::default(),
             devices: Default::default(),
+            screens: Default::default(),
             beat: None,
         }
     }

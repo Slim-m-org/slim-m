@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+name: video-transcoder-ci
+
+# The optional video transcoder (decision 0180) is its own Cargo workspace; see docs/ci.md.
+on:
+  pull_request:
+    paths:
+      - "crates/slimm-video-transcoder/**"
+      - "docker/video-transcoder*"
+      - "scripts/video-transcoder-image-smoke.sh"
+      - ".github/workflows/video-transcoder-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "crates/slimm-video-transcoder/**"
+      - "docker/video-transcoder*"
+      - "scripts/video-transcoder-image-smoke.sh"
+      - ".github/workflows/video-transcoder-ci.yml"
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: video-transcoder-ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: crates/slimm-video-transcoder
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
+        with:
+          components: rustfmt, clippy
+          cache-workspaces: crates/slimm-video-transcoder
+          cache-shared-key: video-transcoder-ci
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  image:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4
+      - uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
+        with:
+          context: .
+          file: docker/video-transcoder.Dockerfile
+          push: false
+          load: true
+          tags: slimm-video-transcoder:smoke
+          cache-from: type=gha,scope=video-transcoder-amd64
+      - name: the finished image makes a video smaller
+        run: bash scripts/video-transcoder-image-smoke.sh slimm-video-transcoder:smoke

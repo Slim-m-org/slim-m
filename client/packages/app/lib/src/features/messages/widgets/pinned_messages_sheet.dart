@@ -214,6 +214,7 @@ class _PinnedMessageRowState extends ConsumerState<PinnedMessageRow>
             messageId: pin.message.id,
             content: pin.message.content,
             attachments: pin.message.attachments,
+            mentions: pin.message.copiedMentions,
           ),
           trailing: mayUnpin
               ? AppIconButton(

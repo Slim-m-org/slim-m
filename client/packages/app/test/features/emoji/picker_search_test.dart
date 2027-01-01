@@ -5,6 +5,7 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_api/api.dart' show CustomEmoji;
 import 'package:slimm_app/src/features/emoji/widgets/emoji_catalog.dart';
 
 List<String> _names(String query) => [
@@ -52,5 +53,25 @@ void main() {
       names.indexOf('heart with arrow'),
       lessThan(names.indexOf('smiling face with hearts')),
     );
+  });
+
+  test('a custom emoji is found by the name it had with spaces', () {
+    const cat = CustomEmoji(
+      id: 'e1',
+      name: 'wavy_cat',
+      uploaderId: null,
+      createdAt: 1,
+    );
+    List<PickerEmoji> found(String query) => pickerResults(
+      query: query,
+      category: EmojiCategory.custom,
+      recent: const [],
+      custom: const [cat],
+    );
+    for (final query in ['Wavy cat', 'wavy-cat', ':wavy_cat:', 'vy ca']) {
+      expect(found(query).first.label, contains('wavy_cat'), reason: query);
+      expect(emojiNameMatches('wavy_cat', query), isTrue, reason: query);
+    }
+    expect(emojiNameMatches('wavy_cat', 'cat wavy'), isFalse);
   });
 }

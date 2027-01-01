@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../providers/join_checks_provider.dart';
 import '../providers/settings_actions.dart';
 import '../providers/space_settings.dart';
 import 'optimistic_setting_row.dart';
@@ -26,9 +27,13 @@ class JoinPolicyRow extends StatelessWidget {
       OptimisticSettingRow<api.SpaceSettings, api.JoinPolicy>(
         source: spaceSettingsProvider,
         read: (settings) => settings.joinPolicy,
-        write: (container, _, policy) => container
-            .read(settingsActionsProvider)
-            .setSpaceSettings(api.SpaceSettingsUpdate(joinPolicy: policy)),
+        write: (container, _, policy) async {
+          await container
+              .read(settingsActionsProvider)
+              .setSpaceSettings(api.SpaceSettingsUpdate(joinPolicy: policy));
+          // The check for banned people can follow who may join.
+          container.invalidate(joinChecksProvider);
+        },
         whatFailed: 'change who can join',
         loading: const AppListRow(label: _rowLabel, meta: 'Loading…'),
         loadError: 'Could not load who can join.',

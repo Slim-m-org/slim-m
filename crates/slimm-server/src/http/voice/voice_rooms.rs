@@ -20,6 +20,7 @@ use super::super::messages::parse_uuid;
 use super::super::names::validate_name;
 use super::super::new_account::{self, Act};
 use super::super::write_refusal;
+use crate::arrange::Arrange as _;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -202,6 +203,21 @@ pub(crate) async fn check_join(
     }
 }
 
+/// [`check_join`] for a device whose call is on record: a lock keeps newcomers out, never
+/// somebody whose connection dropped.
+pub(super) async fn check_rejoin(
+    state: &AppState,
+    channel: &Channel,
+    user: UserId,
+) -> Result<(), ApiError> {
+    match join_refused(&state.store, &state.voice, channel, user).await {
+        Ok(None | Some(JoinRefused::Locked)) => Ok(()),
+        Ok(Some(refused)) => Err(refusal(refused)),
+        Err(VoiceError::Unavailable) => Ok(()),
+        Err(VoiceError::Internal(err)) => Err(err.into()),
+    }
+}
+
 /// What somebody a call takes no more of reads.
 pub(super) fn refusal(refused: JoinRefused) -> ApiError {
     match refused {
@@ -232,7 +248,7 @@ pub(crate) async fn past_user_limit(state: &AppState, channel_id: ChannelId, use
         .iter()
         .map(|p| (p.joined_at_ms.unwrap_or(0), p.sid.as_str(), p.user_id.0))
         .collect();
-    order.sort_unstable();
+    order.arrange();
     order.dedup_by_key(|entry| entry.2);
     let rank = order.iter().position(|entry| entry.2 == user.0);
     rank.is_some_and(|rank| rank as i64 >= channel.room.user_limit)

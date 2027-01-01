@@ -12,7 +12,7 @@
 //! `/reports/history` (`store/moderation_history.rs`) reads it over HTTP,
 //! merged with resolved reports into one feed.
 
-use super::{Store, now_ms};
+use super::{Channel, NEUTRAL_ROOM_NAME, Store, now_ms};
 use crate::ids::{ChannelId, MessageId, UserId};
 
 /// Every act the audit log records. The table's own CHECK no longer lists
@@ -53,11 +53,14 @@ pub(crate) enum ModerationAction {
     ClaimRequestDecline,
     JoinAccept,
     JoinDecline,
+    VoiceAccessLost,
+    HostResetCode,
+    HostSecondStepOff,
 }
 
 impl ModerationAction {
     #[cfg(test)]
-    pub(crate) const ALL: [Self; 33] = [
+    pub(crate) const ALL: [Self; 36] = [
         Self::Remove,
         Self::Kick,
         Self::Restore,
@@ -91,6 +94,9 @@ impl ModerationAction {
         Self::ClaimRequestDecline,
         Self::JoinAccept,
         Self::JoinDecline,
+        Self::VoiceAccessLost,
+        Self::HostResetCode,
+        Self::HostSecondStepOff,
     ];
 
     pub(crate) fn as_str(self) -> &'static str {
@@ -128,6 +134,9 @@ impl ModerationAction {
             Self::ClaimRequestDecline => "claim_request_decline",
             Self::JoinAccept => "join_accept",
             Self::JoinDecline => "join_decline",
+            Self::VoiceAccessLost => "voice_access_lost",
+            Self::HostResetCode => "host_reset_code",
+            Self::HostSecondStepOff => "host_second_step_off",
         }
     }
 }
@@ -215,12 +224,26 @@ pub(super) async fn record_system_moderation_audit(
 }
 
 impl Store {
-    /// Writes down that `actor` disconnected `subject` from a call; `channel` names where.
+    /// What a call line keeps of its channel: the id, for each reader to be shown the name they may
+    /// see. A temporary room is named after its owner and the log outlives the account, so its
+    /// lobby stands for it, or the neutral name once that is gone.
+    pub(crate) async fn logged_place(&self, channel: &Channel) -> anyhow::Result<String> {
+        if !channel.room.is_room() {
+            return Ok(channel.id.0.to_string());
+        }
+        let lobby = match channel.room.lobby_id {
+            Some(id) => self.channel(id).await?,
+            None => None,
+        };
+        Ok(lobby.map_or_else(|| NEUTRAL_ROOM_NAME.to_owned(), |c| c.id.0.to_string()))
+    }
+
+    /// Writes down that `actor` disconnected `subject` from a call; `place` is [`Self::logged_place`] of it.
     pub async fn record_voice_kick(
         &self,
         actor: UserId,
         subject: UserId,
-        channel: Option<&str>,
+        place: Option<&str>,
     ) -> anyhow::Result<()> {
         let mut tx = self.begin_write().await?;
         record_moderation_audit(
@@ -229,7 +252,7 @@ impl Store {
                 actor_id: actor,
                 subject_id: subject,
                 action: ModerationAction::VoiceKick,
-                reason: channel,
+                reason: place,
                 until: None,
                 created_at: now_ms(),
             },
@@ -237,6 +260,40 @@ impl Store {
         .await?;
         tx.commit().await?;
         Ok(())
+    }
+
+    /// Writes down that a change of permissions ended `subject`'s place on the call in
+    /// `channel_id`; `true` if it did. Nothing for what has a line of its own (a removal, a
+    /// timeout), for a channel that is gone or a direct message, or twice within a minute.
+    pub async fn record_voice_access_lost(
+        &self,
+        subject: UserId,
+        channel_id: ChannelId,
+    ) -> anyhow::Result<bool> {
+        let action = ModerationAction::VoiceAccessLost.as_str();
+        let now = now_ms();
+        let place = match self.channel(channel_id).await? {
+            Some(channel) => self.logged_place(&channel).await?,
+            None => return Ok(false),
+        };
+        let written = sqlx::query!(
+            "INSERT INTO moderation_audit_log (subject_id, action, reason, created_at)
+             SELECT u.id, ?3, ?5, ?4 FROM users u JOIN channels c ON c.id = ?2
+              WHERE u.id = ?1 AND u.deleted_at IS NULL
+                AND c.deleted_at IS NULL AND c.kind != 'dm'
+                AND NOT EXISTS (SELECT 1 FROM space_removals WHERE user_id = ?1)
+                AND NOT EXISTS (SELECT 1 FROM member_timeouts WHERE user_id = ?1 AND until > ?4)
+                AND NOT EXISTS (SELECT 1 FROM moderation_audit_log
+                                 WHERE subject_id = ?1 AND action = ?3 AND created_at > ?4 - 60000)",
+            subject,
+            channel_id,
+            action,
+            now,
+            place
+        )
+        .execute(&self.writer)
+        .await?;
+        Ok(written.rows_affected() > 0)
     }
 
     /// Writes down that `actor` moved `subject` between two calls; `route` is "<from id> to <to id>".
@@ -310,6 +367,9 @@ mod tests {
                 ModerationAction::ClaimRequestDecline => 30,
                 ModerationAction::JoinAccept => 31,
                 ModerationAction::JoinDecline => 32,
+                ModerationAction::VoiceAccessLost => 33,
+                ModerationAction::HostResetCode => 34,
+                ModerationAction::HostSecondStepOff => 35,
             }
         }
         let mut seen = vec![false; ModerationAction::ALL.len()];

@@ -179,6 +179,16 @@ String formatCallRecapLength(Duration d) {
 String formatClipLength(int durationMs) =>
     '${((durationMs < 0 ? 0 : durationMs) / 1000).toStringAsFixed(1)} s';
 
+/// "about 3 minutes": what is known this roughly should not look exact.
+String roughTime(int seconds) {
+  if (seconds < 60) return 'less than a minute';
+  final minutes = (seconds / 60).round();
+  if (minutes < 90) return 'about ${countOf(minutes, 'minute', 'minutes')}';
+  final hours = (minutes / 60).round();
+  if (hours < 48) return 'about ${countOf(hours, 'hour', 'hours')}';
+  return 'about ${countOf((hours / 24).round(), 'day', 'days')}';
+}
+
 /// `1.2 MB`, `2 GB`: whole bytes, one decimal from KB up that a whole value
 /// drops, in binary steps to TB. The one byte-size label on every screen.
 String formatByteSize(int bytes) {
@@ -203,3 +213,7 @@ String formatCount(int n) {
   }
   return buffer.toString();
 }
+
+/// `1 channel`, `1,204 channels`.
+String countOf(int n, String one, String many) =>
+    '${formatCount(n)} ${n == 1 ? one : many}';

@@ -15,6 +15,7 @@ use crate::media::compress::{self, Compressed, Policy};
 use crate::media::{
     self, PendingAttachment, PreparedAttachment, PreparedSession, UploadedFile, Uploads,
 };
+use crate::store::smaller::PICTURE_STEP;
 use crate::store::{AttachmentSummary, KeptOriginal};
 
 /// Where the bytes as uploaded wait, until they are kept as the original or dropped.
@@ -86,6 +87,8 @@ pub(super) struct Replacement {
     original: Option<KeptOriginal>,
     /// The kept original with its metadata removed, when removing it changed the bytes.
     original_bytes: Option<Vec<u8>>,
+    /// It was made smaller, so no pass over the stored files does it again.
+    is_seen: bool,
 }
 
 /// A stored file's replacement bytes, and the stripped original to keep beside them.
@@ -124,7 +127,8 @@ pub(super) async fn prepare(
     } else {
         None
     };
-    let kept = compressed.is_some() && settings.keep_original;
+    let is_seen = compressed.is_some();
+    let kept = is_seen && settings.keep_original;
     let prepared = match compressed {
         Some(prepared) => prepared,
         None => match strip_only(state, received, size, prefix, policy.metadata).await? {
@@ -152,6 +156,7 @@ pub(super) async fn prepare(
         hex_id,
         original,
         original_bytes,
+        is_seen,
     }))
 }
 
@@ -314,6 +319,7 @@ impl Replacement {
             filename,
             original,
             original_bytes,
+            is_seen,
         } = self;
         let size = i64::try_from(compressed.bytes.len()).unwrap_or(i64::MAX);
         let kept = original.as_ref().map_or(0, |o| o.size);
@@ -396,6 +402,9 @@ impl Replacement {
                     .await?;
             }
         }
+        if is_seen {
+            state.store.note_looked_at(&sha256, PICTURE_STEP).await?;
+        }
         drop(placing);
         state
             .media
@@ -408,6 +417,8 @@ impl Replacement {
             spoiler: false,
             voice: None,
             transcript: None,
+            video: None,
+            gif: None,
             original: state.store.original_info_of(&sha256, uploader).await?,
         })
     }

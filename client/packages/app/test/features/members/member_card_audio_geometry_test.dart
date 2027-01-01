@@ -45,19 +45,19 @@ void main() {
 
         final edge = tester.getRect(_rowIcon('Mute for me')).left;
         for (final finder in [
-          find.text('Volume for you'),
+          find.text('Voice volume'),
           find.text('Stream volume'),
           _rowIcon('Mute stream sound'),
         ]) {
           expect(tester.getRect(finder).left, moreOrLessEquals(edge));
         }
 
-        final voice = tester.getRect(_slider('Volume for you'));
+        final voice = tester.getRect(_slider('Voice volume'));
         final screen = tester.getRect(_slider('Stream volume'));
         expect(screen.left, moreOrLessEquals(voice.left));
         expect(screen.right, moreOrLessEquals(voice.right));
         if (scale == 1.0) {
-          for (final label in ['Volume for you', 'Stream volume']) {
+          for (final label in ['Voice volume', 'Stream volume']) {
             expect(
               tester.getRect(find.text(label)).center.dy,
               moreOrLessEquals(

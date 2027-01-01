@@ -11,6 +11,7 @@ use crate::blob_seal_sweep::{
     PassOutcome, SweepSettings, SweepState, recorded_size, run_blob_seal_pass,
 };
 use crate::data_key::DataKey;
+use crate::media::originals::{ORIGINAL_SUFFIX, SMALL_SUFFIX};
 use crate::media::together::PlainBlob;
 use crate::media::{Media, Sealing};
 use crate::store::Store;
@@ -45,6 +46,7 @@ pub(super) async fn ahead(folder: &Path, ready: &Path, key: &DataKey) -> anyhow:
 async fn in_groups(store: &Store, media: &Media) -> anyhow::Result<()> {
     let mut group = Group::default();
     for (sha256, attachment, original) in store.unsealed_attachments(i64::MAX).await? {
+        let is_small = store.is_stored_small(&sha256).await?;
         for is_original in [false, true] {
             let wanted = if is_original { original } else { attachment };
             let size = recorded_size(store, &sha256, is_original).await?;
@@ -55,7 +57,11 @@ async fn in_groups(store: &Store, media: &Media) -> anyhow::Result<()> {
             group.bytes += size;
             group.blobs.push(PlainBlob {
                 sha256,
-                is_original,
+                suffix: match (is_original, is_small) {
+                    (true, _) => ORIGINAL_SUFFIX,
+                    (false, true) => SMALL_SUFFIX,
+                    (false, false) => "",
+                },
                 size,
             });
             if group.blobs.len() >= GROUP || group.bytes >= GROUP_BYTES {

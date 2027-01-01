@@ -7,12 +7,15 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_api/api.dart' show UserProfile;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../layout/stage_fit_side.dart' show stageSideTallestAspect;
 import 'call_facts.dart';
 import 'call_tile_backdrop.dart';
 import 'call_tile_badges.dart';
+import 'connection_card.dart';
 import 'call_tile_label.dart';
 import 'call_tile_parts.dart';
 import 'raised_hand_pill.dart';
@@ -24,13 +27,24 @@ import '../../members/widgets/user_avatar.dart';
 import '../providers/bot_in_call.dart';
 import 'video_label_pill.dart';
 
+export 'connection_card.dart' show poorConnectionBadgeKey;
 export 'call_tile_badges.dart'
     show
         deafenedBadgeKey,
         hearsBadgeKey,
-        poorConnectionBadgeKey,
-        poorConnectionLabel,
-        poorConnectionMessage;
+        poorConnectionColor,
+        poorConnectionLabel;
+
+/// What an encrypted call does to one person's tile.
+enum TilePrivacy {
+  fine(null),
+  connecting('Connecting'),
+  unheard("Can't be heard");
+
+  const TilePrivacy(this.caption);
+
+  final String? caption;
+}
 
 /// The caption a tile shows while its camera is on but has no frame yet.
 const cameraStartingKey = Key('call_tile_camera_starting');
@@ -49,6 +63,13 @@ const double kCallTileMaxWidth = 320;
 /// The tile's height as a fraction of its width: 320x200 at the ceiling.
 const double _kCallTileAspect = 0.625;
 
+/// The shape a call tile's own picture is cropped to: a tile as it is where nothing else needs its room.
+const double kCallTilePictureAspect = 1 / _kCallTileAspect;
+
+/// The narrowest and the widest tile a call commonly lays out; a picture shows less of itself on both.
+const double kCallTileNarrowestAspect = stageSideTallestAspect;
+const double kCallTileWidestAspect = 2.2;
+
 /// One participant as a tile: a large avatar with the speaking ring, the
 /// name beneath, and the mute or share state as a small badge - or, once a
 /// camera is actually on, the live feed in place of the avatar. [cameraView]
@@ -66,19 +87,31 @@ class CallParticipantTile extends StatelessWidget {
     this.height,
     this.contextMenuItemsBuilder,
     this.poorConnection = false,
+    this.connectionUnclear = false,
+    this.privacy = TilePrivacy.fine,
     this.shareHidden = false,
     this.isBot = false,
     this.cameraHidden = false,
     this.marks = const [],
+    this.profile,
   });
 
   final VoiceParticipant participant;
+
+  /// Whose ground to draw, for a preview in settings; null looks the participant up.
+  final UserProfile? profile;
 
   /// Whether this is a bot; the tile then says so, and whether it hears the call.
   final bool isBot;
 
   /// Whether this person's audio is breaking up; the tile then says so quietly.
   final bool poorConnection;
+
+  /// Whether the cause cannot be told, so the tile blames nobody.
+  final bool connectionUnclear;
+
+  /// Whether an encrypted call leaves them unheard here.
+  final TilePrivacy privacy;
 
   /// Whether this person is sharing a screen the viewer stopped watching.
   final bool shareHidden;
@@ -137,8 +170,9 @@ class CallParticipantTile extends StatelessWidget {
         fact.word.toLowerCase(),
       ],
       if (!participant.isMuted && !participant.isDeafened) 'microphone on',
+      if (privacy.caption case final caption?) caption.toLowerCase(),
       if (_botHears) 'can hear this call',
-      if (poorConnection) poorConnectionLabel(participant),
+      if (poorConnection) poorConnectionLabel(unclear: connectionUnclear),
       if (participant.isSpeaking) 'speaking',
       if (participant.isScreenSharing)
         shareHidden ? 'sharing their screen, hidden' : 'sharing their screen',
@@ -151,6 +185,9 @@ class CallParticipantTile extends StatelessWidget {
   bool get _pending => participant.presence == CallPresence.connecting;
 
   bool get _botHears => botHears(participant, isBot: isBot);
+
+  /// What the corner says of somebody the call does not vouch for, or whom its encryption leaves unheard.
+  String? get _awayCaption => participant.awayWord ?? privacy.caption;
 
   /// A live feed is only worth showing - and expanding - while the flag it
   /// answers for is itself true; a stale `cameraView` handed down the frame
@@ -278,9 +315,7 @@ class CallParticipantTile extends StatelessWidget {
           ),
         Positioned.fill(
           child: dimmed(
-            Stack(
-              children: callTileBadges(participant, room: room, state: state),
-            ),
+            CallTileBadges(participant: participant, room: room, state: state),
           ),
         ),
       ],
@@ -322,7 +357,7 @@ class CallParticipantTile extends StatelessWidget {
   /// What the tile says about its own state, or null when it has nothing to say.
   Widget? _stateCaption(Color onFace, {required bool feed}) {
     final style = AppText.caption.copyWith(color: onFace);
-    if (participant.awayWord case final caption?) {
+    if (_awayCaption case final caption?) {
       return Text(
         caption,
         maxLines: 1,
@@ -339,6 +374,7 @@ class CallParticipantTile extends StatelessWidget {
   Widget _body(AppTokens tokens, CallTileLayout layout, TextScaler textScaler) {
     Widget backdrop({required bool feed}) => CallTileBackdrop(
       identity: participant.identity,
+      profile: profile,
       behindCamera: _showsCamera,
       builder: (_, ground) => _face(
         tokens,
@@ -359,7 +395,7 @@ class CallParticipantTile extends StatelessWidget {
     final layout = CallTileLayout.of(
       width: width,
       height: height,
-      hasCaption: participant.awayWord != null || _showsCamera,
+      hasCaption: _awayCaption != null || _showsCamera,
       touch: AppTouchTargets.of(context),
       marks: marks,
       hears: _botHears && !_showsCamera,
@@ -398,12 +434,22 @@ class CallParticipantTile extends StatelessWidget {
           ),
         ),
         // Outside the tile's own semantics and tap target, so each is its own button.
+        if (poorConnection && !participant.isLocal && !_pending)
+          Positioned(
+            left: AppSpacing.s8,
+            top: tileBadgeTop(
+              context,
+              _height - layout.labelBand - kTileBadgeSize,
+            ),
+            child: PoorConnectionBadge(participant: participant, tile: context),
+          ),
         if (marks.isNotEmpty)
           CallTileMarks(
             participant: participant,
             marks: marks,
             layout: layout,
             poorConnection: poorConnection,
+            height: height,
           ),
       ],
     );

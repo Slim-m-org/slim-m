@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use axum::http::StatusCode;
-use axum::{Extension, Router, routing::get};
+use axum::{Extension, Router};
 use tower_http::timeout::{RequestBodyTimeoutLayer, TimeoutLayer};
 use tower_http::trace::TraceLayer;
 
@@ -18,6 +18,7 @@ use load_limits::{
 
 mod admin_alerts;
 pub mod admin_audit;
+mod all_routes;
 mod analytics;
 mod app_commands;
 mod apps;
@@ -30,7 +31,7 @@ mod attachment_preview;
 pub(crate) mod attachment_range;
 mod attachment_uploads;
 mod attachment_voice;
-mod attachments;
+pub(crate) mod attachments;
 pub(crate) use attachments::sniffable;
 mod auth;
 mod bot_announce;
@@ -78,7 +79,7 @@ mod ephemeral_anchor;
 mod ephemeral_files;
 mod ephemeral_messages;
 mod ephemeral_report;
-mod error;
+pub(crate) mod error;
 mod escalation;
 mod extract;
 mod first_overwrites;
@@ -187,6 +188,8 @@ pub mod load_limits;
 mod module_permissions;
 mod module_poster;
 mod notification_schedule;
+mod open_buttons;
+mod overwrite_batch;
 mod overwrite_changes;
 mod overwrites;
 mod page_shell;
@@ -199,11 +202,14 @@ mod presence;
 mod push;
 mod reaction_emoji;
 pub(crate) mod read_only;
-pub(crate) use channels::channel_is_gone;
+pub(crate) use channels::channel_teardown::channel_is_gone;
 pub(crate) use joining::profile_changed;
+pub(crate) use members::member_removal::removed_by_discord;
+pub(crate) use messages::message_mentions::resolve_and_store as resolve_mentions;
 pub(crate) use module_rooms::end_channel as end_module_rooms;
 pub(crate) use reaction_emoji::reaction_key;
 mod reactions;
+pub(crate) use reactions::{publish as publish_reactions, publish_now as publish_reactions_now};
 mod read_states;
 mod read_sync;
 mod reauth;
@@ -215,15 +221,20 @@ mod roles;
 use roles::{role_preview, role_reorder};
 mod call_stats;
 mod claim_requests;
+mod copied_messages;
 mod data_exports;
 mod discord_claims;
 mod discord_imports;
+mod discord_links;
 mod download_links;
 mod favorites;
 mod history_copy;
 mod hold_music;
+mod host;
+mod host_key;
 mod hosted_link;
 mod hosted_move;
+mod hosted_owner;
 mod imported_people;
 mod media_compression;
 pub(crate) mod private_threads;
@@ -243,9 +254,11 @@ mod space;
 mod space_afk;
 mod space_encrypted_calls;
 mod space_link_previews;
-mod space_owner;
+mod space_lists;
+pub(crate) mod space_owner;
 mod space_picture;
 pub(crate) use space_owner::turn_of_owner;
+mod smaller_files;
 mod space_setup;
 mod space_themes;
 mod space_video_limits;
@@ -256,12 +269,12 @@ mod surface_lock;
 mod surface_state;
 mod sync;
 mod sync_ops;
+mod system_logos;
 mod thread_care;
 mod threads;
 mod totp;
 mod transport_check;
 mod user_avatars;
-mod user_banners;
 mod user_look;
 mod user_notes;
 mod user_status;
@@ -274,7 +287,7 @@ pub(crate) use invites::{invite_code_key, may_see_invite, sees_every_invite};
 pub(crate) use voice::voice_transcription::{continue_always, resume_always};
 use voice::{
     voice_call_audio, voice_calls, voice_encryption, voice_keys, voice_notify_prefs, voice_ring,
-    voice_rooms, voice_transcription, voice_transcripts, voice_tts, voice_webhook,
+    voice_rooms, voice_rosters, voice_transcription, voice_transcripts, voice_tts, voice_webhook,
 };
 pub mod trial_accounts;
 mod waiting;
@@ -287,6 +300,7 @@ pub(crate) mod webhook_pictures;
 mod webhooks;
 mod webhooks_admin;
 mod welcome;
+mod wide_pictures;
 mod write_refusal;
 pub(crate) mod ws;
 
@@ -294,21 +308,14 @@ pub(crate) use asset_response::{PictureAddress, only_as_download};
 pub(crate) use emoji::image_of as emoji_image;
 pub(crate) use extract::user_limit_key;
 pub(crate) use own_pictures::OwnPicture;
+pub use panic_guard::guard_panics;
 pub(crate) use space_picture::{SpacePicture, picture_response as space_picture_image};
 pub(crate) use user_avatars::avatar_of;
-pub(crate) use user_banners::banner_of;
+pub(crate) use wide_pictures::banner_of;
 
 /// The wire-protocol envelope version a client negotiates on connect. Bumped
 /// only for a breaking change to the envelope; additive changes keep it.
 pub(crate) const PROTOCOL_VERSION: u32 = 1;
-
-/// Wraps `router` so a panicking handler answers 500 and the process keeps
-/// serving; see [`panic_guard`]. Public so a test can wrap a route that panics.
-pub fn guard_panics<S: Clone + Send + Sync + 'static>(router: Router<S>) -> Router<S> {
-    router
-        .layer(axum::middleware::from_fn(panic_guard::mark_request))
-        .layer(panic_guard::catch_layer())
-}
 
 /// Builds the router over the shared application state.
 ///
@@ -362,150 +369,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         ))
         .layer(RequestBodyTimeoutLayer::new(BODY_READ_TIMEOUT))
         .layer(axum::middleware::from_fn(upload_drain::drain_unread_body));
-    let app = Router::new()
-        .route("/version", get(version::version))
-        .merge(identity_proof::routes())
-        .merge(admin_audit::routes())
-        .merge(debug_logs::routes())
-        .merge(analytics::routes())
-        .merge(attachment_limit::routes())
-        .merge(emoji_limit::routes())
-        .merge(media_compression::routes())
-        .merge(module_schedule::routes())
-        .merge(module_call_audio::routes())
-        .merge(module_rooms::routes())
-        .merge(web_apps::routes())
-        .merge(module_hooks::routes())
-        .merge(channel_retention::routes())
-        .merge(space_themes::routes())
-        .merge(apps::routes())
-        .merge(auth::routes())
-        .merge(canvas::routes())
-        .merge(canvas_media_slots::routes())
-        .merge(canvas_object_locks::routes())
-        .merge(canvas_purge::routes())
-        .merge(categories::routes())
-        .merge(category_mutes::routes())
-        .merge(category_order::routes())
-        .merge(category_overwrites::routes())
-        .merge(channel_notification_prefs::routes())
-        .merge(channels::routes())
-        .merge(channel_order::routes())
-        .merge(channel_permissions::routes())
-        .merge(diagnostics::ping_routes())
-        .merge(direct_route::routes())
-        .merge(dock::routes())
-        .merge(connectors::routes())
-        .merge(connector_runs::routes())
-        .merge(module_panels::routes())
-        .merge(module_slots::routes())
-        .merge(emoji::routes())
-        .merge(soundboard::routes())
-        .merge(screen_stamps::routes())
-        .merge(invites::routes())
-        .merge(front_page::routes())
-        .merge(invite_page::routes())
-        .merge(get_app::routes())
-        .merge(space_link_previews::routes())
-        .merge(server_logs::routes())
-        .merge(space_setup::routes())
-        .merge(members::routes())
-        .merge(new_account::routes())
-        .merge(member_permissions::routes())
-        .merge(member_activity::routes())
-        .merge(member_last_online::routes())
-        .merge(member_nicknames::routes())
-        .merge(member_removal::routes())
-        .merge(member_voice::routes())
-        .merge(members_bulk::routes())
-        .merge(messages::routes())
-        .merge(messages_bulk::router())
-        .merge(messages_bulk_window::router())
-        .merge(metrics::routes())
-        .merge(code_runs::routes())
-        .merge(module_commands::routes())
-        .merge(module_permissions::routes())
-        .merge(overwrites::routes())
-        .merge(presence::routes())
-        .merge(reactions::routes())
-        .merge(push::routes())
-        .merge(notification_schedule::routes())
-        .merge(link_preview_removal::routes())
-        .merge(pins::routes())
-        .merge(call_stats::routes())
-        .merge(hold_music::routes())
-        .merge(saved_messages::routes())
-        .merge(favorites::routes())
-        .merge(recovery::routes())
-        .merge(reports::routes())
-        .merge(roles::routes())
-        .merge(role_reorder::routes())
-        .merge(role_preview::routes())
-        .merge(safety::routes())
-        .merge(data_exports::routes())
-        .merge(claim_requests::routes())
-        .merge(discord_claims::routes())
-        .merge(discord_imports::routes())
-        .merge(hosted_move::routes())
-        .merge(slack_imports::routes(&state))
-        .merge(imported_people::routes())
-        .merge(history_copy::routes())
-        .merge(download_links::routes())
-        .merge(dms::routes())
-        .merge(group_dms::routes())
-        .merge(search::routes())
-        .merge(space::routes())
-        .merge(join_gate::routes())
-        .merge(join_checks::routes())
-        .merge(join_requests::routes())
-        .merge(waiting::routes())
-        .merge(space_afk::routes())
-        .merge(space_encrypted_calls::routes())
-        .merge(space_video_limits::routes())
-        .merge(space_picture::routes())
-        .merge(totp::routes())
-        .merge(storage::routes())
-        .merge(admin_alerts::routes())
-        .merge(data_key::routes())
-        .merge(uplink_test::routes())
-        .merge(sync::routes())
-        .merge(read_states::routes())
-        .merge(private_threads::routes())
-        .merge(thread_care::routes())
-        .merge(threads::routes())
-        .merge(bots::routes())
-        .merge(bot_announce::routes())
-        .merge(app_commands::routes())
-        .merge(bot_look::routes())
-        .merge(bot_commands::routes())
-        .merge(bot_ui::routes())
-        .merge(ephemeral_messages::routes())
-        .merge(interactions::routes())
-        .merge(interaction_forms::routes())
-        .merge(message_components::routes())
-        .merge(voice::routes())
-        .merge(voice_call_audio::routes())
-        .merge(voice_transcription::routes())
-        .merge(voice_tts::routes())
-        .merge(voice_transcripts::routes())
-        .merge(voice_calls::routes())
-        .merge(voice_encryption::routes())
-        .merge(voice_keys::routes())
-        .merge(voice_ring::routes())
-        .merge(voice_notify_prefs::routes())
-        .merge(voice_rooms::routes())
-        .merge(voice_webhook::routes())
-        .merge(watch_session::routes())
-        .merge(webhooks::routes())
-        .merge(webhooks_admin::routes())
-        .merge(polls::routes())
-        .merge(users::routes())
-        .merge(members_list::routes())
-        .merge(user_notes::routes())
-        .merge(gifs::routes())
-        .merge(link_preview::routes())
-        .merge(linked_accounts::routes())
-        .merge(attachments::routes())
+    let app = all_routes::all(&state)
         // Matched routes only, like the timing layer below; see `admin_audit`.
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),

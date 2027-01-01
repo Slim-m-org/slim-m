@@ -68,6 +68,26 @@ void main() {
     expect(port.restoreCalls, 1);
   });
 
+  test('on macOS a link shows a hidden window, since the system only brings '
+      'the app forward', () async {
+    final port = FakeDesktopWindowPort();
+    shell = shellFor(port, chrome: DesktopPlatform.macOS);
+    await shell.raiseForLink();
+    expect(port.showCalls, 1);
+  });
+
+  test(
+    'elsewhere the runner raises it, under the token of the press',
+    () async {
+      for (final platform in [DesktopPlatform.linux, DesktopPlatform.windows]) {
+        final port = FakeDesktopWindowPort();
+        shell = shellFor(port, chrome: platform);
+        await shell.raiseForLink();
+        expect(port.showCalls, 0, reason: platform.name);
+      }
+    },
+  );
+
   test('a focus notification tells listeners another launch arrived', () async {
     shell = shellFor(FakeDesktopWindowPort());
     shell.registerSecondInstanceHandler();

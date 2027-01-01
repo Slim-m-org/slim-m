@@ -41,8 +41,9 @@ const _tokens = api.TokenPair(
 ProviderContainer _container(
   _MemoryCache avatars,
   _MemoryCache originals,
-  List<Uri> requests,
-) {
+  List<Uri> requests, {
+  List<int> answer = const [1, 2, 3, 4],
+}) {
   final container = ProviderContainer(
     overrides: [
       sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
@@ -50,7 +51,7 @@ ProviderContainer _container(
       attachmentOriginalCacheProvider.overrideWithValue(originals),
       mockApiOverride((request) async {
         requests.add(request.url);
-        return http.Response.bytes([1, 2, 3, 4], 200);
+        return http.Response.bytes(answer, 200);
       }),
     ],
   );
@@ -103,6 +104,30 @@ void main() {
     expect(first, hasLength(1));
     expect(second, isEmpty);
     expect(bytes, [1, 2, 3, 4]);
+  });
+
+  test('two gifs memory cannot hold together are each fetched once', () async {
+    final requests = <Uri>[];
+    final container = _container(
+      _MemoryCache(),
+      _MemoryCache(),
+      requests,
+      answer: Uint8List(17 << 20),
+    );
+    for (var visit = 0; visit < 4; visit++) {
+      final seen = [
+        for (final id in const ['a', 'b'])
+          container.listen(attachmentBytesProvider(id), (_, _) {}),
+      ];
+      for (final id in const ['a', 'b']) {
+        await container.read(attachmentBytesProvider(id).future);
+      }
+      for (final gif in seen) {
+        gif.close();
+      }
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(requests, hasLength(2));
   });
 
   test('clearing an account drops its cached files only', () async {

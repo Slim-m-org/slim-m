@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../providers/bounded_image_decode.dart';
 import '../../../widgets/image_decode.dart';
 import '../providers/member_presence.dart' show memberProfileOverridesProvider;
 import '../providers/profile_colour.dart';
@@ -91,10 +92,8 @@ class ProfileBanner extends StatelessWidget {
           : BannerPicture(
               userId: userId,
               updatedAt: updatedAt,
-              image: (bytes) => ResizeImage(
-                MemoryImage(bytes),
-                width: decodeEdge(context, _decodeWidth),
-              ),
+              image: (bytes) =>
+                  SizedPicture(bytes, width: decodeEdge(context, _decodeWidth)),
               fallback: fill,
             ),
     );

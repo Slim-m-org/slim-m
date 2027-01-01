@@ -18,6 +18,7 @@ import 'package:slimm_app/src/features/voice/providers/voice_elsewhere.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
+import 'package:slimm_data/data.dart' show SlimmDatabase;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
@@ -90,71 +91,114 @@ void main() {
   testWidgets(
     'resizing across the compact line does not rejoin after a hang-up',
     (tester) async {
-      final session = _CountingSession();
-      final s = setup(
-        httpClient: _server(),
-        signedIn: true,
-        extraOverrides: [
-          initialSyncCompleteProvider.overrideWith((ref) => true),
-          voiceRosterProvider.overrideWith(
-            (ref, channelId) =>
-                const Stream<List<api.VoiceRosterParticipant>>.empty(),
-          ),
-          voiceElsewhereCheckProvider.overrideWithValue((_) async => null),
-          channelJoinMutedProvider.overrideWithValue((_) async => false),
-          voiceControllerProvider.overrideWith(
-            (ref) => VoiceController(ref, session: session),
-          ),
-        ],
-      );
-      final store = await tester.runAsync(
-        () => s.container.read(storeProvider.future),
-      );
-      await store!.upsertChannels([
-        const api.Channel(
-          id: 'v1',
-          name: 'lounge',
-          kind: 'voice',
-          createdAt: 0,
-        ),
-      ]);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
+      final rig = await _rig(tester);
       Future<void> show(double width) async {
         tester.view.physicalSize = Size(width, 900);
         await tester.pumpWidget(
           UncontrolledProviderScope(
-            container: s.container,
+            container: rig.container,
             child: MaterialApp(
               theme: buildTheme(Brightness.light, AppTokens.light),
               home: const Scaffold(body: ConversationPane(channelId: 'v1')),
             ),
           ),
         );
-        for (var i = 0; i < 6; i++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 50)),
-          );
-          await tester.pump();
-        }
+        await _settleJoin(tester);
       }
 
       await show(1400);
-      final controller = s.container.read(voiceControllerProvider.notifier);
-      final guardRunOut = VoiceState.rejoinGuardWindow * 2;
-      expect(session.joinCount, 1, reason: 'the arrival joined once');
-      await tester.runAsync(controller.leave);
-      await tester.pump();
-      // ignore: invalid_use_of_protected_member
-      controller.state = controller.state.copyWith(
-        justLeftAt: DateTime.now().subtract(guardRunOut),
-      );
+      await _hangUpLongAgo(tester, rig);
 
       await show(500);
       await show(1400);
 
-      expect(session.joinCount, 1, reason: 'a resize is not an arrival');
-      await teardown(tester, s.container, s.db);
+      expect(rig.session.joinCount, 1, reason: 'a resize is not an arrival');
+      await teardown(tester, rig.container, rig.db);
     },
+  );
+
+  // The audit resized the window after hanging up and was back in the call, muted.
+  testWidgets('the real shell keeps a hang-up through the same resizes', (
+    tester,
+  ) async {
+    final rig = await _rig(tester);
+    final router = testRouter('/channels/v1');
+    addTearDown(router.dispose);
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: rig.container,
+        child: MaterialApp.router(
+          theme: buildTheme(Brightness.light, AppTokens.light),
+          routerConfig: router,
+        ),
+      ),
+    );
+    await _settleJoin(tester);
+    await _hangUpLongAgo(tester, rig);
+
+    for (final width in [360.0, 800.0, 1280.0]) {
+      tester.view.physicalSize = Size(width, 800);
+      await _settleJoin(tester);
+    }
+
+    expect(rig.session.joinCount, 1, reason: 'a resize is not an arrival');
+    await teardown(tester, rig.container, rig.db);
+  });
+}
+
+typedef _Rig = ({
+  ProviderContainer container,
+  SlimmDatabase db,
+  _CountingSession session,
+});
+
+Future<_Rig> _rig(WidgetTester tester) async {
+  final session = _CountingSession();
+  final s = setup(
+    httpClient: _server(),
+    signedIn: true,
+    extraOverrides: [
+      initialSyncCompleteProvider.overrideWith((ref) => true),
+      voiceRosterProvider.overrideWith(
+        (ref, channelId) =>
+            const Stream<List<api.VoiceRosterParticipant>>.empty(),
+      ),
+      voiceElsewhereCheckProvider.overrideWithValue((_) async => null),
+      channelJoinMutedProvider.overrideWithValue((_) async => false),
+      voiceControllerProvider.overrideWith(
+        (ref) => VoiceController(ref, session: session),
+      ),
+    ],
+  );
+  final store = await tester.runAsync(
+    () => s.container.read(storeProvider.future),
+  );
+  await store!.upsertChannels([
+    const api.Channel(id: 'v1', name: 'lounge', kind: 'voice', createdAt: 0),
+  ]);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+  return (container: s.container, db: s.db, session: session);
+}
+
+Future<void> _settleJoin(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+/// Leaves the call and dates the hang-up past the short guard, so only the screen's own memory is left.
+Future<void> _hangUpLongAgo(WidgetTester tester, _Rig rig) async {
+  expect(rig.session.joinCount, 1, reason: 'the arrival joined once');
+  final controller = rig.container.read(voiceControllerProvider.notifier);
+  await tester.runAsync(controller.leave);
+  await tester.pump();
+  // ignore: invalid_use_of_protected_member
+  controller.state = controller.state.copyWith(
+    justLeftAt: DateTime.now().subtract(VoiceState.rejoinGuardWindow * 2),
   );
 }

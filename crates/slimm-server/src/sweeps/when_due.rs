@@ -78,7 +78,7 @@ where
     F: Fn() -> Fut + Send + 'static,
     Fut: Future<Output = ()> + Send,
 {
-    tokio::spawn(async move {
+    crate::blocking::detached(async move {
         loop {
             let mut at = ticks.for_work(due().await);
             loop {

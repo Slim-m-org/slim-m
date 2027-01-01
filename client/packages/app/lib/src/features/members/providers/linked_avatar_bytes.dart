@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 
 import '../../../providers/cache_for.dart';
+import '../../../providers/media_disk_caches.dart';
 import '../../../providers/providers.dart';
 import 'profile_media_fetch.dart';
 
@@ -15,18 +16,25 @@ import 'profile_media_fetch.dart';
 /// so mints a fresh fetch, the same cache key scheme as `avatarBytesProvider`.
 typedef LinkedAvatarKey = ({String userId, int updatedAt});
 
-final _recent = KeepAliveCache(32);
+final _recent = FileKeepAliveCache(desktopMb: 4, phoneMb: 2);
 
 /// Null while loading and when the server has no picture after all.
 final linkedAvatarBytesProvider = FutureProvider.autoDispose
-    .family<Uint8List?, LinkedAvatarKey>((ref, key) async {
-      _recent.hold(ref, key);
+    .family<Uint8List?, LinkedAvatarKey>((ref, key) {
       final api = ref.watch(apiProvider);
-      return fetchProfileMedia(
+      return _recent.file(
         ref,
-        () => api.fetchLinkedDiscordAvatar(key.userId),
-        cache: _recent,
-        key: key,
-        noneMessage: 'No linked picture',
+        key,
+        name: serverScopedKey(
+          ref.watch(serverUrlProvider),
+          'linked-${key.userId}-${key.updatedAt}',
+        ),
+        load: () => fetchProfileMedia(
+          ref,
+          () => api.fetchLinkedDiscordAvatar(key.userId),
+          cache: _recent,
+          key: key,
+          noneMessage: 'No linked picture',
+        ),
       );
     });

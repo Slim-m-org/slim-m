@@ -5,6 +5,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../routing/breakpoints.dart' show paneGutterOf;
 import '../providers/dm_departure.dart';
 
 class DmDepartureNotice extends StatelessWidget {
@@ -13,13 +14,18 @@ class DmDepartureNotice extends StatelessWidget {
   final DmDeparture departure;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
-      AppSpacing.s16,
-      AppSpacing.s8,
-      AppSpacing.s16,
-      AppSpacing.s8,
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    bottom: false,
+    child: Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: paneGutterOf(context),
+        vertical: AppSpacing.s8,
+      ),
+      child: AppCallout(
+        tone: AppCalloutTone.info,
+        child: Text(departure.notice),
+      ),
     ),
-    child: AppCallout(tone: AppCalloutTone.info, child: Text(departure.notice)),
   );
 }

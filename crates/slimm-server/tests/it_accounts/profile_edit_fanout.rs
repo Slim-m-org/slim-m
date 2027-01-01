@@ -97,7 +97,7 @@ async fn clearing_an_avatar_that_is_not_set_announces_nothing() {
     let (app, hub, token, _guard) = setup().await;
     let mut events = hub.subscribe();
 
-    for uri in ["/me/avatar", "/me/banner"] {
+    for uri in ["/me/avatar", "/me/banner", "/me/call-tile-picture"] {
         let response = app
             .clone()
             .oneshot(request("DELETE", uri, &token, None))

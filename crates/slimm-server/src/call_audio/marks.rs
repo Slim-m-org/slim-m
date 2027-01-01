@@ -47,7 +47,7 @@ pub async fn add_spoken(
         return Ok(());
     }
     let state = state.clone();
-    tokio::spawn(async move {
+    crate::blocking::detached(async move {
         let audience = state.voice.in_call(channel, Listing::Shared).await;
         publish(&state, channel, ids, Some(mark), &audience);
     });

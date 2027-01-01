@@ -24,7 +24,7 @@ const MESSAGE: &str = "this Space is read only for now";
 /// Discord's "Missing Permissions", which bot libraries already understand.
 const DISCORD_CODE: u32 = 50_013;
 
-const ALLOWED: [(Method, &str); 15] = [
+const ALLOWED: [(Method, &str); 17] = [
     (Method::POST, "/identity/proof"),
     (Method::POST, "/auth/login"),
     (Method::POST, "/auth/totp/verify"),
@@ -37,9 +37,12 @@ const ALLOWED: [(Method, &str); 15] = [
     (Method::DELETE, "/push"),
     (Method::DELETE, "/account"),
     (Method::POST, "/sync"),
+    (Method::POST, "/me/space-list/open"),
     (Method::POST, "/exports/member"),
     (Method::POST, "/exports/space"),
     (Method::POST, "/downloads/links"),
+    // Where a Space that closes is kept after all.
+    (Method::POST, "/host/page"),
 ];
 
 /// Setting up a second factor, open only while the Space demands one: without it an

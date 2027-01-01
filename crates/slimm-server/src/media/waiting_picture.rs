@@ -5,7 +5,7 @@ use std::io;
 
 use super::Media;
 use super::blob_store::{self, Waiting};
-use super::stored_blobs::user_banner_key;
+use super::stored_blobs::{call_tile_key, user_banner_key};
 
 /// On disk whole, while the picture from before still has the name. Dropped, it leaves no file.
 pub struct WaitingPicture {
@@ -31,6 +31,14 @@ impl Media {
         bytes: Vec<u8>,
     ) -> io::Result<WaitingPicture> {
         self.hold_profile(user_banner_key(user_id), bytes).await
+    }
+
+    pub async fn hold_call_tile_picture(
+        &self,
+        user_id: &str,
+        bytes: Vec<u8>,
+    ) -> io::Result<WaitingPicture> {
+        self.hold_profile(call_tile_key(user_id), bytes).await
     }
 
     /// Hold [`Media::profile_guard`] from here until the picture is shown or dropped.

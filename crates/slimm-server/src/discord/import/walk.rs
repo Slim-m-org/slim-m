@@ -20,6 +20,7 @@ use super::posts;
 use super::rights::{self, End};
 use super::small;
 use super::words;
+use crate::arrange::Arrange as _;
 use crate::ids::ChannelId;
 use crate::store::discord_import::{
     ChannelRow, ChannelState, Note, Page, PersonRow, PlacedMessage, Uneven,
@@ -69,7 +70,7 @@ pub(super) async fn copy(job: &Arc<Job>) -> Result<(), Stop> {
             }
         };
         let (job, families) = (job.clone(), families.clone());
-        walks.spawn(async move {
+        walks.spawn(crate::blocking::boxed(async move {
             let _turn = turn;
             match &some[..] {
                 [channel] => one(&job, channel).await?,
@@ -81,7 +82,7 @@ pub(super) async fn copy(job: &Arc<Job>) -> Result<(), Stop> {
                 }
             }
             Ok(())
-        });
+        }));
     }
     while let Some(done) = walks.join_next().await {
         flat(done)?;
@@ -127,7 +128,7 @@ async fn sizes(job: &Arc<Job>) -> Result<(), Stop> {
         }
         let job = job.clone();
         let elsewhere = in_threads.get(&channel.snowflake).copied().unwrap_or(0);
-        asked.spawn(async move {
+        asked.spawn(crate::blocking::boxed(async move {
             let id = channel.snowflake;
             match job.source.count(id.0, (None, None)).await {
                 Ok(Some(count)) => Ok(job
@@ -139,7 +140,7 @@ async fn sizes(job: &Arc<Job>) -> Result<(), Stop> {
                 // Search may be off or still being built; the walk finds the size out itself.
                 Ok(None) | Err(_) => Ok(()),
             }
-        });
+        }));
     }
     while let Some(done) = asked.join_next().await {
         flat(done)?;
@@ -234,6 +235,8 @@ async fn history(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
     let mut left = (channel.expected - channel.copied).max(0) as u64;
     let mut page = words::page(job, (id, Cursor::Before(start.0)), left).await?;
     let mut seen = channel.before;
+    let reads = job.activity.reads(channel);
+    seen.iter().for_each(|before| reads.reached(*before));
     loop {
         let Some(oldest) = page.iter().filter_map(|m| inbound::id(&m["id"])).min() else {
             match rights::end(job, channel, (seen, seen.unwrap_or(start))).await? {
@@ -253,6 +256,7 @@ async fn history(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
         let ask = words::page(job, (id, Cursor::Before(oldest.0)), left);
         let (written, next) = tokio::join!(write, ask);
         written?;
+        reads.reached(oldest);
         page = next?;
     }
     Ok(was_read(job, id).await?)
@@ -334,7 +338,7 @@ pub(super) fn read(job: &Job, page: &[Value]) -> Read {
     drop(book);
     // Discord sends newest first; the order of a page decides the order here.
     read.messages
-        .sort_by_key(|message| std::cmp::Reverse(message.snowflake));
+        .arrange_by_key(|message| std::cmp::Reverse(message.snowflake));
     read
 }
 

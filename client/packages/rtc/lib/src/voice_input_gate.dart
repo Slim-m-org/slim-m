@@ -23,6 +23,7 @@ class VoiceInputGateHost {
     required this.diag,
     required this.reopenCapture,
     this.mayConfigure = _always,
+    this.studioChanged = _ignore,
   });
 
   final void Function() refresh;
@@ -31,9 +32,13 @@ class VoiceInputGateHost {
 
   /// False while another account's call owns the process-wide native gate.
   final bool Function() mayConfigure;
+
+  /// Hears each change of Studio, which the encoder follows.
+  final void Function(bool on) studioChanged;
 }
 
 bool _always() => true;
+void _ignore(bool _) {}
 
 /// Owns the gate's settings and pushes them to the native [InputGateMonitor].
 class VoiceInputGate {
@@ -47,14 +52,18 @@ class VoiceInputGate {
       supported: gate.supported,
       supportsStrongest: gate.supported && supportsStrongestNoiseSuppression,
       onChanged: () => unawaited(apply()),
+      onNotRunning: () => unawaited(_fallBack()),
       log: _host.diag,
-      webrtcNoiseSuppression: () => switching.processing.noiseSuppression,
+      webrtcNoiseSuppression: () =>
+          switching.effectiveProcessing.noiseSuppression,
     );
+    gate.onGaveUp = () => unawaited(_fallBack());
     _captureReadings = gate.readings.listen(
       (r) => strong.onReading(
         strongActive: r.strongActive,
         strongestActive: r.strongestActive,
-        micOpen: mic.open,
+        heard: r.levelDb > kInputFloorDb || !r.measured,
+        micOpen: mic.open && !_studio,
         step: r.step,
       ),
     );
@@ -70,11 +79,25 @@ class VoiceInputGate {
   double _gateThresholdDb = kDefaultInputThresholdDb;
   bool _evenOutLoudSounds = true;
   bool _levelDisplayed = false;
+  bool _studio = false;
   NoiseFloorEstimator? _autoThreshold;
   StreamSubscription<InputGateReading>? _autoReadings;
   final _autoThresholds = StreamController<double>.broadcast();
 
   bool get supported => gate.supported;
+
+  /// Whether quiet frames are being silenced.
+  bool get gateOn => gate.supported && _gateEnabled && !_studio;
+
+  /// Which noise filter really runs on the microphone.
+  String get noiseFilter {
+    if (_studio) return 'studio';
+    if (gate.supported && !strong.fellBack) {
+      if (strong.nativeStrongest) return 'strongest';
+      if (strong.nativeStrong) return 'strong';
+    }
+    return switching.effectiveProcessing.noiseSuppression ? 'standard' : 'off';
+  }
 
   Future<void> dispose() async {
     await _captureReadings.cancel();
@@ -152,31 +175,58 @@ class VoiceInputGate {
   /// and room noise libwebrtc's own suppressor lets through; [strongest] adds
   /// DeepFilterNet, which costs more CPU.
   void setStrongNoiseSuppression(bool enabled, {bool strongest = false}) {
-    final leveledBefore = levelsNatively;
+    final before = switching.effectiveProcessing;
     strong.setStrong(enabled, strongest: strongest);
     _host.refresh();
     unawaited(apply());
-    // The chain takes over levelling from libwebrtc's auto gain, which is fixed when the capture opens.
-    if (levelsNatively != leveledBefore &&
-        switching.processing.autoGainControl) {
+    // Our filter takes over from libwebrtc's own, which are fixed when the capture opens.
+    if (switching.effectiveProcessing != before) {
       unawaited(_host.reopenCapture('strong noise suppression changed'));
     }
   }
 
-  /// Whether the chain lifts quiet speech itself: whenever a suppressor runs
-  /// natively, since libwebrtc's auto gain ahead of it lifts quiet mouth
-  /// sounds into the band the suppressor keeps.
-  bool get levelsNatively => gate.supported && strong.nativeStrong;
+  bool get studio => _studio;
+
+  /// Studio lays over every step here and in libwebrtc without changing what was chosen for them.
+  void setStudio(bool enabled) {
+    if (enabled == _studio || !gate.supported) return;
+    final before = switching.effectiveProcessing;
+    _studio = enabled;
+    _host.diag('voice-ns: studio ${enabled ? 'on' : 'off'}');
+    _host.studioChanged(enabled);
+    _host.refresh();
+    unawaited(apply());
+    if (switching.effectiveProcessing != before) {
+      unawaited(_host.reopenCapture('studio microphone changed'));
+    }
+  }
+
+  /// Gives the capture libwebrtc's own filters back when ours does not run, once per choice.
+  Future<void> _fallBack() async {
+    if (_studio) return;
+    final before = switching.effectiveProcessing;
+    if (!strong.fallBack()) return;
+    unawaited(apply());
+    if (switching.effectiveProcessing != before) {
+      await _host.reopenCapture('strong noise suppression is not running');
+    }
+  }
+
+  /// Whether one of our filters cleans the microphone, so the chain also lifts
+  /// quiet speech itself: libwebrtc's auto gain and suppression ahead of the
+  /// filter spoil what it keeps and what it removes.
+  bool get levelsNatively =>
+      !_studio && gate.supported && strong.nativeStrong && !strong.fellBack;
 
   /// Sends the current settings to the native gate.
   Future<void> apply() async {
     if (!_host.mayConfigure()) return;
     await gate.configure(
-      enabled: _gateEnabled,
+      enabled: _gateEnabled && !_studio,
       thresholdDb: _gateThresholdDb,
-      dynamics: _evenOutLoudSounds,
-      strongNoiseSuppression: strong.nativeStrong,
-      strongestNoiseSuppression: strong.nativeStrongest,
+      dynamics: _evenOutLoudSounds && !_studio,
+      strongNoiseSuppression: strong.nativeStrong && !_studio,
+      strongestNoiseSuppression: strong.nativeStrongest && !_studio,
       levelAfterSuppression: levelsNatively,
     );
   }

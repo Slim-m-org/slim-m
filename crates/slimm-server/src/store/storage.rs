@@ -234,7 +234,7 @@ impl Store {
             sqlx::raw_sql(AssertSqlSafe(analyze))
                 .execute(&self.writer)
                 .await
-                .with_context(|| format!("analyse {index}"))?;
+                .with_context(|| format!("analyze {index}"))?;
         }
         Ok(())
     }

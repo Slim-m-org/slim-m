@@ -16,6 +16,7 @@ import '../../../../api_failure.dart';
 import '../../../../providers/admin_providers.dart';
 import '../../../../providers/providers.dart';
 import '../../providers/dock_connector_token.dart';
+import '../../providers/dock_outdated.dart';
 import '../../widgets/admin_token_password.dart';
 import 'dock_connector_consent.dart';
 import 'dock_connector_install.dart';

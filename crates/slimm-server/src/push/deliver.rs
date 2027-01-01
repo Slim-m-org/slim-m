@@ -10,6 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use crate::arrange::Arrange as _;
 use crate::ids::{ChannelId, DeviceId, MessageId, UserId};
 use crate::sleep::work;
 use crate::store::{PushTarget, Store, now_ms};
@@ -168,7 +169,7 @@ async fn deliver_inner(
 
     if let Some(only) = &again.only {
         targets.retain(|target| only.contains_key(&target.device_id));
-        targets.sort_by_key(|target| only[&target.device_id]);
+        targets.arrange_by_key(|target| only[&target.device_id]);
     }
 
     let now = now_ms();

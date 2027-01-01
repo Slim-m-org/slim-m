@@ -16,7 +16,7 @@ import e2e_voice_ui as ui
 from e2e_voice import join_call, sfu_participants
 from e2e_voice_rejoin import _click_channel_row
 
-LABEL = "Volume for you"
+LABEL = "Voice volume"
 MEASURE_SECONDS = 3
 # How far the heard gain may sit from the slider's: speech jitter between two analysers.
 TOLERANCE_DB = 1.5

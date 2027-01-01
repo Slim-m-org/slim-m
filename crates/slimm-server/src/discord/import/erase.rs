@@ -4,8 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use slimm_discord::ids::Snowflake;
-
+use super::claimed_picture;
 use crate::forward_events::publish_detached;
 use crate::http::profile_changed;
 use crate::hub::{Event, Renumbered};
@@ -14,6 +13,7 @@ use crate::message_removed::RemovedMessages;
 use crate::state::AppState;
 use crate::store::Turn;
 use crate::store::discord_import::Claim;
+use slimm_discord::ids::Snowflake;
 
 const BETWEEN_BLOCKS: Duration = Duration::from_millis(200);
 
@@ -28,9 +28,19 @@ pub async fn claimed(
         return Ok(Vec::new());
     };
     let Some(claim) = state.store.claim_discord_person(member, id).await? else {
+        link_changed(state).await?;
         return Ok(Vec::new());
     };
     Ok(announce_claim(state, member, claim).await)
+}
+
+/// Has open apps ask again whom the mentions in copied messages mean, after a link came or went
+/// that moved no message.
+pub(crate) async fn link_changed(state: &AppState) -> anyhow::Result<()> {
+    if state.store.keeps_copied_texts().await? {
+        state.hub.imported_people_changed();
+    }
+    Ok(())
 }
 
 /// Claims what a refusal left waiting, now that `user` and a ban on `people` are no longer in the
@@ -55,13 +65,19 @@ pub(crate) async fn announce_claim(state: &AppState, member: UserId, claim: Clai
             change: None,
         });
     }
+    if let Err(err) = claimed_picture::hand_over(state, Some(member)).await {
+        tracing::warn!(error = %err, %member, "the picture of a claimed account did not come along");
+    }
     profile_changed(state, member).await;
     if claim.renumbered {
         state.discord_renumbered(Renumbered::Person);
     }
     let background = state.clone();
     crate::sleep::work::spawn("discord_import", async move {
-        if let Err(err) = move_claimed(&background).await {
+        let moved = background.store.move_claimed_messages().await;
+        // Whoever wrote nothing is mentioned all the same.
+        background.hub.imported_people_changed();
+        if let Err(err) = moved {
             tracing::error!(error = %err, "copied messages were not all moved to who claimed them; the next start goes on");
         }
     });
@@ -159,6 +175,7 @@ pub async fn sweep(state: &AppState) -> anyhow::Result<()> {
             }
         }
     }
+    store.count_copied_emoji().await?;
     store.forget_blocked_owners().await
 }
 

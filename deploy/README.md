@@ -122,7 +122,7 @@ Once you register, that warning stops and joining follows the space's join polic
 
 ## Getting yourself in
 
-Open `https://<SLIMM_API_DOMAIN>` in a browser and choose "Open in browser", or install a client from [docs/INSTALL.md](../docs/INSTALL.md) - on the same machine the quickest is usually the Linux tarball or, on Fedora, `dnf copr enable nc1107/slim-m && dnf install slim-m-client`.
+Open `https://<SLIMM_API_DOMAIN>` in a browser and choose "Open in web", or install a client from [docs/INSTALL.md](../docs/INSTALL.md) - on the same machine the quickest is usually the Linux tarball or, on Fedora, `dnf copr enable nc1107/slim-m && dnf install slim-m-client`.
 
 On first run it asks which space to join. Give it your `SLIMM_API_DOMAIN`, as an https address:
 
@@ -146,13 +146,13 @@ The join policy defaults to invite-only, so your friends need a code rather than
 
 In the app, open a channel and press **Invite a friend** at the top of the member list.
 A window shows the link, who it lets in and for how long, and you copy it from there.
-**Space settings → Invites** makes longer-lived ones.
+**Space settings → Joining and invites → Invites** makes longer-lived ones.
 Send them the invite link, which carries both the server address and the code, so they do not have to type either.
 
 They install a client the same way, open the link, and land on the join screen with both fields filled in.
 If their app ever warns that the server changed, they will be asked to check five words with you, so keep your server's five words somewhere you can read them out.
 
-If you would rather let anyone with the address sign up, there is **Who can join** in **Space settings → Joining**. Only do that if you are comfortable with strangers registering.
+If you would rather let anyone with the address sign up, there is **Who can join** in **Space settings → Joining and invites**. Only do that if you are comfortable with strangers registering.
 
 ## Phone notifications
 
@@ -331,6 +331,61 @@ A bot that joins and then stays silent has almost always run into a closed port 
 
 A bot needs the same rights as a person: View Channel, Connect, and Speak to be heard.
 
+## Compressing stored videos (optional, off by default)
+
+"Compress stored media" in Space settings, Storage, compresses stored images on its own.
+With one more service, the video transcoder, it does the same for videos ([decision 0180](../docs/decisions/0180-original-or-optimized-files.md)).
+Nothing starts by itself: an administrator presses "Analyze", sees how much would go and how long it takes, and then decides.
+The originals are gone afterwards.
+Videos that come with a Discord server copied as "Compressed" follow by themselves after the copy.
+
+To turn it on:
+
+1. Generate a secret: `openssl rand -hex 32`. Put it in `.env` as `SLIMM_VIDEO_TRANSCODER_SECRET`.
+2. Set `SLIMM_VIDEO_TRANSCODER_URL=http://video-transcoder-api:9600` in `.env`.
+3. Add `video-transcoder` to `COMPOSE_PROFILES` and run `docker compose up -d`.
+
+Which videos stay as they are: those already compressed well, HDR, 10 bit and transparent ones, other unusual ones, and every one that would not get at least a quarter smaller.
+The rest become H.264 in an mp4, which every browser plays, with the sound untouched and the same size, length and turn.
+
+### What it needs
+
+It uses two CPUs at a low share, so everything else on the machine comes first, and up to 3 GB of memory while it works.
+The one video it works on lies in that memory and never on a disk.
+
+| From `.env` | Default | Is |
+| --- | --- | --- |
+| `VIDEO_TRANSCODER_CPUS` | 2.0 | CPUs it may use at most. |
+| `VIDEO_TRANSCODER_MEMORY` | 3g | Memory it may use at most, videos included. |
+| `VIDEO_TRANSCODER_WORK_SIZE` | 1536m | Room for one video and its result. |
+
+With the defaults a video of up to 850 MB fits, or 700 MB at 4K.
+A larger one stays as it is until there is more room and somebody analyzes again; for 1 GB set 4g and 2g.
+
+### Intel graphics
+
+On a machine with Intel graphics the transcoder can use those, which is several times faster and leaves the processor alone.
+Add the overlay and the number of the group that may use them:
+
+```
+COMPOSE_FILE=docker-compose.yml:docker-compose.video-graphics.yml
+VIDEO_TRANSCODER_GRAPHICS_GROUP=<what stat -c %g /dev/dri/renderD128 prints>
+```
+
+Its log says at the start whether it works with the graphics or the processor.
+This is for amd64 only.
+
+### What it may do
+
+The transcoder decodes files that strangers sent, so it is kept apart.
+It has no network but the internal one, no volume, no key of the server and no word about whose video it has.
+Each video gets a process of its own that can open no connection and no file but its own, with limits on time, memory and size, and ends with it.
+When a video breaks it, nothing is lost and that video is left alone.
+
+The image contains ffmpeg and x264 under the GNU General Public License, version 2 or later, as separate programs.
+Their complete source is in the image at `/usr/share/source`, and the notice at `/usr/share/licenses/slimm-video-transcoder`.
+H.264 is covered by patents in some countries; whoever sells a service with it should ask a lawyer.
+
 ## Backups (optional)
 
 Litestream is off by default because it needs a real S3-compatible bucket.
@@ -346,6 +401,7 @@ Nothing sends an alert on its own: point whatever already watches your container
 Back that key up apart from the replica: a restore without it leaves two-factor members unable to sign in until an administrator clears their factor.
 They live on disk beside the database, at `SLIMM_ATTACHMENTS_DIR` (default `/data/media` inside the container, so the same `slimm_data` volume as the database), specifically because multi-megabyte blobs in the SQLite file would bloat what Litestream streams for no benefit.
 That means restoring from a Litestream replica brings back every message and its attachment references, but not the attachment files themselves; a client would render broken images and failed downloads for anything uploaded since the last time `/data/media` was backed up some other way.
+After "Compress stored media" the originals are gone from `/data/media` as well; a replica from before then opens the smaller files where it still finds them.
 
 ### Nightly verified backups
 
@@ -354,9 +410,9 @@ The `backup` service runs `scripts/backup.py`, then `scripts/restore-drill.py`, 
 It needs the repo's `scripts/` directory beside `docker-compose.yml`.
 Snapshots go to the `slimm_backups` volume; set `SLIMM_BACKUP_DIR` to a host path on another disk to survive losing this one.
 That directory must belong to root (`sudo mkdir -p` it, or `sudo chown root:root`): the service runs as root with no right to write into another user's directory, and says so in its log when it cannot.
-It writes `status.json` into `slimm_backup_status`, which the server mounts read-only and shows in Settings, Storage as "Last verified backup".
+It writes `status.json` into `slimm_backup_status`, which the server mounts read-only and shows in Space settings, Server health as "Last verified backup".
 A backup that finishes but finds database rows whose file is gone from the live volume is still drilled, and the drill decides the verdict: it passes while the mirror holds every file the database references.
-Those findings are listed under `warnings` in `status.json`, and Settings, Storage shows them beside a failed drill as its likely cause.
+Those findings are listed under `warnings` in `status.json`, and Server health shows them beside a failed drill as its likely cause.
 Every run forgets the older copies in the mirror's `versions/` that no kept snapshot recorded; set `SLIMM_BACKUP_PRUNE_MIRROR=1` to forget mirrored files no kept snapshot references too, so deleted data leaves the backup disk after `SLIMM_BACKUP_KEEP` days.
 A module's data file leaves it the same way once the server no longer holds the file and no kept snapshot expects it; a module uninstalled with its data kept still has its file, so its copy stays.
 The server never runs a backup itself.
@@ -474,7 +530,7 @@ Modules that keep structured data have one small SQLite file each, in `--modules
 Each is copied with `VACUUM INTO` as well, to `/backup/modules/<module id>.db`; that mirror holds the latest copy of each file, taken moments after the database snapshot rather than in the same transaction, and a file that cannot be copied makes the run exit non-zero.
 
 It takes a `VACUUM INTO` snapshot of the database (a consistent point-in-time copy SQLite produces from inside its own read transaction, safe to take while the server keeps writing through WAL - it does not need the server stopped, and the source volume above is mounted read-only on purpose) and mirrors every attachment and avatar file referenced by that snapshot into `/backup`.
-The space banner and icon, profile banners, the pictures of linked accounts and the originals kept beside compressed photos are mirrored the same way.
+The space banner and icon, profile banners, call tile pictures, the pictures of linked accounts and the originals kept beside compressed photos are mirrored the same way.
 Previews are not: the server makes them again on demand.
 Each file is checked against the size and sha256 the snapshot recorded for it: a plain attachment's own name, a sealed file's ciphertext digest, or the row the server keeps for each avatar, banner and icon.
 A mirrored file that still matches is never re-copied, one that was truncated or has rotted is replaced from the live copy, and a live file that does not match is never copied over the mirror's copy.
@@ -538,7 +594,7 @@ Restoring such a backup into an empty volume needs `--allow-missing-files`, and 
 
 The data key is not in the backup, on purpose.
 It opens the stored two-factor secrets and, once sealed, the server's identity, so a database restored without it cannot sign as this server.
-Export it from a running deployment with `docker compose exec server slimm-server export-data-key > data-key.b64`, keep the file with your other secrets, and type the checksum it prints in the app under Space settings, Storage, below the data key alert.
+Export it from a running deployment with `docker compose exec server slimm-server export-data-key > data-key.b64`, keep the file with your other secrets, and type the checksum it prints in the app under Space settings, Server health, below the data key alert.
 `restore.py` refuses a sealed database without `--data-key-file`, and checks the key against the restored database by running `slimm-server check-data-key` from the server image (`--server-image`, or `--check-data-key-with` for another way to run it).
 Put the key back during a restore with:
 
@@ -988,7 +1044,7 @@ The last remaining administrator cannot be removed at all.
 ## Web client image (`slim-m-web`)
 
 The stack serves the browser client at `https://<SLIMM_API_DOMAIN>/app/`, from the `web` service.
-The bare address, an invite link's page and the account link pages then offer "Open in browser".
+The bare address, an invite link's page and the account link pages then offer "Open in web" beside "Open in app".
 The image is `ghcr.io/slim-m-org/slim-m-web`: nginx plus a release web build, signed with cosign like the server image.
 A server release tags it with the same version as the server, so `SLIMM_VERSION` updates both together.
 A client merge to `main` moves its `latest`.
@@ -1060,6 +1116,7 @@ Each of the three also stays on `default`, because each needs something outside:
   Before that, about half of all starts had a dead `LIVEKIT_TCP_PORT` (2026-12-26: with `internal` as `eth0` it failed 6 times out of 6, otherwise it worked 10 times out of 10).
 - The listener downloads its speech model once, and joins calls: LiveKit offers call media on `default` only.
 
+The video transcoder is on `internal` alone, as `video-transcoder-api`: it needs nothing outside.
 The voice bridge, when it runs, is on both as well: the server reaches it at `voice-bridge-api` on `internal`, and its UDP port is published on `default`.
 
 Caddy is on `default` only: it publishes 80 and 443 and reaches the server and LiveKit's signalling port there.
@@ -1076,7 +1133,7 @@ The server itself only speaks plain http, so it takes the word of your reverse p
 Caddy, Traefik and Cloudflare all set it.
 A response to an https request carries `Strict-Transport-Security: max-age=15552000` (six months, no `includeSubDomains`, no `preload`).
 
-A request that reaches the server over plain http from outside your local network logs a warning (at most every ten minutes) and opens a "Plain http" alert for administrators in Storage.
+A request that reaches the server over plain http from outside your local network logs a warning (at most every ten minutes) and opens a "Plain http" alert for administrators in Server health.
 Loopback, private LAN ranges, link-local, unique-local IPv6 and `100.64.0.0/10` count as local, and so does a request addressed to a local name such as `nas.lan` or a private IP.
 The server does not refuse these requests yet.
 If you see the alert behind a proxy, check that `SLIMM_TRUST_PROXY_HOPS` matches the number of proxies and that the proxy forwards `X-Forwarded-Proto`.
@@ -1086,7 +1143,7 @@ A later release will refuse to start on it.
 
 ## Verifying the images
 
-Release images (`slim-m-server`, `slim-m-web`, `slim-m-backup`, `slim-m-voice-bridge` and `slim-m-supervisor`) are signed with cosign in keyless mode, so there is no key to download.
+Release images (`slim-m-server`, `slim-m-web`, `slim-m-backup`, `slim-m-voice-bridge`, `slim-m-video-transcoder` and `slim-m-supervisor`) are signed with cosign in keyless mode, so there is no key to download.
 The signature names the GitHub workflow that built the image, and that name includes the repository's owner.
 The project moved from `NC1107/slim-m` to `Slim-m-org/slim-m`, so an image signed before the move carries the old owner and one signed after carries the new one.
 Accept both:
@@ -1094,17 +1151,18 @@ Accept both:
 ```
 cosign verify \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github\.com/(NC1107|Slim-m-org)/slim-m/\.github/workflows/(release|web-image|backup-image|voice-bridge-image)\.yml@refs/' \
+  --certificate-identity-regexp '^https://github\.com/(NC1107|Slim-m-org)/slim-m/\.github/workflows/(release|web-image|backup-image|voice-bridge-image|video-transcoder-image)\.yml@refs/' \
   ghcr.io/slim-m-org/slim-m-server:<version>
 ```
 
-Swap in `slim-m-web`, `slim-m-backup`, `slim-m-voice-bridge` or `slim-m-supervisor` for the other images, and `ghcr.io/nc1107/...` for an image published before the move.
+Swap in `slim-m-web`, `slim-m-backup`, `slim-m-voice-bridge`, `slim-m-video-transcoder` or `slim-m-supervisor` for the other images, and `ghcr.io/nc1107/...` for an image published before the move.
 The continuous `main` and `latest` tags of `slim-m-server` are not signed; only release versions are.
 
 ## Files
 
 - `docker-compose.yml` (repository root) - the stack itself.
 - `docker-compose.voice.yml` (repository root) - the voice overlay: LiveKit and its Caddy site.
+- `docker-compose.video-graphics.yml` (repository root) - gives the video transcoder this machine's Intel graphics.
 - `deploy/Caddyfile` - routes the API domain through Caddy, terminating TLS, with `/app/` to the web client.
 - `deploy/try.yml` - a trial on one computer, at `http://localhost:8080`.
 - `deploy/caddy-voice/livekit.caddy` - LiveKit's signaling domain, mounted only by the voice overlay.
@@ -1203,6 +1261,6 @@ Moving to 0.5 is a replica-format migration and gives up encrypted replicas, not
 ## Logging (`SLIMM_LOG`)
 
 The server logs at `info` by default; set `SLIMM_LOG=debug` to see per-request spans while chasing a problem.
-Without a restart, an admin can instead switch Space settings, Debug logs to Compact or Verbose, and every line also lands in rotating files in `/data/logs` that survive a redeploy; see [docs/OPERATING.md](../docs/OPERATING.md#server-logs).
+Without a restart, an admin can instead switch Space settings, Server health, Logs to Compact or Verbose, and every line also lands in rotating files in `/data/logs` that survive a redeploy; see [docs/OPERATING.md](../docs/OPERATING.md#server-logs).
 A debug span is labelled by the matched route template (`/invites/{code}`), never the filled-in path.
 So an invite code, a GIF or link-preview proxy token, or a webhook token is not written to the log at any level, and a pasted debug log does not leak a credential.

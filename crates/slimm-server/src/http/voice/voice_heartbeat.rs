@@ -12,7 +12,9 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{Authed, Query, enforce};
 use super::super::messages::parse_uuid;
-use super::{voice_access, voice_held, voice_join_gates, voice_keys, voice_ring};
+use super::{
+    voice_access, voice_hands, voice_held, voice_join_gates, voice_keys, voice_one_call, voice_ring,
+};
 use crate::hub::Event;
 use crate::ids::ChannelId;
 use crate::permissions::Permissions;
@@ -49,7 +51,7 @@ pub(super) async fn beat(
     let needed = Permissions::VIEW_CHANNEL.union(Permissions::CONNECT);
     if !permissions.contains(needed) {
         // Still beating means still in the room, whatever change took the access away.
-        voice_access::evict_refused_heartbeat(&state, ctx.user_id, channel_id).await;
+        voice_access::cut_off(&state, ctx.user_id, channel_id).await;
         return Err(ApiError::Forbidden);
     }
     let channel = super::callable_channel(&state, channel_id).await?;
@@ -77,9 +79,12 @@ pub(super) async fn beat(
         state
             .hub
             .publish(Event::VoiceActivityChanged { channel_id });
-        let (store, voice) = (state.store.clone(), state.voice.clone());
+        let (state, user_id) = (state.clone(), ctx.user_id);
         crate::sleep::work::spawn("calls", async move {
-            crate::reopen_deferred(&store, &voice, channel_id).await;
+            // The join webhook asks this too, but one can be lost and some deployments have none.
+            voice_one_call::end_unchosen(&state, user_id, channel_id).await;
+            crate::reopen_deferred(&state.store, &state.voice, channel_id).await;
+            voice_hands::lower_missed(&state, channel_id).await;
         });
     }
     voice_ring::announce_if_pending(&state, channel_id, ctx.user_id);

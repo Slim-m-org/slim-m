@@ -52,7 +52,10 @@ class CanvasRosterAvatar extends ConsumerWidget {
                 AppIcons.connectionPoor,
                 key: poorConnectionBadgeKey,
                 size: AppSizes.icon12,
-                color: tokens.warnText,
+                color: poorConnectionColor(
+                  tokens,
+                  unclear: ref.watch(connectionUnclearProvider),
+                ),
               ),
             ),
           ),

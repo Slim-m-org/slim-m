@@ -5,6 +5,7 @@
 use tokio::sync::OwnedSemaphorePermit;
 
 use super::authorization::{Authorization, authorize};
+use super::opening::Greeting;
 use super::permission_cache::PermissionCache;
 use super::signals;
 use crate::http::AppState;
@@ -78,15 +79,11 @@ impl Online {
         }
         let slot = state.hub.try_connect()?;
         let account = state.hub.try_hold_user_socket(ctx.user_id, true)?;
-        let presence = signals::PresenceGuard::connect(
-            state.hub.clone(),
-            state.store.clone(),
-            state.push.clone(),
-            ctx.user_id,
-            ctx.device_id,
-            true,
-        )
-        .await;
+        let greeting = Greeting {
+            active: None,
+            elsewhere: false,
+        };
+        let presence = signals::PresenceGuard::connect(state, ctx, greeting).await;
         Some(Self {
             _presence: presence,
             _slot: slot,

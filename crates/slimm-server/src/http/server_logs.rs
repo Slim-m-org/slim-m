@@ -69,7 +69,7 @@ async fn download(
     let permit = DOWNLOADS
         .try_acquire()
         .map_err(|_| ApiError::TooManyRequests)?;
-    let (truncated, opened) = tokio::task::spawn_blocking(move || {
+    let (truncated, opened) = crate::blocking::blocking(move || {
         if let Some(logging) = crate::logging::installed() {
             logging.flush();
         }
@@ -141,7 +141,7 @@ impl Turn {
         let last_read_ms = Arc::new(AtomicU64::new(0));
         let (done, mut finished) = oneshot::channel::<()>();
         let watched = last_read_ms.clone();
-        tokio::spawn(async move {
+        crate::blocking::detached(async move {
             let _permit = permit;
             loop {
                 let read_at = started + Duration::from_millis(watched.load(Ordering::Relaxed));

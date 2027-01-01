@@ -70,6 +70,11 @@ impl Files {
             (StatusCode::NOT_FOUND | StatusCode::FORBIDDEN | StatusCode::GONE, _) => {
                 Err(ReadError::NotFound)
             }
+            // Asking for the same again would get the same answer.
+            (status @ (StatusCode::BAD_REQUEST | StatusCode::UNSUPPORTED_MEDIA_TYPE), _) => {
+                let status = status.as_u16();
+                Err(ReadError::Refused { status, code: 0 })
+            }
             // Nobody is sent to another place, and one who may not have it is sent to sign in.
             (status, _) if status.is_redirection() => Err(ReadError::NotFound),
             (status, _) if status.is_success() => Ok(FileStream {

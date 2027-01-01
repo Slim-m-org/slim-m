@@ -62,7 +62,26 @@ void main() {
     expect(indexes, hasLength(1));
   });
 
-  for (final stamped in [23, 21, 11, 0]) {
+  test('saved copies an older build could not clear at sign-out are gone',
+      () async {
+    final db = SlimmDatabase(NativeDatabase(file));
+    await db.into(db.savedCopies).insert(
+          SavedCopiesCompanion.insert(
+            messageId: 'm',
+            channelId: 'c',
+            savedAt: 1,
+            body: '{}',
+          ),
+        );
+    await db.customStatement('PRAGMA user_version = 41');
+    await db.close();
+
+    final again = SlimmDatabase(NativeDatabase(file));
+    addTearDown(again.close);
+    expect(await again.select(again.savedCopies).get(), isEmpty);
+  });
+
+  for (final stamped in [41, 23, 21, 11, 0]) {
     test('a current cache stamped back to v$stamped opens and keeps its rows',
         () async {
       await _currentCacheStampedAs(file, stamped);

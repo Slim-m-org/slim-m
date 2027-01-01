@@ -131,7 +131,7 @@ void main() {
 
       await tester.tap(_toggle);
       await pumpFrames(tester);
-      await tester.tap(find.text('Save'));
+      await tester.tap(find.text('Save changes'));
       await pumpFrames(tester);
 
       expect(find.text('Pick a channel to turn this on.'), findsOneWidget);
@@ -155,7 +155,7 @@ void main() {
     await tester.tap(_toggle);
     await pumpFrames(tester);
     await _pickHello(tester);
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Save changes'));
     await pumpFrames(tester);
 
     expect(find.textContaining('Pick a channel'), findsNothing);
@@ -176,7 +176,7 @@ void main() {
     await tester.tap(_toggle);
     await pumpFrames(tester);
     await _pickHello(tester);
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Save changes'));
     await pumpFrames(tester);
 
     expect(_input(tester).errorText, 'Write a message to turn this on.');
@@ -198,7 +198,7 @@ void main() {
     await tester.tap(find.text('#hello'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '  Hi {user}!  ');
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
 
     expect(server.patches.single, {

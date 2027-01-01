@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The screen-share resolution ceiling control on the Space performance
-/// screen: it shows the current ceiling, patches a new one, and states the
-/// bandwidth consequence of the chosen ceiling. Its own file for the same
-/// reason `performance_canvas_cap_test.dart` is: the two share a screen but
-/// not a file, and `performance_screen_test.dart` is at its file-size
-/// ceiling.
+/// Screen share quality on the Calls page: it shows the current ceiling and
+/// patches a new one.
 library;
 
 import 'dart:convert';
@@ -16,9 +12,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/providers/providers.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/space_voice_screen.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
+
+import '../../support/async_wait.dart';
+import '../../support/space_screens.dart';
 
 const _tokens = api.TokenPair(
   userId: 'admin',
@@ -109,34 +107,6 @@ void main() {
     },
   );
 
-  testWidgets(
-    'states the real per-tier bitrate ceiling as the bandwidth consequence, '
-    'and updates it when the ceiling changes',
-    (tester) async {
-      var maxHeight = 2160;
-      final client = _clientWith(
-        maxHeight: () => maxHeight,
-        onPatch: (h) => maxHeight = h,
-      );
-      final container = _containerFor(client);
-      addTearDown(container.dispose);
-
-      await tester.pumpWidget(_app(container));
-      await tester.pumpAndSettle();
-
-      // 2160 is a real tier now, so the copy names its size rather than calling it uncapped.
-      expect(find.textContaining('3840x2160'), findsOneWidget);
-      expect(find.text('Source'), findsNothing);
-
-      await tester.ensureVisible(find.text('720p'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('720p'));
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining('1280x720'), findsOneWidget);
-    },
-  );
-
   Future<AppSegmentedControl> pumpCeiling(
     WidgetTester tester,
     MockClient client,
@@ -151,7 +121,7 @@ void main() {
       find.byWidgetPredicate(
         (w) =>
             w is AppSegmentedControl &&
-            w.semanticLabel == 'Screen share resolution ceiling',
+            w.semanticLabel == 'Screen share quality',
       ),
     );
   }
@@ -165,28 +135,26 @@ void main() {
     );
 
     expect(control.options[control.selectedIndex].label, '900p');
-    expect(find.textContaining('No cap'), findsNothing);
-    expect(find.textContaining('capped at 900p'), findsOneWidget);
   });
 
-  testWidgets(
-    'a ceiling that failed to load selects nothing and claims no cap',
-    (tester) async {
-      final client = MockClient((request) async {
-        if (request.url.path == '/space/screen-share') {
-          return http.Response('{}', 500);
-        }
-        return _json({
-          'retention_days': 0,
-          'object_cap': 20000,
-          'enabled': false,
-        });
-      });
+  testWidgets('a ceiling that failed to load says so and offers no choice', (
+    tester,
+  ) async {
+    final client = MockClient((request) async {
+      if (request.url.path == '/space/screen-share') {
+        return http.Response('{}', 500);
+      }
+      return _json({'enabled': false});
+    });
+    final container = _containerFor(client);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(_app(container));
+    await pumpFrames(tester, frames: 30);
 
-      final control = await pumpCeiling(tester, client);
-
-      expect(control.selectedIndex, -1);
-      expect(find.textContaining('No cap'), findsNothing);
-    },
-  );
+    expect(
+      find.text('Could not load the screen share quality.'),
+      findsOneWidget,
+    );
+    expect(find.text('2160p'), findsNothing);
+  });
 }

@@ -10,7 +10,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/bots_screen.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
@@ -23,6 +22,7 @@ import 'package:slimm_platform/testing.dart';
 import '../../support/async_wait.dart';
 import '../../support/bot_menu.dart';
 import '../../support/fake_api.dart';
+import '../../support/space_screens.dart';
 
 const _label = 'Announce the Space again';
 

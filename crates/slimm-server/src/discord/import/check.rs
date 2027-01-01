@@ -168,6 +168,7 @@ pub(super) async fn read_again(
         (None, false) => Snowflake(id_at(until)),
     };
     let mut older = None;
+    let reads = job.activity.reads(channel);
     loop {
         let page = match older.take() {
             Some(page) => page,
@@ -182,6 +183,7 @@ pub(super) async fn read_again(
         pass.page(&page).await?;
         pass.fill_some().await?;
         seen = oldest.or(seen);
+        oldest.iter().for_each(|oldest| reads.reached(*oldest));
         // What is missing is held in memory until its place is known.
         match oldest {
             Some(_) if is_kept && pass.missing.is_empty() => pass.save(oldest, page.len()).await?,

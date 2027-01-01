@@ -11,6 +11,7 @@ use std::ops::Range;
 
 use super::AppState;
 use super::module_caller::{caller_name, module_caller_id};
+use crate::arrange::Arrange as _;
 use crate::ids::{ChannelId, UserId};
 
 /// Most tokens one message may turn into mentions; later ones read as [`UNRESOLVED`].
@@ -34,7 +35,7 @@ impl Expanded {
     /// Exactly the members the tokens named, whatever name they were written as.
     pub(super) fn named(&self) -> Vec<UserId> {
         let mut named: Vec<UserId> = self.written.iter().map(|(_, user)| *user).collect();
-        named.sort();
+        named.arrange();
         named.dedup();
         named
     }

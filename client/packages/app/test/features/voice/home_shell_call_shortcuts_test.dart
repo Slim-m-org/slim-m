@@ -18,6 +18,7 @@ import 'package:slimm_app/src/features/voice/providers/shortcut_overrides.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_flags.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_settings_controller.dart';
+import 'package:slimm_app/src/providers/server_info.dart';
 import 'package:slimm_app/src/screens/home_shell.dart';
 import 'package:slimm_app/src/features/voice/widgets/voice_call_controls.dart';
 import 'package:slimm_data/data.dart' show SlimmDatabase;
@@ -219,6 +220,23 @@ void main() {
       await teardown(tester, p.container, p.db);
     },
   );
+
+  testWidgets('a Space without raised hands leaves Ctrl+Shift+Y alone', (
+    tester,
+  ) async {
+    final p = await _pump(
+      tester,
+      extra: [raisedHandsEnabledProvider.overrideWithValue(false)],
+    );
+    final bound = tester
+        .widgetList<CallbackShortcuts>(find.bySubtype<CallbackShortcuts>())
+        .expand((shortcuts) => shortcuts.bindings.keys)
+        .cast<SingleActivator>()
+        .map((chord) => chord.trigger);
+    expect(bound, contains(LogicalKeyboardKey.keyM));
+    expect(bound, isNot(contains(LogicalKeyboardKey.keyY)));
+    await teardown(tester, p.container, p.db);
+  });
 
   testWidgets('with no call row on screen the shortcuts do nothing', (
     tester,

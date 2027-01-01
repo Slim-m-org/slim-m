@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The AFK timeout section on the Space voice screen: it shows the served
-/// setting and patches a changed action whole.
+/// Silent members on the Calls page: it shows the served setting and patches a
+/// changed action or time whole.
 library;
 
 import 'dart:convert';
@@ -11,12 +11,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_app/src/features/settings/screens/admin/space_voice_screen.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 
 import '../../support/async_wait.dart';
+import '../../support/settings_select.dart';
+import '../../support/space_screens.dart';
 
 const _tokens = api.TokenPair(
   userId: 'admin',
@@ -32,7 +33,7 @@ http.Response _json(Map<String, dynamic> body) => http.Response(
 );
 
 void main() {
-  testWidgets('shows the served timeout and patches the action whole', (
+  testWidgets('shows the served setting and patches each change whole', (
     tester,
   ) async {
     tester.view
@@ -85,16 +86,29 @@ void main() {
     await waitUntil(tester, () => served);
     await waitUntil(tester, () => true);
 
-    expect(find.text('AFK timeout'), findsWidgets);
-    expect(find.text('AFK channel'), findsNothing);
-    await tester.ensureVisible(find.text('Move'));
-    await tester.tap(find.text('Move'));
+    expect(shownChoice(tester, 'Silent members'), 'After 5 minutes');
+    expect(find.text('Move to'), findsNothing);
+    await choose(tester, 'Then', 'Move');
     await waitUntil(tester, () => patches.isNotEmpty);
     await waitUntil(tester, () => true);
 
     expect(patches, [
       {'timeout_minutes': 5, 'action': 'move', 'channel_id': null},
     ]);
-    expect(find.text('AFK channel'), findsOneWidget);
+    expect(shownChoice(tester, 'Move to'), 'None');
+    expect(
+      find.text('Without a channel they are disconnected.'),
+      findsOneWidget,
+    );
+
+    await choose(tester, 'Silent members', 'Do nothing');
+    await waitUntil(tester, () => patches.length == 2);
+    await waitUntil(tester, () => true);
+    expect(patches.last, {
+      'timeout_minutes': 0,
+      'action': 'move',
+      'channel_id': null,
+    });
+    expect(find.text('Then'), findsNothing);
   });
 }

@@ -2,6 +2,8 @@
 //! Raised hands (decision 0173): who may raise and lower one, the order everybody sees, and what
 //! becomes of a hand when its owner leaves, drops out or the server starts anew.
 
+use std::time::Duration;
+
 use axum::Router;
 use axum::http::StatusCode;
 use serde_json::{Value, json};
@@ -15,6 +17,8 @@ use crate::support;
 use support::app::{Account, call_as, register_account};
 use support::fake_sfu::{RecordingRoomService, spawn_sfu};
 use support::ws::{connect, read_frame_of_type, serve, settle};
+
+mod switched_off;
 
 struct Rig {
     store: Store,
@@ -162,7 +166,7 @@ async fn a_dropped_connection_gets_its_place_back_and_a_goodbye_gives_it_up() {
     rig.reconnects(&[rig.ana.id, rig.ben.id]);
     rig.raise(&rig.ben).await;
     // Past the three raises an account has at once.
-    tokio::time::sleep(std::time::Duration::from_millis(2100)).await;
+    tokio::time::sleep(Duration::from_millis(2100)).await;
     rig.raise(&rig.ana).await;
     assert_eq!(
         rig.order().await,
@@ -399,7 +403,7 @@ async fn a_timeout_gives_the_place_up() {
     let uri = format!("/members/{}/timeout", rig.ana.id);
     let body = Some(json!({"duration_seconds": 60}));
     call_as(&rig.router, "PUT", &uri, &rig.admin.token, body).await;
-    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
     call_as(&rig.router, "DELETE", &uri, &rig.admin.token, None).await;
     rig.reconnects(&[rig.ana.id]);
     rig.raise(&rig.ana).await;

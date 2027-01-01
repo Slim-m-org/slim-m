@@ -36,6 +36,10 @@ const pushKeychainAccessGroup = '76S78SUWVM.top.npcserver.slimm.push';
 /// The app's default keychain group, where every secret but the push key sits.
 const legacyKeychainAccessGroup = '76S78SUWVM.top.npcserver.slimm';
 
+/// The login keychain: the data protection one needs an entitlement that only
+/// a build signed by an Apple team has, and the Mac download is ad-hoc signed.
+const _macOsOptions = MacOsOptions(usesDataProtectionKeychain: false);
+
 /// The platform keychain, through flutter_secure_storage. Use on iOS and
 /// Android, where the OS itself guarantees a secure backend.
 ///
@@ -50,6 +54,7 @@ class SecureKeyStore implements KeyStore {
   SecureKeyStore({FlutterSecureStorage? storage})
       : _storage = storage ??
             const FlutterSecureStorage(
+              mOptions: _macOsOptions,
               iOptions: IOSOptions(
                 // Device-bound; the default would ride into iCloud and local
                 // backups. See the class doc comment.
@@ -64,6 +69,7 @@ class SecureKeyStore implements KeyStore {
   SecureKeyStore.forSession({FlutterSecureStorage? storage})
       : _storage = storage ??
             const FlutterSecureStorage(
+              mOptions: _macOsOptions,
               iOptions: IOSOptions(
                 accessibility: KeychainAccessibility.first_unlock_this_device,
               ),
@@ -90,6 +96,7 @@ class SecureKeyStore implements KeyStore {
   SecureKeyStore.forPushKey({FlutterSecureStorage? storage})
       : _storage = storage ??
             const FlutterSecureStorage(
+              mOptions: _macOsOptions,
               iOptions: IOSOptions(
                 groupId: pushKeychainAccessGroup,
                 accessibility: KeychainAccessibility.first_unlock_this_device,
@@ -102,6 +109,7 @@ class SecureKeyStore implements KeyStore {
   SecureKeyStore.forLegacyPushKey({FlutterSecureStorage? storage})
       : _storage = storage ??
             const FlutterSecureStorage(
+              mOptions: _macOsOptions,
               iOptions: IOSOptions(
                 groupId: legacyKeychainAccessGroup,
                 accessibility: KeychainAccessibility.unlocked_this_device,
@@ -114,6 +122,7 @@ class SecureKeyStore implements KeyStore {
   SecureKeyStore.forBackgroundRead({FlutterSecureStorage? storage})
       : _storage = storage ??
             const FlutterSecureStorage(
+              mOptions: _macOsOptions,
               iOptions: IOSOptions(
                 accessibility: KeychainAccessibility.first_unlock_this_device,
               ),

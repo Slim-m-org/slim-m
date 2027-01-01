@@ -35,7 +35,7 @@ impl AuditFeed {
         let (feed, receiver) = broadcast::channel(ROOM);
         *running = Some(feed);
         let (feed, store) = (self.clone(), Store::clone(store));
-        tokio::spawn(feed.read(store, last));
+        crate::blocking::detached(feed.read(store, last));
         Ok(receiver)
     }
 

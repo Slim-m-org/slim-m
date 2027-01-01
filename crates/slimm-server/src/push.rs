@@ -63,7 +63,7 @@ mod resend;
 mod sealing;
 mod security;
 mod send_id;
-mod spoiler_mask;
+pub(crate) mod spoiler_mask;
 mod voice_notice;
 
 use std::collections::HashMap;

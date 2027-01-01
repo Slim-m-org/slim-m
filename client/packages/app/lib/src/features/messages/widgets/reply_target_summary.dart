@@ -32,6 +32,9 @@ String attachmentKindLabel(List<api.Attachment> attachments) {
   return shortFileName(only.filename, head: 10, tail: 5);
 }
 
+/// What [previewLine] says of a message with nothing to show.
+const noTextPreview = '(no text)';
+
 /// One line naming a message: its text flattened, else what it attached, else
 /// "(no text)". A poll's [pollQuestion] counts as its text. Shared by every
 /// list that previews a message, so none can print raw markup or leave a
@@ -53,7 +56,7 @@ String previewLine(
   final question = plainPreview(pollQuestion ?? '', channelNames: channelNames);
   if (question.isNotEmpty) return question;
   final kind = attachmentKindLabel(attachments);
-  return kind.isEmpty ? '(no text)' : kind;
+  return kind.isEmpty ? noTextPreview : kind;
 }
 
 IconData _glyphFor(List<api.Attachment> attachments) {

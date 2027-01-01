@@ -10,6 +10,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
+use crate::arrange::Arrange as _;
 use crate::ids::UserId;
 
 /// What all sessions together may hold.
@@ -146,7 +147,7 @@ impl Share {
             let mut all = self.ledger.shares();
             let even = HELD_IN_ALL / all.len().max(1);
             all.retain(|share| share.held() > even);
-            all.sort_by_key(|share| std::cmp::Reverse(share.held()));
+            all.arrange_by_key(|share| std::cmp::Reverse(share.held()));
             if !all.iter().any(|share| share.give_up_one()) {
                 return;
             }

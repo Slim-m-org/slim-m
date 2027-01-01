@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use super::claims::{Claim, claim_person};
 use super::{from_column, to_column};
+use crate::arrange::Arrange as _;
 use crate::ids::UserId;
 use crate::store::Store;
 use crate::store::slack_link::SlackIdentity;
@@ -77,6 +78,11 @@ pub(crate) async fn remember_ban(
         return Ok(());
     }
     for person in people {
+        sqlx::query("INSERT OR IGNORE INTO ban_covered_people (snowflake, user_id) VALUES (?, ?)")
+            .bind(person)
+            .bind(user)
+            .execute(&mut *conn)
+            .await?;
         // A row left by a deleted account whose ban was lifted makes way.
         sqlx::query(
             "INSERT INTO discord_members (snowflake, user_id) VALUES (?, ?)
@@ -99,18 +105,42 @@ pub(crate) async fn remember_ban(
 
 /// Deletes what [`remember_ban`] wrote for a deleted account whose ban is lifted, and answers whom
 /// it covered: somebody may wait for what they wrote. An account that is still there keeps its own.
+/// Whom another ban still covers goes on standing for that account.
 pub(crate) async fn forget_ban(
     conn: &mut SqliteConnection,
     user: UserId,
 ) -> sqlx::Result<Vec<i64>> {
-    sqlx::query_scalar(
+    let mut people: Vec<i64> = sqlx::query_scalar(
+        "DELETE FROM ban_covered_people WHERE user_id = ?1
+            AND EXISTS (SELECT 1 FROM users WHERE id = ?1 AND deleted_at IS NOT NULL)
+         RETURNING snowflake",
+    )
+    .bind(user)
+    .fetch_all(&mut *conn)
+    .await?;
+    let stood_for: Vec<i64> = sqlx::query_scalar(
         "DELETE FROM discord_members WHERE user_id = ?1
             AND EXISTS (SELECT 1 FROM users WHERE id = ?1 AND deleted_at IS NOT NULL)
          RETURNING snowflake",
     )
     .bind(user)
-    .fetch_all(conn)
-    .await
+    .fetch_all(&mut *conn)
+    .await?;
+    for person in &stood_for {
+        sqlx::query(
+            "INSERT OR IGNORE INTO discord_members (snowflake, user_id)
+             SELECT b.snowflake, b.user_id FROM ban_covered_people b
+               JOIN space_removals r ON r.user_id = b.user_id
+              WHERE b.snowflake = ?",
+        )
+        .bind(person)
+        .execute(&mut *conn)
+        .await?;
+    }
+    people.extend(stood_for);
+    people.arrange();
+    people.dedup();
+    Ok(people)
 }
 
 /// A Slack link that no copy has confirmed names a person only together with their workspace.

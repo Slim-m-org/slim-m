@@ -24,6 +24,7 @@ Message message({
   bool failed = false,
   String? failureReason,
   String content = 'hello there',
+  String? replyToId,
 }) => Message(
   id: id,
   channelId: 'c1',
@@ -36,6 +37,7 @@ Message message({
   pending: pending,
   failed: failed,
   failureReason: failureReason,
+  replyToId: replyToId,
 );
 
 void noop() {}

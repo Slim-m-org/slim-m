@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Strong hands levelling to the native chain: libwebrtc's auto gain, which
-/// runs before the suppressor, goes off at the capture and the chain's own
+/// Strong hands levelling and suppression to the native chain: libwebrtc's
+/// own, which run before the filter, go off at the capture and the chain's
 /// leveler goes on, and the capture reopens for it like any filter change.
 library;
 
@@ -93,8 +93,7 @@ Future<(VoiceSession, _Mic, _Gate)> _joined({bool nativeGate = true}) async {
 Future<void> _settle() => Future<void>.delayed(Duration.zero);
 
 void main() {
-  test('Strong turns auto gain off at the capture and the leveler on',
-      () async {
+  test('Strong turns both libwebrtc filters off and the leveler on', () async {
     final (session, mic, gate) = await _joined();
 
     session.setStrongNoiseSuppression(true);
@@ -102,7 +101,8 @@ void main() {
 
     expect(mic.restarts, hasLength(1));
     expect(mic.restarts.single.autoGainControl, isFalse);
-    expect(mic.restarts.single.noiseSuppression, isTrue);
+    expect(mic.restarts.single.noiseSuppression, isFalse);
+    expect(mic.restarts.single.echoCancellation, isTrue);
     expect(gate.configured.last['levelAfterSuppression'], isTrue);
     expect(gate.configured.last['strongNoiseSuppression'], isTrue);
   });
@@ -117,14 +117,16 @@ void main() {
 
     expect(mic.restarts, hasLength(2));
     expect(mic.restarts.last.autoGainControl, isTrue);
+    expect(mic.restarts.last.noiseSuppression, isTrue);
     expect(gate.configured.last['levelAfterSuppression'], isFalse);
   });
 
-  test('a member who turned auto gain off already is not reopened for Strong',
+  test(
+      'a member who turned both filters off already is not reopened for Strong',
       () async {
     final (session, mic, gate) = await _joined();
     await session.setVoiceProcessing(
-      const VoiceProcessing(autoGainControl: false),
+      const VoiceProcessing(autoGainControl: false, noiseSuppression: false),
     );
     expect(mic.restarts, hasLength(1));
 
@@ -144,15 +146,19 @@ void main() {
     expect(mic.restarts, hasLength(1));
   });
 
-  test('Strongest levels natively like Strong', () async {
+  test('Strongest filters natively like Strong, with no reopen between them',
+      () async {
     final (session, mic, gate) = await _joined();
     session.setStrongNoiseSuppression(true, strongest: true);
     await _settle();
+    session.setStrongNoiseSuppression(true);
+    await _settle();
     expect(mic.restarts.single.autoGainControl, isFalse);
+    expect(mic.restarts.single.noiseSuppression, isFalse);
     expect(gate.configured.last['levelAfterSuppression'], isTrue);
   });
 
-  test('without a native chain the capture keeps auto gain', () async {
+  test('without a native chain the capture keeps both filters', () async {
     final (session, mic, _) = await _joined(nativeGate: false);
     session.setStrongNoiseSuppression(true);
     await _settle();
@@ -164,6 +170,7 @@ void main() {
     final lines = <String>[];
     final switching = AudioDeviceSwitching(
       _NoDevices(),
+      platform: () => lk.PlatformType.linux,
       log: (line, {LogLevel level = LogLevel.info}) => lines.add(line),
     );
     expect(switching.captureOptions().autoGainControl, isTrue);
@@ -172,7 +179,29 @@ void main() {
     final options = switching.captureOptions();
 
     expect(options.autoGainControl, isFalse);
-    expect(options.noiseSuppression, isTrue);
+    expect(options.noiseSuppression, isFalse);
+    expect(lines.last, contains('webrtc_ns=off'));
     expect(lines.last, contains('agc off: the chain levels'));
+    expect(lines.last, contains('ns off: the chain filters'));
+  });
+
+  test('only a computer or browser off Apple drops suppression', () {
+    const keeps = {
+      lk.PlatformType.iOS,
+      lk.PlatformType.macOS,
+      lk.PlatformType.android,
+    };
+    for (final platform in lk.PlatformType.values) {
+      final switching = AudioDeviceSwitching(
+        _NoDevices(),
+        platform: () => platform,
+      )..levelsNatively = () => true;
+      expect(
+        switching.effectiveProcessing.noiseSuppression,
+        keeps.contains(platform),
+        reason: '$platform',
+      );
+      expect(switching.effectiveProcessing.echoCancellation, isTrue);
+    }
   });
 }

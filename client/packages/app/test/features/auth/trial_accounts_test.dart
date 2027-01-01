@@ -26,12 +26,13 @@ import 'package:slimm_app/src/features/settings/widgets/trial_accounts_row.dart'
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/providers.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/invites_screen.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 
 import '../../support/async_wait.dart';
 import '../../support/fake_api.dart';
+import '../../support/invite_sheet.dart';
+import '../../support/space_screens.dart';
 
 const _tokens = api.TokenPair(
   userId: 'self',
@@ -342,7 +343,7 @@ void main() {
       final created = <Map<String, dynamic>>[];
       await pumpInApp(
         tester,
-        const InvitesScreen(),
+        const InvitesTabScreen(),
         settle: false,
         overrides: [
           keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
@@ -379,6 +380,7 @@ void main() {
       tester,
     ) async {
       await pumpInvites(tester, spaceOn: false);
+      await openInviteSheet(tester);
       expect(find.text('Allow trial accounts'), findsNothing);
     });
 
@@ -389,6 +391,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final created = await pumpInvites(tester, spaceOn: true);
+      await openInviteSheet(tester);
       expect(find.text('Allow trial accounts'), findsOneWidget);
       await tester.ensureVisible(find.text('Allow trial accounts'));
       await tester.tap(
@@ -401,8 +404,7 @@ void main() {
         ),
       );
       await pumpFrames(tester);
-      await tester.tap(find.text('Create invite'));
-      await waitUntil(tester, () => created.isNotEmpty);
+      await submitInvite(tester);
       expect(created.single['allow_trial'], isTrue);
     });
   });

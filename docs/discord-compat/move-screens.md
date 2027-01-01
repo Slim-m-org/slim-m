@@ -7,9 +7,12 @@ The code is `client/packages/app/lib/src/features/move_server/`.
 ## Where it stands
 
 - "Import a server": under "Next steps" while the owner is the only person in the Space.
-- Space settings, Configuration has its row only once an import exists; while the Space is new its search finds it.
+- Where the Space is hosted and `host_move` says that a server is still to be brought, "Next steps" begins with it and leads to the host's page (`providers/host_move.dart`).
+  "Import a server" then offers the host's bot first, and the steps for another way only when asked for.
+  What the owner has to put right at Discord stands in the place of the time, with a button to that page.
+- Space settings, Import and export has its row for the owner at any time, and says "Copied server" once a copy exists.
   Only the owner of the Space sees it, and the routes let nobody else in, apart from handing out a claim code and removing what a person wrote.
-  One pane whose cards follow the state of the copy: the bot, the owner's code, the channels, the progress, the report.
+  One page whose cards follow the state of the copy: the bot, the owner's code, the channels, the progress, the report.
   Names and the removal are about `copied`, the server something is here of, which the newest copy need not be about.
   Each channel in `gone` is asked about: delete the copy, or keep it.
   A copy of a server that is here already compares all messages or, for speed, the recent ones only, and its bar counts what it compared.
@@ -21,23 +24,26 @@ The code is `client/packages/app/lib/src/features/move_server/`.
   The app names them in this order everywhere, the one that needs nobody first (`ClaimWay`).
   The rows for Discord and Slack are there only where somebody from there can be claimed, the member was claimed, or an account is linked already.
 - The page about old messages, which a new member sees once ([onboarding.md](../design/onboarding.md#old-messages)).
-- Space settings, Account recovery: the requests that wait, for administrators.
+- Space settings, Joining and invites: the requests that wait, for administrators.
 
 ## While it copies
 
-One bar for the whole, and under it the steps Roles, Channels, Emoji, Messages, Files and Check, worked out from `phase` and the counts in `providers/move_server_steps.dart`.
+One bar for the whole, and under it the steps Channels and people, Messages, Files and Check, worked out from `phase` and the counts in `providers/move_server_steps.dart`.
 The bar never goes back while somebody looks, because going on after a pause repeats the first steps quickly.
-The time left is shown during Messages only: `seconds_left` counts nothing else.
+With the bot of a host the bar, the line above the channels and the host's page show the same number, `host_move.percent`.
+The time left is shown during Messages only: `seconds_left` counts nothing else, so with files it says "left for the messages".
 `progress.waiting_for` puts one line under the bar, that Discord does not answer or asks for a rest.
 
 Nobody watches for hours, so the page says that it can be closed.
-The owner hears of the end, and of a pause or failure they did not cause, from a line above the app and from a push.
+The owner hears of the end, and of a pause, stop or failure they did not cause here, from a line above the app and from a push.
 The line stays until it was opened or dismissed on this device, and a week at most (`providers/move_server_news.dart`).
 
 ## When it is done
 
 First comes "Your server is here": the invite to paste on Discord with a link for 30 days, and what to do next.
 Then how people claim their messages, then the report.
+What still asks for the owner follows: roles held back, channels gone on Discord, and whether copied names show.
+The steps to another copy are folded under "Copy again", so a finished page does not look unfinished; after a failed or cancelled copy they stand open.
 
 Somebody who joins reads in the first step of the welcome that their old messages can be theirs, while copied people without an account are here.
 

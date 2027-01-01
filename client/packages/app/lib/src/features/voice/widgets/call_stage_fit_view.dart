@@ -20,6 +20,7 @@ import '../providers/popout_window.dart';
 import '../providers/voice_controller.dart';
 import 'participant_tile_builder.dart';
 import 'share_stage_grid.dart';
+import 'stage_cover.dart';
 import 'stage_person_chip.dart';
 import 'stream_watch_marks.dart';
 import 'stream_watch_sheet.dart';
@@ -169,7 +170,7 @@ class _CallStageFitViewState extends State<CallStageFitView> {
           top: r.top,
           width: r.width,
           height: r.height,
-          child: child,
+          child: StageCover.below(r.top, child),
         );
         return Stack(
           clipBehavior: Clip.none,
@@ -294,7 +295,10 @@ class _CallStageFitViewState extends State<CallStageFitView> {
           top: fit.people[i].top,
           width: fit.people[i].width,
           height: fit.people[i].height,
-          child: _personTile(context, people, fit, i),
+          child: StageCover.below(
+            fit.people[i].top,
+            _personTile(context, people, fit, i),
+          ),
         ),
     ];
   }

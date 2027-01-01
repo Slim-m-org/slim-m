@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_app/src/features/settings/screens/admin/media_compression_section.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/photo_rows.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
@@ -52,9 +52,7 @@ Widget _app(MockClient client) => ProviderScope(
   ],
   child: MaterialApp(
     theme: buildTheme(Brightness.dark, AppTokens.dark),
-    home: const Scaffold(
-      body: SingleChildScrollView(child: MediaCompressionSection()),
-    ),
+    home: const Scaffold(body: SingleChildScrollView(child: PhotoRows())),
   ),
 );
 
@@ -97,16 +95,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Compress photos'), findsOneWidget);
-    expect(find.text('File types'), findsNothing);
+    expect(find.text('Photo formats'), findsNothing);
     expect(find.text('Keep originals'), findsNothing);
 
     await tester.pumpWidget(_app(_server(enabled: true)));
     await tester.pumpAndSettle();
 
-    expect(find.text('File types'), findsOneWidget);
-    expect(find.text('Photo metadata'), findsOneWidget);
+    expect(find.text('Photo formats'), findsOneWidget);
+    expect(find.text('Remove from photos'), findsOneWidget);
     expect(find.text('Keep originals'), findsOneWidget);
-    expect(find.text('Restore defaults'), findsNothing);
   });
 
   testWidgets('the metadata choice shows and saves with compression off', (
@@ -116,16 +113,16 @@ void main() {
     await tester.pumpWidget(_app(_server(patches: patches)));
     await pumpFrames(tester);
 
-    expect(find.text('Photo metadata'), findsOneWidget);
-    expect(find.text('No location'), findsOneWidget);
+    expect(find.text('Remove from photos'), findsOneWidget);
+    expect(find.text('Location'), findsOneWidget);
 
-    await tester.tap(find.text('None'));
+    await tester.tap(find.text('Everything'));
     await pumpFrames(tester);
 
     expect(patches, [
       {'metadata': 'remove_all'},
     ]);
-    expect(find.text('File types'), findsNothing);
+    expect(find.text('Photo formats'), findsNothing);
   });
 
   testWidgets('the switch patches only enabled', (tester) async {
@@ -139,7 +136,7 @@ void main() {
     expect(patches, [
       {'enabled': true},
     ]);
-    expect(find.text('File types'), findsOneWidget);
+    expect(find.text('Photo formats'), findsOneWidget);
   });
 
   testWidgets('each option patches only its own field', (tester) async {
@@ -147,7 +144,7 @@ void main() {
     await tester.pumpWidget(_app(_server(enabled: true, patches: patches)));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('None'));
+    await tester.tap(find.text('Everything'));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(AppToggle).last);
     await tester.pumpAndSettle();
@@ -163,6 +160,8 @@ void main() {
   ) async {
     await tester.pumpWidget(_app(_server(enabled: true)));
     await pumpFrames(tester);
+    await tester.tap(find.byKey(photoFormatsFoldKey));
+    await pumpFrames(tester);
 
     await tester.enterText(
       find.byWidgetPredicate((w) => w is EditableText),
@@ -172,8 +171,16 @@ void main() {
     await tester.tap(find.byWidgetPredicate((w) => w is AppToggle).last);
     await pumpFrames(tester);
 
-    expect(find.text('Save types'), findsOneWidget);
+    expect(find.text('1 unsaved change'), findsOneWidget);
     expect(find.text('png'), findsOneWidget);
+    // Folding the field away hides neither the edit nor its save bar.
+    await tester.tap(find.byKey(photoFormatsFoldKey));
+    await pumpFrames(tester);
+    expect(find.text('png'), findsNothing);
+    expect(find.text('Save changes'), findsOneWidget);
+    await tester.tap(find.text('Discard'));
+    await pumpFrames(tester);
+    expect(find.text('Save changes'), findsNothing);
   });
 
   testWidgets(
@@ -181,12 +188,18 @@ void main() {
     (tester) async {
       final patches = <Map<String, dynamic>>[];
       await tester.pumpWidget(_app(_server(enabled: true, patches: patches)));
-      await tester.pumpAndSettle();
+      await pumpFrames(tester);
+      expect(find.text(_defaults.join(', ')), findsOneWidget);
+      await tester.tap(find.byKey(photoFormatsFoldKey));
+      await pumpFrames(tester);
 
-      await tester.enterText(find.byType(EditableText), 'png, JPG  heic');
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Save types'));
-      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byWidgetPredicate((w) => w is EditableText),
+        'png, JPG  heic',
+      );
+      await pumpFrames(tester);
+      await tester.tap(find.text('Save changes'));
+      await pumpFrames(tester);
       expect(patches.single, {
         'extensions': ['png', 'JPG', 'heic'],
       });

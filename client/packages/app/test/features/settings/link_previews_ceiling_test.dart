@@ -12,7 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_app/src/features/settings/screens/admin/link_previews_section.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/link_previews_row.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_save_feedback.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_toggle_row.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
@@ -74,14 +74,14 @@ void main() {
         child: MaterialApp(
           theme: buildTheme(Brightness.dark, AppTokens.dark),
           home: const Scaffold(
-            body: SingleChildScrollView(child: LinkPreviewsSection()),
+            body: SingleChildScrollView(child: LinkPreviewsRow()),
           ),
         ),
       ),
     );
     await tester.pump(const Duration(milliseconds: 100));
     final toggle = find.byWidgetPredicate(
-      (w) => w is SettingsToggleRow && w.label == 'Preview links',
+      (w) => w is SettingsToggleRow && w.label == 'Link previews',
     );
     tester.widget<SettingsToggleRow>(toggle).onChanged?.call(true);
     await tester.pump(const Duration(milliseconds: 100));

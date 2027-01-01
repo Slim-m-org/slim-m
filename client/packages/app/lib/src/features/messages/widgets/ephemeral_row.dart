@@ -9,6 +9,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/widgets/name_ground.dart';
 import '../../../routing/breakpoints.dart';
 import 'attachment_gallery.dart';
 import 'embed_card.dart';
@@ -126,7 +127,11 @@ class EphemeralRow extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: MessageRowHeader(message: asMessage, assumeBot: true),
+                  child: MessageRowHeader(
+                    message: asMessage,
+                    assumeBot: true,
+                    ground: NameGround.notice,
+                  ),
                 ),
                 AppIconButton(
                   key: EphemeralRow.dismissKey,

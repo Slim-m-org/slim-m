@@ -169,6 +169,7 @@ impl Store {
                  status_text = NULL, pronouns = NULL, about = NULL,
                  profile_color = NULL, profile_color_rgb = NULL,
                  profile_ring = NULL, call_tile = NULL, call_tile_rgb = NULL,
+                 call_tile_picture_updated_at = NULL, call_tile_picture_chosen = NULL,
                  avatar_updated_at = NULL, banner_updated_at = NULL, last_online_at = NULL
              WHERE id = ?",
             now,

@@ -1,49 +1,27 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Space performance and capacity: message retention, the per-channel canvas
-/// object cap, and the screen-share resolution ceiling.
-///
-/// Split out of `analytics_screen.dart`, which used to hold all three
-/// alongside the usage-analytics toggle and charts even though none of the
-/// three has anything to do with recording or reading usage: they are
-/// capacity dials an admin reaches for regardless of whether analytics
-/// recording is on, and analytics now holds only the toggle and the charts.
-///
-/// Requires MANAGE_SERVER, the same bit `/space/settings`, the Emoji screen,
-/// and Analytics all require.
+/// The Messages and files page: how long messages stay, what may be uploaded
+/// and what one canvas may hold. Needs MANAGE_SERVER.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../routing/routes.dart';
-import '../settings_screen_scaffold.dart';
-import 'attachment_limit_section.dart';
-import 'canvas_cap_section.dart';
-import 'link_previews_section.dart';
-import 'media_compression_section.dart';
-import 'retention_section.dart';
-import '../../../../action_labels.dart';
+import '../../../../format.dart';
+import '../../../../providers/admin_providers.dart';
+import '../../widgets/settings_disclosure.dart';
+import '../../widgets/settings_section_header.dart';
+import 'canvas_cap_row.dart';
+import 'keep_messages_row.dart';
+import 'largest_file_row.dart';
+import 'link_previews_row.dart';
+import 'photo_rows.dart';
 
-export 'retention_section.dart'
-    show
-        retentionConfirmMessage,
-        retentionConsequence,
-        retentionCutoff,
-        retentionDeletesHistory;
+export 'keep_messages_row.dart'
+    show retentionConfirmMessage, retentionCutoff, retentionDeletesHistory;
 
-class PerformanceScreen extends StatelessWidget {
-  const PerformanceScreen({super.key});
+/// On the folded row, for a test or a snapshot to open it by.
+const canvasFoldKey = Key('canvas-fold');
 
-  @override
-  Widget build(BuildContext context) => const SettingsScreenScaffold(
-    title: ActionLabels.retentionAndLimits,
-    backTooltip: 'Back to Space settings',
-    backFallback: Routes.spaceSettings,
-    child: PerformancePane(),
-  );
-}
-
-/// The capacity controls, embeddable as a Space settings pane as well
-/// as routed.
 class PerformancePane extends StatelessWidget {
   const PerformancePane({super.key});
 
@@ -51,11 +29,35 @@ class PerformancePane extends StatelessWidget {
   Widget build(BuildContext context) => const Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      RetentionSection(),
-      CanvasCapSection(),
-      AttachmentLimitSection(),
-      MediaCompressionSection(),
-      LinkPreviewsSection(),
+      SettingsSectionCard(
+        title: 'Messages',
+        children: [KeepMessagesRow(), LinkPreviewsRow()],
+      ),
+      SettingsSectionCard(
+        title: 'Files',
+        children: [LargestFileRow(), PhotoRows()],
+      ),
+      _CanvasCard(),
     ],
   );
+}
+
+class _CanvasCard extends ConsumerWidget {
+  const _CanvasCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cap = ref.watch(spaceCanvasCapProvider).valueOrNull;
+    return SettingsSectionCard(
+      children: [
+        SettingsDisclosure(
+          title: 'Canvas',
+          toggleKey: canvasFoldKey,
+          searchLabels: const {CanvasCapRow.label},
+          summary: cap == null ? '' : '${formatCount(cap)} objects',
+          children: const [CanvasCapRow()],
+        ),
+      ],
+    );
+  }
 }

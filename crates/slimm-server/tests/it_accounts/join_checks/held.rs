@@ -90,7 +90,6 @@ async fn nobody_else_learns_of_somebody_who_waits() {
 
     let profile = format!("/users/{}", robin.id);
     let listed = format!("/users?ids={}", robin.id);
-    let avatar = format!("/users/{}/avatar", robin.id);
     for (token, status) in [
         (&member.token, StatusCode::NOT_FOUND),
         (&space.owner, StatusCode::OK),
@@ -101,8 +100,11 @@ async fn nobody_else_learns_of_somebody_who_waits() {
     assert_eq!(people, json!([]));
     let (_, people) = space.ask(&space.owner, ("GET", &listed), None).await;
     assert_eq!(people.as_array().unwrap().len(), 1);
-    let (_, body) = space.ask(&member.token, ("GET", &avatar), None).await;
-    assert_eq!(body["error"], "user not found", "{body}");
+    for picture in ["avatar", "banner", "call-tile-picture"] {
+        let uri = format!("/users/{}/{picture}", robin.id);
+        let (_, body) = space.ask(&member.token, ("GET", &uri), None).await;
+        assert_eq!(body["error"], "user not found", "{picture}: {body}");
+    }
 
     let nickname = format!("/members/{}/nickname", robin.id);
     let name = Some(json!({"nickname": "Robin"}));

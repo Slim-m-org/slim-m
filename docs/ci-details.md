@@ -83,7 +83,7 @@ It costs runner time: about 31 runner-minutes per run against 23, on a plan capp
 
 ### The web bundle budget
 
-`scripts/check-web-bundle-budget.sh` runs right after the web release build and fails when `main.dart.js`, gzipped at level 9, is over 3,600,000 bytes.
+`scripts/check-web-bundle-budget.sh` runs right after the web release build and fails when `main.dart.js`, gzipped at level 9, is over 3,800,000 bytes.
 It was 1,906,651 when the budget landed at 2,400,000 (2026-10-07), so the budget was about a quarter of headroom: normal growth fits for a while, and something like an accidentally pulled-in heavy dependency trips it.
 v121 (2026-11-02) reached 2,400,798 with no new dependency, about 97 KB of its own call, lounge and diagnostics code, and moved the budget to 2,600,000, which is the kind of raise the next paragraph describes.
 0.128.0 (2026-11-11) reached 2,620,603, up from 0.127.0's 2,585,611, again with no new dependency: its fit-to-box call stage, the shared call menus, transcripts and Steam linking.
@@ -95,6 +95,9 @@ main was 3,199,513 at 2484db61c, and #2666 reached 3,206,997 with no new depende
 The budget moved to 3,400,000 in that pull request, with the client half of the December audit right behind it.
 main was 3,392,204 at b1fda6dfb, and #2709 reached 3,406,435 with no new dependency: about 14 KB of its own code for the shorter list of direct messages, its setting and the checked video connection.
 The budget moved to 3,600,000 in that pull request.
+The joined branch for 0.176 reached 3,632,066 with no new dependency.
+The largest single part measured is the list of Spaces that follows a person with the profile copy: 3,593,017 in its own branch, against 3,562,284 for the calls branch from the same base.
+The budget moved to 3,800,000 in that pull request.
 Raising it is a decision, made in the same pull request as the growth with the reason in its body, like the server's binary budget (36 MiB since 2026-12-23, see docs/dependencies.md).
 Run it locally after `flutter build web --release` in `client/packages/app`.
 
@@ -308,7 +311,7 @@ Two checks close this, at very different costs.
 `pbxproj-registration` is a grep over `project.pbxproj` with no Xcode involved, so it runs on `ubuntu-24.04` unconditionally, ahead of the macOS jobs.
 The `ios-unit-tests` job gained a second build step, `flutter build ios --release --no-codesign`: a real, unsigned, device-target Release build, which is what takes the same linking path `build ipa` does.
 That step is narrowed to the `changes` job's `native` path filter rather than "main is never trusted on a filter alone": unlike the XCTest job, a linking failure can only come from a native source file, `project.pbxproj`, a dependency version, or the workflow's own steps, since Dart code takes no part in native linking.
-Both checks are in `verify-client-ci`'s `required_checks`, since each can fail with the other green.
+`ios sources are registered` is in `verify-client-ci`'s `required_checks` and `ios unit tests` in `verify-client-ios`'s, since each can fail with the other green.
 It stays a step rather than a parallel job, which would save its median 5.1 minutes of wall clock: GitHub's macOS arm64 runners are short of capacity, and a queued job they cannot place is cancelled with "The job was not acquired by Runner of type hosted even after multiple attempts" (the client 0.131.1 release pull request's XCTest job on 2026-11-18, and the parallel build job tried on #2422).
 A second macOS job per run is a second way for that to fail a release.
 
@@ -332,6 +335,8 @@ Booting in the background does not pay on these 3-core runners, since the boot s
 A booted simulator also keeps its own daemons busy (`diagnosticd`, `ApplePushService`, `SpringBoard`: about seven CPU-minutes over one 15 minute job), so it is shut down (13 s) before the release device build: that build's Xcode phase took 421 s with it left running and 321 s with it shut down, one run each, so that is a hint more than a measurement.
 The shutdown is best-effort, since simctl exits 149 for a device that is no longer booted and a cleanup step must not turn a required check red.
 The xcodebuild steps pipe only stdout through xcpretty, which drops every line it does not recognize, `Testing failed:` among them.
+The script shuts the simulator down when it ends: on 2026-12-31 three jobs whose steps had all passed stayed at "Complete job" until their time limit, where a good run ends the simulator's leftover processes.
+
 `run xctest` is `scripts/ios-xctest.sh`: it stops a run in which no test has started after 14 minutes (a healthy one is usually silent for 5 to 7 while the app launches, and has been for 11.5) or which prints nothing for 3 minutes after that, then shuts down, erases and boots the simulator and tries once more with the same limits, also on exit 70, so a hang costs about 32 minutes against the step's 40; a failing test is never run twice.
 Every `simctl` call there has its own limit, since an unbounded shutdown once hung a green job for an hour, and `scripts/lib/test_ios_xctest_retry.py` runs it against fake tools.
 A job that dies with "the hosted runner lost communication with the server" is not a test failure and no step can catch it: rerun the failed job, and dispatch `release.yml` again if `verify-client-ci` already failed on it.
@@ -387,7 +392,7 @@ The three `SC2015` sites it did find (`[[ -n "$PID" ]] && kill "$PID" || true` i
 ### The e2e harness's own unit tests
 
 `scripts/lib/test_*.py` covers the harness's scenario logic (the read-state and sync assertions, the settings assertions) against stubs, with no server and no browser.
-`e2e.yml` runs the same discovery, but only on push to main and on path-matching PRs, and only as an advisory check; this is the unconditional `pull_request` gate on it, so a regression in the harness itself fails a PR rather than a nightly run nobody is watching.
+`e2e.yml` runs the `test_e2e_*.py` part of the same discovery, but only at night and on path-matching PRs, and only as an advisory check; this is the unconditional `pull_request` gate on it, so a regression in the harness itself fails a PR rather than a nightly run nobody is watching.
 
 Four optional dependencies decide whether some of those tests run at all: `numpy` (the canvas alignment detector), `websockets` (the load-test listener pool), `rpmdev-vercmp` (the only proof that the Python port of rpm's version compare behind the COPR snapshot Release equals real rpm) and `g++` (it compiles the Windows runner's pure logic, which cannot run on Windows here).
 A test that needs one skips when it is missing, which is right on a laptop and invisible on a runner.
@@ -470,7 +475,7 @@ For model state outside a widget test, `pollUntil` (`slimm_test_support`) waits 
 It ratchets rather than merely allows: a file may not gain a new run past its listed count, and the pre-existing ones are frozen at the count they were found at in `scripts/comment-cap-allow.txt`, the same shape as the file-size allowlist above.
 Doc comments (`///`, `//!`, `/**`) are exempt everywhere.
 Scope is Dart, Rust, Python, shell, YAML (inline workflow `run:` blocks included), TOML, and the native and web sources: Swift, Kotlin, C, C++, Objective-C, TypeScript and JavaScript.
-Generated files (`generated_plugin_registrant.*`, `GeneratedPluginRegistrant.swift`) and the vendored wayland-scanner output are skipped.
+Generated files (`generated_plugin_registrant.*`, `GeneratedPluginRegistrant.swift`), the vendored wayland-scanner output and the source of the crates in `vendor/` are skipped.
 Shell, YAML and TOML only have `#` comments, and a `#` block is also how such a file documents itself, so the leading block at the top of the file is a header and never counts as a run.
 That covers the shebang, the SPDX line, a description and the blank lines between them, up to the first line of real content.
 Any run after that point counts like it does in every other language, and `//` and `/* */` are not read as comments in these file types.
@@ -683,7 +688,7 @@ TLS is Caddy's job one hop further out, and Caddy is not running on the runner b
 Each test gets one browser context per user, so the HTML report carries a video of alice and a video of bob for every test, and a trace to step through.
 The report (`e2e/playwright-report`), the per-test results with their videos (`e2e/test-results`) and the server log upload as the `e2e-playwright-report` artifact on every run, failures included.
 It runs beside the Python harness until the ported scenarios reach parity, and is advisory for the same reason: a real browser and a real SFU can fail for reasons the change under test did not cause.
-Unlike `e2e` it has no nightly schedule yet, so the red-streak watchdog does not read it.
+Like `e2e` it runs on path-matching pull requests and once a night, not on a push to `main`, and the red-streak watchdog reads both.
 See `e2e/README.md` for running it locally.
 
 ### red-streak-watchdog closes the "advisory and nobody is watching" gap this section already names
@@ -691,11 +696,12 @@ See `e2e/README.md` for running it locally.
 `e2e` has been red for a day, then red for two days a second time, each time with a release shipping over the top of it and nothing anywhere saying so; see PRs #379 and #550 for the two incidents.
 Neither happened because `e2e` gates anything - it does not, on purpose, per this section above - they happened because nothing was watching a check that fails loudly in its own terms but reaches nobody.
 
-`red-streak-watchdog.yml` runs on a daily schedule (plus `workflow_dispatch`; PR #688 cut it from hourly on purpose, to stop the watchdogs drowning the run history) and asks `scripts/check-workflow-red-streak.sh` a plain question of `e2e`'s own run history on `main`: how many completed runs in a row, most recent first, have failed, treating a cancelled run as neither a failure nor a recovery since it never actually ran the harness (see `e2e.yml`'s own "queued, not cancelled" concurrency comment).
+`red-streak-watchdog.yml` runs on a daily schedule (plus `workflow_dispatch`; PR #688 cut it from hourly on purpose, to stop the watchdogs drowning the run history) and asks `scripts/check-workflow-red-streak.sh` a plain question of each watched workflow's run history on `main`: how many completed runs in a row, most recent first, have failed, treating a cancelled run as neither a failure nor a recovery since it never actually ran the harness (see `e2e.yml`'s own "queued, not cancelled" concurrency comment).
 A run whose only successful job is the `changes` filter built nothing, so it is skipped the same way: it neither resets the streak nor closes an open issue.
 That shape is what a `main-builds` push whose paths matched no filter produces, and counting it as a recovery would close an issue with nothing proven.
-Three in a row is the threshold - one is ordinary flake in a job driving a real browser and a real SFU, and firing on it would make this exactly the kind of check people learn to ignore, the same reasoning `e2e.yml`'s own header already gives for staying advisory in the first place.
-Replayed against the actual 2026-08-09 incident's run history, three in a row was reached about 1h20m after the regression started, not the two days it took a person to notice.
+The threshold is two in a row for `e2e` and `e2e-playwright` and three for `main-builds`: one is ordinary flake in a job driving a real browser and a real SFU, and firing on it would make this exactly the kind of check people learn to ignore.
+The two browser suites run on `main` once a night, so a third run would add a day before anyone hears of it.
+Scheduled runs start hours late, so the alarm for a break comes about two to three days after its merge.
 
 **The signal is a GitHub issue, not this workflow's own colour.** A cancelled-while-pending run or a required check reading `cancelled` as failure are both already-documented ways a workflow's own status silently misses a problem (see "A release can succeed and still ship no store build" in CLAUDE.md); failing this workflow's job would only add a second thing nobody is watching. `scripts/check-workflow-red-streak.sh` opens an issue, labelled and deduplicated so a repeat run cannot open a second one, once the streak crosses the threshold, and closes it automatically the next time `e2e` succeeds on `main`. The label is created on first use rather than assumed to exist, since nothing else in this repository needs it.
 
@@ -706,8 +712,8 @@ No concurrency group, the same reasoning the `release-tag-watchdog` section abov
 **This does not promote `e2e` to a required check.** `verify-release-checks.yml`'s required-check lists are untouched, and `e2e` runs on a pull request only when its path filter matches (see below). Whether to promote it is still the open question this section's own advisory-not-required paragraph leaves for the owner; this closes the separate problem of a red streak going unnoticed regardless of what the answer turns out to be.
 
 It runs on pull requests as well, but only for the paths that can break what the harness drives (voice, calls, canvas, the rtc and api packages, server auth, ws, hub and voice code, migrations, `docker/`, the schema and the harness itself).
-Owner decision 2026-09-29: at ~20 minutes it saturated the account's runners on every PR push and starved required checks, so a docs-only, bot-only or settings-UI change pays nothing and is covered by the push to `main` and the nightly run.
-A superseded PR run is cancelled; runs on `main`, nightly and by hand still queue.
+Owner decision 2026-09-29: at ~20 minutes it saturated the account's runners on every PR push and starved required checks, so a docs-only, bot-only or settings-UI change pays nothing and is covered only by the nightly run, after it is live.
+A superseded PR run is cancelled; nightly runs and runs by hand queue.
 The red-streak watchdog reads only `main` runs, so it is unaffected.
 
 That reverses the workflow's original position, and the reversal is worth recording because the original reasoning was good and still turned out to be incomplete.
@@ -804,7 +810,7 @@ The secret is set on this repository now, and the release PRs and the tags relea
 The PAT needs `contents: read and write` and `pull requests: read and write` on this repository, and nothing else.
 
 Since 2026-11-21 a release PR runs only the checks that read its own diff: `hygiene` (the commit-lint parse of its title and body), `licenses`, `schema-ci` and SonarCloud.
-The test, build, e2e, perf and publish-paths jobs skip on a `release-please--` head branch of this repository (a fork's branch of that name runs everything), because the PR is main plus a version bump and main's push run already tested that code.
+The test, build, e2e, perf and publish-paths jobs skip on a `release-please--` head branch of this repository (a fork's branch of that name runs everything), because the PR is main plus a version bump and that code was tested on main (end to end only by its own pull request or the nightly run).
 release-please rebases both release PRs onto every push to main, so before this each merge started those workflows three times at once: in the 11 hours to 2026-11-21 07:00 the two release PRs used about 2,100 runner minutes, and a main push queued up to 23 minutes behind them on the 20-job limit.
 The release gates never read the PR's runs: `verify-release-checks` waits on the release commit's own push run, which still runs everything.
 One kind of test is not covered by main: a test that reads the version the release PR bumps.
@@ -822,7 +828,7 @@ Server and client are versioned and released independently, each with its own ta
 
 ### Gating publish on the commit's own CI
 
-Every publish job additionally requires `verify-server-ci` or `verify-client-ci` (`verify-release-checks.yml`, called twice) to have succeeded, on both trigger paths.
+Every publish job additionally requires `verify-server-ci` or `verify-client-ci` (both call `verify-release-checks.yml`) to have succeeded, on both trigger paths; the web images also need the web suites and the iPhone app the iOS unit test.
 Before this existed, the tag path published unconditionally: `git tag server-v9.9.9 <sha> && git push --tags` built, signed and shipped an image with fmt, clippy, `cargo test --all`, the openapi-vs-router contract test, the license gate and the hygiene gates never having run on that ref, straight to a production deployment that auto-updates from the moving `latest` tag.
 
 workflow_run cannot close this gap.
@@ -846,7 +852,11 @@ Its build restores no layer cache, and its digest artifacts have their own name 
 `release-tag-watchdog` re-dispatches a server release only when both verify jobs have passed, so a failed web check no longer reads as "the builds ran".
 Release jobs restore no Actions cache: the apt, native-hook and layer caches carry a `cache` switch the release callers set to false, and the COPR job builds from the tarball `linux-client` uploaded as an artifact rather than downloading the release asset again.
 The `fedora` and `ubuntu` images in release paths and `visqol.Dockerfile` are pinned by digest (`test_release_images_are_pinned.py`), and `server-release-assets` lists the local action it uses in its sparse checkout (`test_sparse_checkout_lists_local_actions.py`).
-`verify-client-ci` requires `analyze, format check`, `test and web build`, `linux desktop compiles` and `linux desktop shell smoke (Xvfb)` (all client-ci), `ios unit tests (callkit invariant)` and `ios sources are registered in project.pbxproj` (client-ios-ci), `hygiene`, `pub dependency licenses` (licenses) and the same schema-ci gate.
+`verify-client-ci` requires `analyze, format check`, `test and web build`, `linux desktop compiles` and `linux desktop shell smoke (Xvfb)` (all client-ci), `ios sources are registered in project.pbxproj` (client-ios-ci), `hygiene`, `pub dependency licenses` (licenses) and the same schema-ci gate.
+`ios unit tests (callkit invariant)` is not in that list since 2026-12-30: a second call, `verify-client-ios`, asks for it and the schema-ci gate, and only `ios-testflight` needs it.
+The test needs a Mac runner that can be hours late, and no other client build contains CallKit.
+When `verify-client-ios` fails (no Mac came), the other downloads still publish and the iPhone app is missing: once the test is green on the commit, run `gh run rerun <release run id> --failed`.
+The `redispatch` watchdog does not do this, since it reads `verify-client-ci` only.
 
 Every name in that list comes from `client-ci` or `client-ios-ci`, so both must run on the release commit itself, which is why neither path-excludes a release-please version bump the way `main-builds` does.
 Excluding `client/CHANGELOG.md` and the two pubspecs once did exactly that: the checks were absent on the release commit, `verify-client-ci` timed out, and client 0.47.0 published its GitHub release and macOS/Windows builds but shipped nothing to COPR, TestFlight or Play.
@@ -940,11 +950,14 @@ Every image job (here, `main-builds`' `server-image` and `web-image`) names its 
 `scripts/decide-latest-tag.sh` reads the owner back out of the image and lists its tags under `orgs/` first, then `users/`.
 
 `server-image-merge` assembles the per-arch digests into one multi-arch manifest tag and cosign-signs it keylessly over OIDC.
+The steps of both jobs after the checkout are `.github/actions/release-server-image`, run in `build` and `merge` mode.
 Both jobs also run `.github/actions/release-supervisor-image`, which does the same for `ghcr.io/<owner>/slim-m-supervisor` from `docker/supervisor.Dockerfile` (decision 0134), so the supervisor gets the server image's tags, `latest` included only when the server's moved, and refuses a manifest with fewer than both arch digests.
 `main-builds`' `server-image` runs it in `push` mode, an amd64 image with the server image's `sha-`, `main` and `latest` tags.
 It signs the manifest-list digest, which covers both arch images and every tag that resolves to it.
 
 It also requires that *every* arch actually built, and that requirement has to be written out.
+Its limit is 60 minutes: the arm64 build takes 17 to 30, starts without a cache on purpose, and once hit a 30 minute limit seconds before its last push.
+
 `server-image` is a `fail-fast: false` matrix, so one arch can fail while the other succeeds.
 A job carrying any `if:` at all loses GitHub's implicit "every need succeeded" gate, and `server-image-merge`'s condition named only `verify-server-ci` - so a failed arch left it assembling a manifest out of whichever digests did arrive.
 That publishes a **single-arch** image under the version tag, `sha-<commit>` and, when `decide-latest-tag.sh` allows it, `latest`, with the job green and nothing saying an architecture is missing.
@@ -1158,6 +1171,8 @@ Both desktop jobs and the signing jobs name the `release` environment, whose dep
 
 ## main-builds
 
+Every step that pushes an image goes through `.github/actions/push-image`, which tries a second time on the same runner because GHCR now and then refuses a finished image (`blob unknown to registry`); `scripts/lib/test_image_pushes_try_twice.py` holds that.
+
 ### What triggers it, and the one filter step that replaces two workflows
 
 A single `on.push.paths` list cannot tell a client-only merge from a server-only one, so the trigger is deliberately wide (`client/**`, `crates/**` or `packaging/**`, minus a release commit's own `client/CHANGELOG.md` and `client/pubspec.yaml`, plus the root server files and every local action and reusable workflow the file calls) and a `changes` job built on `dorny/paths-filter` narrows that into the three booleans (`client`, `server`, `packaging`) every downstream job gates on.
@@ -1360,10 +1375,10 @@ The first build of the old set passed every per-file check while spanning 3.4 dB
 
 ### red-streak-watchdog
 
-Two workflows fail without anything else noticing.
-`e2e` is advisory, and its silence let a multi-day regression ship under two releases (PRs #379 and #550).
+Some workflows fail without anything else noticing.
+`e2e` and `e2e-playwright` are advisory, and the silence of `e2e` let a multi-day regression ship under two releases (PRs #379 and #550).
 `main-builds` puts a build on a phone between releases, and it sat red for five hours on 2026-08-11 with a missing signing profile.
-Neither becomes a required check; the watchdog opens an issue instead of adding a second red workflow.
+None of them becomes a required check; the watchdog opens an issue instead of adding a second red workflow.
 It has no concurrency group, since it runs daily against workflows that run far less often and dedups issues by label.
 
 ### client-windows-ci

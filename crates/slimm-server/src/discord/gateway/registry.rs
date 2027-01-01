@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 use super::session::Order;
+use crate::arrange::Arrange as _;
 use crate::ids::UserId;
 
 /// Sessions one bot may hold at a time; past it the oldest ends. That is sixteen parts, and
@@ -161,7 +162,7 @@ impl Sessions {
             is_leaving: false,
         };
         let mut theirs: Vec<_> = all.sessions.values().filter(|one| one.bot == bot).collect();
-        theirs.sort_by_key(|one| std::cmp::Reverse(one.number));
+        theirs.arrange_by_key(|one| std::cmp::Reverse(one.number));
         let over = theirs.iter().skip(PER_BOT - 1);
         let ended = over.map(|one| one.orders.clone()).collect();
         all.sessions.insert(id, entry);

@@ -9,7 +9,7 @@ use tokio::sync::OnceCell;
 use crate::components::layout::Piece;
 use crate::http::webhook_pictures;
 use crate::ids::{MessageId, UserId};
-use crate::store::{CommandCause, Store};
+use crate::store::{CommandCause, CopiedMention, OnDiscord, Store};
 
 /// Shared by every clone of one `MessageEvent::Created`, so the first
 /// connection to build a frame pays the two lookups and the rest reuse them.
@@ -23,8 +23,9 @@ pub struct CreatedLookups {
 }
 
 /// The per-message facts a frame needs: who it mentions, and a webhook post's
-/// display label and picture, the module that posted it, the member a bot re-posts, a bot's layout
-/// and the command it answers. All are written with the message, before it is published.
+/// display label and picture, the module that posted it, the member a bot re-posts, a bot's layout,
+/// the command it answers, whom a copied one means and what the sync with Discord does with it. All are written with the message, before it
+/// is published.
 #[derive(Debug, Default)]
 pub struct CreatedFacts {
     pub mentioned: HashSet<UserId>,
@@ -34,6 +35,8 @@ pub struct CreatedFacts {
     pub repost_author: Option<UserId>,
     pub layout: Option<Vec<Piece>>,
     pub command: Option<CommandCause>,
+    pub copied_mentions: Vec<CopiedMention>,
+    pub on_discord: OnDiscord,
 }
 
 impl CreatedLookups {
@@ -81,11 +84,14 @@ impl CreatedLookups {
                         ..CreatedFacts::default()
                     });
                 }
+                let mut copied = store.mentions_in_messages(&[message_id]).await?;
                 let mut facts = CreatedFacts {
                     mentioned,
+                    copied_mentions: copied.remove(&message_id).unwrap_or_default(),
                     webhook_username: store.webhook_message_username(message_id).await?,
                     module_origin: store.module_origin(message_id).await?,
                     repost_author: store.repost_author(message_id).await?,
+                    on_discord: store.message_on_discord(message_id).await?,
                     ..CreatedFacts::default()
                 };
                 if store.has_bot_marks().await? {

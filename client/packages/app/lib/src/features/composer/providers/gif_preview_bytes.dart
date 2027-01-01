@@ -14,26 +14,36 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 
 import '../../../providers/cache_for.dart';
+import '../../../providers/media_disk_caches.dart';
 import '../../../providers/providers.dart';
 
 /// One result grid's worth of thumbnails, generously sized for a full page
 /// of search results without holding on to a previous search's images too.
-final _recent = KeepAliveCache(48);
+final _recent = FileKeepAliveCache(desktopMb: 24, phoneMb: 12);
 
 /// A result token and the channel the GIF is headed for.
 typedef GifPreviewKey = ({String gifId, String? channelId});
 
 final gifPreviewBytesProvider = FutureProvider.autoDispose
-    .family<Uint8List, GifPreviewKey>((ref, key) async {
-      _recent.hold(ref, key);
-      try {
-        final fetched = await ref
-            .watch(apiProvider)
-            .fetchGifPreview(key.gifId, channelId: key.channelId);
-        return fetched.bytes;
-      } catch (_) {
-        // A cached failure would replay for every later view of this tile.
-        _recent.release(key);
-        rethrow;
-      }
+    .family<Uint8List, GifPreviewKey>((ref, key) {
+      final api = ref.watch(apiProvider);
+      final server = ref.watch(serverUrlProvider);
+      return _recent.file(
+        ref,
+        key,
+        name: serverScopedKey(server, 'gif-${key.gifId}'),
+        load: () async {
+          try {
+            final fetched = await api.fetchGifPreview(
+              key.gifId,
+              channelId: key.channelId,
+            );
+            return fetched.bytes;
+          } catch (_) {
+            // A cached failure would replay for every later view of this tile.
+            _recent.release(key);
+            rethrow;
+          }
+        },
+      );
     });

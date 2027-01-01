@@ -119,7 +119,7 @@ fn on_line(state: &AppState, (channel, id): (ChannelId, CallTranscriptId), line:
     }
     // Asking the SFU must not stall the call-audio loop every other session shares.
     let state = state.clone();
-    tokio::spawn(async move {
+    crate::blocking::detached(async move {
         let audience = state.voice.in_call(channel, Listing::Shared).await;
         publish_line(&state, (channel, id), audience, line);
     });

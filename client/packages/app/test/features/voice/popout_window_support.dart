@@ -50,11 +50,28 @@ class FakePopOutWindow implements PopOutWindowHandle {
   @override
   void beginResize(ResizeEdge edge) => resizes.add(edge);
 
-  @override
-  void fitAspect(double aspect) {}
+  final shapes = <double>[];
 
   @override
-  Widget host(Widget child) => const ViewCollection(views: []);
+  final ValueNotifier<bool> fullScreen = ValueNotifier(false);
+
+  /// Each full screen asked for; the window itself changes only through [fullScreen], as a window manager's would.
+  final fullScreenAsked = <bool>[];
+
+  @override
+  void setFullScreen(bool on) => fullScreenAsked.add(on);
+
+  @override
+  void fitAspect(double aspect) => shapes.add(aspect);
+
+  /// What the host put in the window, for a test to pump on its own.
+  late Widget content;
+
+  @override
+  Widget host(Widget child) {
+    content = child;
+    return const ViewCollection(views: []);
+  }
 
   @override
   void destroy() => destroyed = true;

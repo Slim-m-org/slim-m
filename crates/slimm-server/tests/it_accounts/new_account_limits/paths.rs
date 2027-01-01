@@ -106,6 +106,7 @@ async fn nothing_can_be_uploaded() {
         &channel,
         "/me/avatar",
         "/me/banner",
+        "/me/call-tile-picture",
     ] {
         refused(t.raw(uri, token).await);
     }

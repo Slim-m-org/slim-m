@@ -12,11 +12,12 @@ use super::{Store, now_ms};
 use crate::ids::{EmojiId, SoundClipId, UserId};
 use crate::media::to_hex;
 
-/// Most clips one Space may hold. Every client lists all of them to fill the picker.
+/// Most clips one Space may hold, besides those copied from Discord. Every client lists all of
+/// them to fill the picker.
 pub const MAX_SOUNDBOARD_CLIPS: i64 = 48;
 
 /// One clip as a client needs it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SoundClip {
     pub id: String,
     pub name: String,
@@ -27,6 +28,8 @@ pub struct SoundClip {
     pub created_at: i64,
     /// One standard emoji or a custom emoji's id, the encoding reactions use.
     pub emoji: Option<String>,
+    /// How loud it is before the listener's own setting, 0 to 1.
+    pub volume: f64,
 }
 
 /// Why a write was refused.
@@ -80,12 +83,12 @@ pub struct StarterSeeded {
 }
 
 impl Store {
-    /// Every clip, oldest first. Unpaginated: the set is capped.
+    /// Every clip, oldest first. Unpaginated: the set is capped, and so is a Discord server's.
     pub async fn list_sound_clips(&self) -> anyhow::Result<Vec<SoundClip>> {
         let rows = sqlx::query!(
             r#"SELECT id AS "id!: SoundClipId", name AS "name!", sha256 AS "sha256!",
                       duration_ms AS "duration_ms!", uploader_id AS "uploader_id?: UserId",
-                      created_at AS "created_at!", emoji
+                      created_at AS "created_at!", emoji, volume AS "volume!: f64"
                FROM soundboard_clips
                ORDER BY created_at ASC, rowid ASC"#
         )
@@ -101,6 +104,7 @@ impl Store {
                 uploader_id: row.uploader_id.map(|id| id.to_string()),
                 created_at: row.created_at,
                 emoji: row.emoji,
+                volume: row.volume,
             })
             .collect())
     }
@@ -113,9 +117,10 @@ impl Store {
         emoji: Option<ClipEmoji<'_>>,
     ) -> anyhow::Result<Option<SoundClipError>> {
         let mut conn = self.pool.acquire().await?;
-        let count = sqlx::query_scalar!("SELECT COUNT(*) FROM soundboard_clips")
-            .fetch_one(&mut *conn)
-            .await?;
+        let count =
+            sqlx::query_scalar!("SELECT COUNT(*) FROM soundboard_clips WHERE is_copied = 0")
+                .fetch_one(&mut *conn)
+                .await?;
         if count >= MAX_SOUNDBOARD_CLIPS {
             return Ok(Some(SoundClipError::Full));
         }
@@ -142,9 +147,10 @@ impl Store {
     ) -> anyhow::Result<Result<SoundClip, SoundClipError>> {
         let mut tx = self.begin_write().await?;
         let now = now_ms();
-        let count = sqlx::query_scalar!("SELECT COUNT(*) FROM soundboard_clips")
-            .fetch_one(&mut *tx)
-            .await?;
+        let count =
+            sqlx::query_scalar!("SELECT COUNT(*) FROM soundboard_clips WHERE is_copied = 0")
+                .fetch_one(&mut *tx)
+                .await?;
         if count >= MAX_SOUNDBOARD_CLIPS {
             return Ok(Err(SoundClipError::Full));
         }
@@ -181,6 +187,7 @@ impl Store {
             uploader_id: Some(uploader.to_string()),
             created_at: now,
             emoji,
+            volume: 1.0,
         }))
     }
 
@@ -235,7 +242,7 @@ impl Store {
         let row = sqlx::query!(
             r#"SELECT id AS "id!: SoundClipId", name AS "name!", sha256 AS "sha256!",
                       duration_ms AS "duration_ms!", uploader_id AS "uploader_id?: UserId",
-                      created_at AS "created_at!", emoji
+                      created_at AS "created_at!", emoji, volume AS "volume!: f64"
                FROM soundboard_clips WHERE id = ?"#,
             id
         )
@@ -249,6 +256,7 @@ impl Store {
             uploader_id: row.uploader_id.map(|id| id.to_string()),
             created_at: row.created_at,
             emoji: row.emoji,
+            volume: row.volume,
         }))
     }
 
@@ -276,9 +284,10 @@ impl Store {
     ) -> anyhow::Result<StarterSeeded> {
         let mut tx = self.begin_write().await?;
         let now = now_ms();
-        let mut count = sqlx::query_scalar!("SELECT COUNT(*) FROM soundboard_clips")
-            .fetch_one(&mut *tx)
-            .await?;
+        let mut count =
+            sqlx::query_scalar!("SELECT COUNT(*) FROM soundboard_clips WHERE is_copied = 0")
+                .fetch_one(&mut *tx)
+                .await?;
         let mut seeded = StarterSeeded::default();
         for row in rows {
             let recorded = sqlx::query!(

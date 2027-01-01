@@ -10,6 +10,7 @@ use uuid::Uuid;
 use super::live::{ENDED, Live};
 use super::problem::Problem;
 use super::{Imports, Refusal, Status};
+use crate::discord::owner_stop::on_stop;
 use crate::state::AppState;
 use crate::store::discord_import::{Import, ImportState, Origin};
 
@@ -19,7 +20,7 @@ const NO_ANSWER: &str =
     "Discord does not answer or asks to wait. Nothing was changed; try again in a few minutes.";
 
 /// Where the owner of a Discord server lets the bot in. As its administrator it sees every channel.
-pub(super) fn invite(application: i64) -> String {
+pub(in crate::discord) fn invite(application: i64) -> String {
     let id = application as u64;
     format!(
         "https://discord.com/oauth2/authorize?client_id={id}&scope=bot+applications.commands&permissions=8"
@@ -82,7 +83,7 @@ impl Imports {
             },
             _ => config,
         };
-        let connected = Reader::connect_with(Token::new(token), config, self.on_stop(state)).await;
+        let connected = Reader::connect_with(Token::new(token), config, on_stop(state)).await;
         connected.map_err(|err| match err {
             ReadError::NoContent => Refusal::Discord(NO_CONTENT.to_owned()),
             ReadError::OtherBot => Refusal::Conflict("that token belongs to another bot"),
@@ -264,6 +265,7 @@ impl Imports {
         }
         *live = Some(new);
         drop((live, turn));
+        super::tell::open_apps(state);
         match import.state {
             ImportState::Paused => self.start(state, None).await,
             _ => self.shown(state).await,

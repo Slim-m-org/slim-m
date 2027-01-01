@@ -26,6 +26,9 @@ const settingsPageQuery = 'page';
 /// The query key that asks a settings pane to focus one of its fields.
 const settingsFocusQuery = 'focus';
 
+/// The query key [Routes.adminAuditLogFor] sets.
+const auditTargetQuery = 'target';
+
 /// The value of [settingsFocusQuery] for the profile pane's About field.
 const settingsFocusAbout = 'about';
 
@@ -69,43 +72,28 @@ abstract final class Routes {
   static String personalSettingsAbout() =>
       '${personalSettingsPane('profile')}&$settingsFocusQuery=$settingsFocusAbout';
 
-  /// [spaceSettings] opened on one pane; see [settingsPaneQuery].
-  static String spaceSettingsPane(String paneId) =>
-      '$spaceSettings?$settingsPaneQuery=$paneId';
-  static const adminReports = '/settings/reports';
-  static const adminJoining = '/settings/joining';
-  static const adminInvites = '/settings/invites';
-  static const adminRoles = '/settings/roles';
+  /// [spaceSettings] opened on one of `SpacePane`, or one of its pages; see
+  /// [settingsPaneQuery].
+  static String spaceSettingsPane(String paneId, {String? page}) =>
+      '$spaceSettings?$settingsPaneQuery=$paneId'
+      '${page == null ? '' : '&$settingsPageQuery=$page'}';
 
-  /// One role's own Permissions/Members/Display tabs, drilled into from
-  /// [adminRoles] on a phone width - the compact half of the roles pane's
-  /// two-pane layout, a real route rather than a second app bar stacked
-  /// inside the first.
-  static String adminRole(String roleId) => '$adminRoles/$roleId';
-  static const adminRemovedMembers = '/settings/removed-members';
-  static const adminLastOnline = '/settings/last-online';
-  static const adminOverwrites = '/settings/permissions';
+  /// Somebody's own invites, for a member with nothing else in Space settings.
+  static const myInvites = '/settings/invites';
+
+  /// One role's own Permissions/Members/Display tabs, drilled into from the
+  /// roles tab on a phone width - the compact half of its two-pane layout, a
+  /// real route rather than a second app bar stacked inside the first.
+  static String adminRole(String roleId) => '/settings/roles/$roleId';
+
+  static const adminRolePattern = '/settings/roles/:roleId';
   static const channelSettings = '/settings/channel';
-  static const adminEmoji = '/settings/emoji';
-  static const adminSoundboard = '/settings/soundboard';
-  static const adminAnalytics = '/settings/analytics';
-  static const adminPerformance = '/settings/performance';
-  static const adminSpaceVoice = '/settings/space-voice';
-  static const adminStorage = '/settings/storage';
-  static const adminExport = '/settings/export';
-  static const adminMoveServer = '/settings/move-server';
-  static const adminAuditLog = '/settings/audit-log';
-  static const auditTargetQuery = 'target';
 
-  /// [adminAuditLog] opened on the changes to one channel or other target.
+  /// The changes to one channel or other target. Without one it leads to the
+  /// audit log in Space settings.
   static String adminAuditLogFor(String targetId) =>
-      '$adminAuditLog?$auditTargetQuery=$targetId';
-  static const adminDebugLogs = '/settings/debug-logs';
-  static const adminServerMetrics = '/settings/server-metrics';
-  static const adminDock = '/settings/dock';
-  static const adminBots = '/settings/bots';
-  static const adminWebhooks = '/settings/webhooks';
-  static const adminAccountRecovery = '/settings/account-recovery';
+      '$adminAuditLogPattern?$auditTargetQuery=$targetId';
+  static const adminAuditLogPattern = '/settings/audit-log';
   static const debugLog = '/settings/debug-log';
   static const callStats = '/settings/call-stats';
 
@@ -114,7 +102,9 @@ abstract final class Routes {
   /// [source] is the community source it was listed under, so the screen
   /// reads its manifest from there; null is the official one.
   static String adminDockModule(String moduleId, {String? source}) =>
-      _withSource('$adminDock/$moduleId', source);
+      _withSource('/settings/dock/$moduleId', source);
+
+  static const adminDockModulePattern = '/settings/dock/:moduleId';
 
   static String _withSource(String path, String? source) => source == null
       ? path

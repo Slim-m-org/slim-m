@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR REPLACE INTO host_owner_reset (id, user_id, asked_at, open_from)\n                     VALUES (1, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "43fda27b9779553f0403859c99ea636cfd5251864b91f097d1132950a8fce861"
+}

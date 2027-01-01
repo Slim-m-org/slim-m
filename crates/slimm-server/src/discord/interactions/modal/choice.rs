@@ -33,7 +33,7 @@ fn kind_of(component: u8) -> Option<FieldKind> {
 pub(super) fn fill(input: &Component, at: &str, field: &mut FormField, wrong: &mut FieldErrors) {
     let Some(kind) = kind_of(input.kind) else {
         let said = match input.kind {
-            COLOR_PICKER => "This server has no colour picker in a form.",
+            COLOR_PICKER => "This server has no color picker in a form.",
             _ => "Value of field \"type\" must be one of (3, 4, 5, 6, 7, 8, 19, 21, 22, 23).",
         };
         wrong.add(&format!("{at}.type"), "UNION_TYPE_CHOICES", said);

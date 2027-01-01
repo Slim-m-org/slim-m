@@ -10,19 +10,19 @@ use super::world::Desk;
 use crate::support::overwrite_harness::KNOWN_PASSWORD;
 
 /// One day in `general` with these messages, on top of the small workspace.
-fn export(desk: &Desk, day: Value) -> Vec<u8> {
+pub(super) fn export(desk: &Desk, day: Value) -> Vec<u8> {
     let mut files = small::export(&desk.at, false);
     files.push(("general/2023-11-15.json".to_owned(), day));
     small::packed(&files)
 }
 
 /// A file whose link answers as `key` and `id` say: "expired" signs in, "GONE" is a 404.
-fn file(desk: &Desk, id: &str, name: &str, key: &str) -> Value {
+pub(super) fn file(desk: &Desk, id: &str, name: &str, key: &str) -> Value {
     let url = format!("{}/files-pri/{id}/{name}?t=xoxe-{key}", desk.at);
     json!({ "id": id, "name": name, "size": 400, "mode": "hosted", "url_private_download": url })
 }
 
-fn message(at: i64, text: &str, files: Vec<Value>) -> Value {
+pub(super) fn message(at: i64, text: &str, files: Vec<Value>) -> Value {
     let ts = format!("{}.000100", 1_700_050_000 + at);
     json!({ "type": "message", "user": "U0BEN", "text": text, "ts": ts, "files": files })
 }

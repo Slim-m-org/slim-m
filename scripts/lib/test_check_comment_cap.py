@@ -116,6 +116,7 @@ class CommentCapNativeAndRustFilesTest(unittest.TestCase):
             "windows/flutter/generated_plugin_registrant.h": SLASH_RUN,
             "macos/Flutter/GeneratedPluginRegistrant.swift": SLASH_RUN,
             "linux/runner/ext-idle-notify-v1-protocol.h": SLASH_RUN,
+            "vendor/lopdf/src/lib.rs": SLASH_RUN,
         }
         self.assertEqual(_run_gate(files).returncode, 0)
 

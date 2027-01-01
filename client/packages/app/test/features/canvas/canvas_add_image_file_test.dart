@@ -6,6 +6,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/messages/widgets/attachment_picker.dart';
+import 'package:slimm_app/src/permissions.dart';
 
 import '../composer/composer_harness.dart' show FakePlatformFile;
 import 'canvas_pane_harness.dart';
@@ -15,7 +16,13 @@ void main() {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final fixture = CanvasPaneFixture();
+    final fixture = CanvasPaneFixture(
+      channelPermissions:
+          Perm.viewChannel |
+          Perm.sendMessages |
+          Perm.attachFiles |
+          Perm.useCanvas,
+    );
     final container = fixture.container(
       extraOverrides: [
         attachmentPickerProvider(

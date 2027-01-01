@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// A role below the viewer offers "View server as this role", which starts the preview and goes
+/// A role below the viewer offers "View Space as this role", which starts the preview and goes
 /// back to the shell; a role at or above them, or a viewer without Manage roles, offers nothing.
 library;
 
@@ -89,7 +89,7 @@ void main() {
     'a role below the viewer opens the preview and returns to the shell',
     (tester) async {
       final container = await _pump(tester, previewRole);
-      expect(find.text('View server as this role'), findsOneWidget);
+      expect(find.text('View Space as this role'), findsOneWidget);
 
       await tester.tap(find.byKey(viewAsRoleKey));
       await pumpFrames(tester);

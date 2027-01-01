@@ -14,6 +14,7 @@ import 'package:slimm_app/src/providers/app_lock_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/popout_window.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_mini_player.dart';
+import 'package:slimm_app/src/features/voice/widgets/popout_picture_surface.dart';
 import 'package:slimm_app/src/features/voice/widgets/popout_window_view.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
@@ -224,6 +225,9 @@ void main() {
       onMoveStart: () => moves++,
       onResizeStart: resizes.add,
       onClose: () => closes++,
+      fullScreen: false,
+      onFullScreen: () {},
+      hasFocus: () => true,
     );
 
     Future<PopOutRig> content(
@@ -269,10 +273,17 @@ void main() {
       tester,
     ) async {
       final rig = await content(tester, 640, frame: frame);
-      await tester.startGesture(
+      final drag = await tester.startGesture(
         tester.getCenter(find.byKey(popOutDragRegionKey)),
+        kind: PointerDeviceKind.mouse,
       );
+      expect(moves, 0);
+      await drag.moveBy(const Offset(6, 0));
       expect(moves, 1);
+      await drag.moveBy(const Offset(6, 0));
+      expect(moves, 1);
+      await drag.up();
+      await drag.removePointer();
       await _hover(tester);
       expect(find.byTooltip('Close pop-out'), findsOneWidget);
       await tester.tap(find.byTooltip('Close pop-out'));

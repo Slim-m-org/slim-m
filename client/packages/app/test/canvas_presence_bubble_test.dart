@@ -114,38 +114,39 @@ void main() {
     },
   );
 
-  testWidgets('the camera badge names the person and shows their mic state', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _wrap(const CanvasCameraBadge(participant: _onCamera)),
-    );
-    await tester.pump();
+  testWidgets(
+    'the camera badge names the person and marks them only when muted',
+    (tester) async {
+      await tester.pumpWidget(
+        _wrap(const CanvasCameraBadge(participant: _onCamera)),
+      );
+      await tester.pump();
 
-    expect(find.text('Priya'), findsOneWidget);
-    expect(find.byIcon(AppIcons.mic), findsOneWidget);
-    expect(find.byIcon(AppIcons.micOff), findsNothing);
+      expect(find.text('Priya'), findsOneWidget);
+      expect(find.byIcon(AppIcons.mic), findsNothing);
+      expect(find.byIcon(AppIcons.micOff), findsNothing);
 
-    await tester.pumpWidget(
-      _wrap(
-        const CanvasCameraBadge(
-          participant: VoiceParticipant(
-            identity: 'user-priya',
-            name: 'Priya',
-            isSpeaking: false,
-            isMuted: true,
-            isLocal: false,
-            isScreenSharing: false,
-            isCameraOn: true,
+      await tester.pumpWidget(
+        _wrap(
+          const CanvasCameraBadge(
+            participant: VoiceParticipant(
+              identity: 'user-priya',
+              name: 'Priya',
+              isSpeaking: false,
+              isMuted: true,
+              isLocal: false,
+              isScreenSharing: false,
+              isCameraOn: true,
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pump();
+      );
+      await tester.pump();
 
-    expect(find.byIcon(AppIcons.micOff), findsOneWidget);
-    expect(find.byIcon(AppIcons.mic), findsNothing);
-  });
+      expect(find.byIcon(AppIcons.micOff), findsOneWidget);
+      expect(find.byIcon(AppIcons.mic), findsNothing);
+    },
+  );
 
   testWidgets(
     'a live camera bubble carries the float shadow and the window radius, '

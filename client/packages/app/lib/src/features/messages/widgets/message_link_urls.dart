@@ -20,6 +20,7 @@ List<String> messageLinkUrls(String content) {
           seen.add(url);
         case InlineBold(:final children) ||
             InlineItalic(:final children) ||
+            InlineUnderline(:final children) ||
             InlineStrikethrough(:final children) ||
             InlineSpoiler(:final children):
           walk(children);

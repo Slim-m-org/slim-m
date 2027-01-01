@@ -71,6 +71,8 @@ class GridMetrics {
     required int columnCount,
     required bool touch,
     double nameWidth = 0,
+    double headWidth = 0,
+    double textScale = 1,
   }) {
     final compact = width < kCompactWidth;
     final addWidth = compact ? AppSizes.rowTouch : wideCellWidth;
@@ -84,9 +86,15 @@ class GridMetrics {
     );
     final viewport = (width - labelWidth).clamp(0.0, double.infinity);
     final fit = (viewport - addWidth) / (columnCount == 0 ? 1 : columnCount);
-    final cellWidth = compact
+    final even = compact
         ? fit.clamp(minCellWidth, maxCellWidth)
         : wideCellWidth;
+    // Only larger letters widen a column, or one long name would push the others off screen.
+    final ceiling = textScale > 1 ? widestPerScale * textScale : even;
+    final cellWidth = math.max(
+      even,
+      math.min(headWidth, math.min(ceiling, viewport)),
+    );
     return GridMetrics._(
       labelWidth: labelWidth,
       cellWidth: cellWidth,
@@ -103,6 +111,9 @@ class GridMetrics {
   static const double minCellWidth = 56;
   static const double maxCellWidth = 72;
   static const double wideCellWidth = 72;
+
+  /// The most a column widens for larger letters, times the text scale.
+  static const double widestPerScale = 90;
   static const double wideRowHeight = 40;
   static const double groupHeaderHeight = 40;
 
@@ -167,7 +178,35 @@ class GroupHeaderRow extends StatelessWidget {
     required this.expanded,
     required this.onToggle,
     required this.count,
+    this.height = GridMetrics.groupHeaderHeight,
   });
+
+  /// From [heightFor], so larger letters wrap rather than end in dots.
+  final double height;
+
+  static final _style = AppText.micro.copyWith(
+    fontFamily: AppFonts.mono,
+    letterSpacing: AppText.micro.fontSize! * 0.06,
+  );
+
+  /// Before the title: the inset, the chevron and its gap.
+  static const double _lead = AppSpacing.s12 + AppSizes.icon16 + AppSpacing.s4;
+
+  static String _text(String title, int count, bool expanded) =>
+      expanded ? title.toUpperCase() : '${title.toUpperCase()} ($count)';
+
+  static double heightFor(
+    GridNameMeasure measure, {
+    required String title,
+    required int count,
+    required bool expanded,
+    required double width,
+  }) => measure.wrappedHeight(
+    _text(title, count, expanded),
+    _style,
+    width: width - _lead - 2 * (focusRingGap + focusRingWidth),
+    floor: GridMetrics.groupHeaderHeight,
+  );
 
   final String title;
   final bool expanded;
@@ -177,9 +216,8 @@ class GroupHeaderRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final name = title.toUpperCase();
     return SizedBox(
-      height: GridMetrics.groupHeaderHeight,
+      height: height,
       // One node, so a screen reader meets one button rather than the label and the title under it.
       child: MergeSemantics(
         child: FocusableTapTarget(
@@ -199,15 +237,11 @@ class GroupHeaderRow extends StatelessWidget {
                   const SizedBox(width: AppSpacing.s4),
                   Flexible(
                     child: Text(
-                      expanded ? name : '$name ($count)',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.micro.copyWith(
+                      _text(title, count, expanded),
+                      style: _style.copyWith(
                         color: hovered
                             ? tokens.textPrimary
                             : tokens.textSecondary,
-                        fontFamily: AppFonts.mono,
-                        letterSpacing: AppText.micro.fontSize! * 0.06,
                       ),
                     ),
                   ),

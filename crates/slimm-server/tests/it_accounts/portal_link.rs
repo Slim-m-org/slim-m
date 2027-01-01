@@ -393,7 +393,7 @@ async fn cancelling_and_a_portal_that_is_down_say_so() {
         .append_pair("state", &state);
     let (status, page) = arrive(&space_up, &back).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(page.contains("cancelled"), "{page}");
+    assert!(page.contains("canceled"), "{page}");
 
     let nobody = space(HERE, "http://127.0.0.1:9").await;
     let (status, body) = tries(&nobody, "discord").await;

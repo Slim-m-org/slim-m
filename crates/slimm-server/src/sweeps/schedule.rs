@@ -100,7 +100,7 @@ pub(crate) fn spawn_sweep_after<F, Fut>(
     Fut: std::future::Future<Output = ()> + Send + 'static,
 {
     let pass = move || -> Boxed<()> { Box::pin(pass()) };
-    tokio::spawn(sweep_forever(
+    crate::blocking::detached(sweep_forever(
         Box::pin(first_delay),
         interval,
         Box::new(pass),

@@ -19,6 +19,7 @@ use super::super::thread_care::lock_deny;
 use super::crowd::Crowd;
 use super::permissions_shared::judging;
 use super::{ChannelOverwrite, RoleContext};
+use crate::arrange::Arrange as _;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::{Permissions, evaluate, mask_unless_viewable};
 
@@ -295,7 +296,7 @@ impl Store {
         }
         if !resolved.dms.is_empty() {
             let mut dm_ids: Vec<ChannelId> = resolved.dms.iter().map(|(_, dm)| *dm).collect();
-            dm_ids.sort();
+            dm_ids.arrange();
             dm_ids.dedup();
             let dm_permissions = self.dm_permissions_batch(user_id, &dm_ids).await?;
             for (requested_id, dm_id) in resolved.dms {
@@ -316,7 +317,7 @@ impl Store {
 
         // Deduplicated, since several requested ids can resolve to one channel.
         let mut resolved_ids: Vec<ChannelId> = ordinary.iter().map(|(_, c)| c.id).collect();
-        resolved_ids.sort_by_key(|id| id.0);
+        resolved_ids.arrange_by_key(|id| id.0);
         resolved_ids.dedup();
         let by_channel = self.overwrites_by_channel(resolved_ids.into_iter()).await?;
 

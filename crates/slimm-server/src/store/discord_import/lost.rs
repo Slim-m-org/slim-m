@@ -65,7 +65,7 @@ fn without_line<'a>(content: &'a str, line: &str) -> Option<&'a str> {
     }
 }
 
-fn with_line(content: &str, line: &str) -> String {
+pub(super) fn with_line(content: &str, line: &str) -> String {
     match (content.is_empty(), line.is_empty()) {
         (_, true) => content.to_owned(),
         (true, false) => line.to_owned(),

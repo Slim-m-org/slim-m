@@ -10,14 +10,12 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../../downloads/download_target.dart';
 import '../../../../picker_defaults.dart';
 import '../../../../providers/admin_providers.dart';
 import '../../../../providers/providers.dart';
-import '../../../../routing/routes.dart';
 import '../../../../widgets/run_guarded.dart';
 import 'dock_install_consent.dart';
 import '../../../../picker_extensions.dart';
@@ -72,15 +70,15 @@ String dockPackageFileName(String moduleId, String version) =>
     '$moduleId-$version.slimm-module.json';
 
 /// Picks a file, shows what it asks for, and installs it once the admin agrees.
-/// Failures land in the caller's persistent error state through [guard].
-Future<void> installDockModuleFromFile(
+/// Failures land in the caller's persistent error state through [guard]; null when nothing was installed.
+Future<api.DockManifest?> installDockModuleFromFile(
   BuildContext context,
   Guard guard,
   void Function(String message) fail,
 ) async {
   final container = ProviderScope.containerOf(context, listen: false);
   final pick = await container.read(dockPackagePickerProvider)();
-  if (pick == null || !context.mounted) return;
+  if (pick == null || !context.mounted) return null;
   final Map<String, dynamic> package;
   try {
     package = jsonDecode(utf8.decode(pick.bytes)) as Map<String, dynamic>;
@@ -92,7 +90,7 @@ Future<void> installDockModuleFromFile(
       stack,
     );
     fail('Could not read ${pick.fileName}. It is not a module file.');
-    return;
+    return null;
   }
   api.DockManifest? manifest;
   final readable = await guard(
@@ -102,7 +100,7 @@ Future<void> installDockModuleFromFile(
         .previewDockPackage(package),
   );
   final found = manifest;
-  if (!readable || found == null || !context.mounted) return;
+  if (!readable || found == null || !context.mounted) return null;
   final agreed = await showDockInstallConsent(
     context,
     manifest: found,
@@ -110,7 +108,7 @@ Future<void> installDockModuleFromFile(
     verified: false,
     isUpdate: false,
   );
-  if (!agreed || !context.mounted) return;
+  if (!agreed || !context.mounted) return null;
   final installed = await guard(
     whatFailed: 'install ${api.notForLog(found.name)}',
     action: () async {
@@ -127,10 +125,7 @@ Future<void> installDockModuleFromFile(
       refreshModuleOffers(container);
     },
   );
-  if (!installed || !context.mounted) return;
-  await context.push(
-    Routes.adminDockModule(found.id, source: api.kFileDockSource),
-  );
+  return installed ? found : null;
 }
 
 /// Saves an installed module as a package file.

@@ -330,14 +330,14 @@ void main() {
       seed: ThemeEditorSeed(_twoFailing()),
     );
 
-    expect(find.textContaining('2 colours fail'), findsOneWidget);
+    expect(find.textContaining('2 colors fail'), findsOneWidget);
     expect(byKey('theme-check-textPrimary'), findsOneWidget);
     expect(byKey('theme-check-accent'), findsOneWidget);
 
     await tapIn(tester, byKey('theme-check-fix-accent'));
     expect(byKey('theme-check-accent'), findsNothing);
     expect(byKey('theme-check-textPrimary'), findsOneWidget);
-    expect(find.textContaining('1 colour fails'), findsOneWidget);
+    expect(find.textContaining('1 color fails'), findsOneWidget);
   });
 
   for (final (name, size) in [('laptop', laptop), ('phone', phone)]) {

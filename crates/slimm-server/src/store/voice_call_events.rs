@@ -4,6 +4,7 @@
 //! these by [`crate::call_history`] when read.
 
 use super::{Store, now_ms};
+use crate::arrange::Arrange as _;
 use crate::ids::{ChannelId, UserId};
 
 /// How long call history is kept.
@@ -87,7 +88,7 @@ pub fn bucket_activity(placements: &[CanvasPlacement], from: i64, to: i64) -> Ve
             }),
         }
     }
-    groups.sort_by_key(|g| g.first_at);
+    groups.arrange_by_key(|g| g.first_at);
     groups
 }
 

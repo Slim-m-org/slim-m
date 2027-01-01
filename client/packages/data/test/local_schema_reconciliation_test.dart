@@ -35,6 +35,11 @@
 /// triggered by any category change - is what catches it up, not a gap
 /// nothing revisits.
 ///
+/// `saved_copies` is server-owned: the last saved list, kept to be read offline.
+/// Its reconciliation is whole-list replacement by every answer, plus removal
+/// when the message is reported deleted or its channel is taken away
+/// (docs/decisions/0184-offline-view.md; `saved_copies_test.dart`).
+///
 /// `channel_drafts` is listed for a different reason again, and it is the first
 /// table here that is not a cache of anything. The server never has an unsent
 /// draft, so there is no authoritative copy for a local one to drift from and
@@ -79,13 +84,14 @@ void main() {
         'pending_attachments',
         'canvas_personal_layouts',
         'store_owners',
+        'saved_copies',
       },
       reason: 'a new local table means either something server-owned just '
           'started being cached - read the reconciliation debt in '
           'docs/decisions/0009-reactions-pins-polls-reconciliation.md and '
           'build reconciliation for it in the same change - or it is '
           'local-only data like channel_drafts, which needs a sign-out wipe '
-          'instead. Say which in this file, the way the six above do.',
+          'instead. Say which in this file, the way the seven above do.',
     );
   });
 }

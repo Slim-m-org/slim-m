@@ -187,7 +187,8 @@ Future<
   Duration approvalTimeout = const Duration(seconds: 2),
 }) async {
   final replies = ReceivePort();
-  final isolate = await Isolate.spawn(_hostPortal, replies.sendPort);
+  final ended = ReceivePort();
+  await Isolate.spawn(_hostPortal, replies.sendPort, onExit: ended.sendPort);
   final inbox = StreamIterator(replies);
   await inbox.moveNext();
   final (address, commands) = inbox.current as (String, SendPort);
@@ -199,9 +200,11 @@ Future<
     await source.dispose();
     commands.send('stop');
     await inbox.moveNext();
+    final seen = inbox.current as _Seen;
     replies.close();
-    isolate.kill();
-    return inbox.current as _Seen;
+    // The engine can crash when the process ends while this isolate is still closing its sockets.
+    await ended.first;
+    return seen;
   }
 
   void press(GlobalHotkeyId id) => commands.send(('press', id.name));

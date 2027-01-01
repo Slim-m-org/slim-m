@@ -17,12 +17,12 @@ import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/dock_limits_card.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/dock_module_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/dock_screen.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_section_header.dart';
 import 'package:slimm_design_system/design_system.dart';
 import '../../support/dock_page_helpers.dart';
 import 'package:slimm_platform/testing.dart';
 import '../../support/toast_host.dart';
+import '../../support/space_screens.dart';
 
 const _tokens = api.TokenPair(
   userId: 'admin',
@@ -89,7 +89,7 @@ Future<void> _pump(
     'wall_ms': 2000,
     'fuel': 2000000000,
   },
-  String location = Routes.adminDock,
+  String location = Routes.spaceSettings,
   String? tab,
 }) async {
   tester.view.physicalSize = Size(width, 1400);
@@ -144,11 +144,11 @@ Future<void> _pump(
           initialLocation: location,
           routes: [
             GoRoute(
-              path: Routes.adminDock,
+              path: Routes.spaceSettings,
               builder: (context, state) => const DockScreen(),
             ),
             GoRoute(
-              path: '${Routes.adminDock}/:moduleId',
+              path: Routes.adminDockModulePattern,
               builder: (context, state) =>
                   DockModuleScreen(moduleId: state.pathParameters['moduleId']!),
             ),
@@ -163,7 +163,7 @@ Future<void> _pump(
   }
 }
 
-const _modulePage = '${Routes.adminDock}/dice';
+final _modulePage = Routes.adminDockModule('dice');
 
 void main() {
   testWidgets('the row says Update and leaves the version to the page', (

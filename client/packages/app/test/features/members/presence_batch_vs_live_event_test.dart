@@ -11,6 +11,7 @@ import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/features/members/providers/presence_activity.dart';
 import 'package:slimm_app/src/features/members/providers/presence_controller.dart';
+import 'package:slimm_app/src/features/members/providers/presence_elsewhere.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_platform/testing.dart';
 import '../../support/fake_api.dart';
@@ -116,5 +117,36 @@ void main() {
       container.read(presenceControllerProvider)['u1'],
       PresenceState.online,
     );
+  });
+
+  test('somebody who only turns to another Space changes no status map, which '
+      'every list of members would go through again', () async {
+    final events = StreamController<ServerEvent>.broadcast();
+    addTearDown(events.close);
+    final container = ProviderContainer(
+      overrides: [
+        keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+        sessionProvider.overrideWithValue(SessionStore(tokens: _tokens)),
+        liveEventsProvider.overrideWithValue(events.stream),
+      ],
+    );
+    addTearDown(container.dispose);
+    var changes = 0;
+    container.listen(presenceControllerProvider, (_, _) => changes++);
+    for (final elsewhere in [false, true, false]) {
+      events.add(
+        PresenceChanged(
+          userId: 'u1',
+          status: PresenceState.online,
+          elsewhere: elsewhere,
+        ),
+      );
+      await pumpEventQueue();
+      expect(
+        container.read(presenceElsewhereProvider),
+        elsewhere ? {'u1'} : isEmpty,
+      );
+    }
+    expect(changes, 1);
   });
 }

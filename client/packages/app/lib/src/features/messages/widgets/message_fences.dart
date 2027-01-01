@@ -7,6 +7,8 @@
 /// server finds the same blocks in `crates/slimm-server/src/code_fences.rs`.
 library;
 
+import 'copied_mentions.dart' show withoutTokens;
+
 const _fence = '```';
 final RegExp _fenceOpen = RegExp(r'^```([A-Za-z0-9_+#-]*)\s*$');
 final RegExp _something = RegExp(r'\S');
@@ -153,7 +155,7 @@ class _FenceReader {
 }
 
 CodeBlock _block(String language, String code) =>
-    CodeBlock(language.isEmpty ? null : language, code);
+    CodeBlock(language.isEmpty ? null : language, withoutTokens(code));
 
 FenceSpan _ownSpan(String content, int start, _OwnClose own) => (
   start: start,

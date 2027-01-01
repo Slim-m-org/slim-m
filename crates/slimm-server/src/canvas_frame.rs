@@ -50,7 +50,7 @@ pub fn check_frame_props(props: &Value) -> Result<(), &'static str> {
         }
     }
     if known("fill").is_some_and(|v| !v.as_str().is_some_and(is_colour)) {
-        return Err("a frame fill is a colour key or #rrggbb");
+        return Err("a frame fill is a color key or #rrggbb");
     }
     if known("fill_opacity").is_some_and(|v| {
         !v.as_f64()

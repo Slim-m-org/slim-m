@@ -8,7 +8,7 @@ use serde::Serialize;
 use super::super::user_look::LookDto;
 use super::super::user_status::PROFILE_COLOR_COUNT;
 use crate::ids::UserId;
-use crate::store::{Imported, Store, User};
+use crate::store::{CallTile, Imported, Role, Store, User};
 
 #[derive(Serialize)]
 pub(in crate::http) struct UserDto {
@@ -30,6 +30,9 @@ pub(in crate::http) struct UserDto {
     /// When this user's profile banner image was last set, or `null` for the
     /// profile colour. A cache-busting version on `GET /users/{userId}/banner`.
     banner_updated_at: Option<i64>,
+    /// When the picture their call tile stands on was last set, or `null` while it stands on none.
+    /// One kept under another choice is not named here.
+    call_tile_picture_updated_at: Option<i64>,
     /// Role names this member holds, highest position first. Excludes
     /// `@everyone`: every member holds that one, so including it would put a
     /// meaningless badge on every row. Empty rather than omitted for a member
@@ -47,6 +50,8 @@ pub(in crate::http) struct UserDto {
     /// an index, or `null` for a role nobody gave one. A member's name wears
     /// the first non-null entry, so no client needs `GET /roles` to colour it.
     role_colors: Vec<Option<i64>>,
+    /// The same roles' exact colours as 0xRRGGBB, or `null` where the one above says it all.
+    role_colors_rgb: Vec<Option<i64>>,
     /// The hoisted role this member is listed under in the member pane, or
     /// `null` when none of theirs is hoisted. Always one of [`Self::role_ids`].
     hoisted_role_id: Option<String>,
@@ -120,6 +125,29 @@ pub(in crate::http) struct UserDto {
     /// and `is_bot` or `is_webhook` say what they were there. Left out for everyone else.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     is_imported: bool,
+    /// The roles an imported account had on Discord, the highest first. For the eye alone: it
+    /// holds none of them, so they are in none of the fields above. Left out when there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    copied_roles: Vec<CopiedRoleDto>,
+}
+
+#[derive(Serialize)]
+struct CopiedRoleDto {
+    id: String,
+    name: String,
+    color: Option<i64>,
+    color_rgb: Option<i64>,
+}
+
+impl From<Role> for CopiedRoleDto {
+    fn from(role: Role) -> Self {
+        Self {
+            id: role.id.to_string(),
+            name: role.name,
+            color: role.color,
+            color_rgb: role.color_rgb,
+        }
+    }
 }
 
 /// The colour a card shows before its owner ever picks one: a stable index
@@ -156,6 +184,9 @@ pub(in crate::http) async fn to_dtos(
     let owner = store.space_owner().await?;
     let trials = store.trial_accounts_among(&ids).await?;
     let silences = store.voice_silences().await?;
+    let copied = users.iter().filter(|user| user.imported.is_some());
+    let copied: Vec<UserId> = copied.map(|user| user.id).collect();
+    let mut copied_roles = store.copied_roles_of(&copied).await?;
     Ok(users
         .into_iter()
         .map(|user| {
@@ -173,9 +204,13 @@ pub(in crate::http) async fn to_dtos(
                 created_at: user.created_at,
                 avatar_updated_at: user.avatar_updated_at,
                 banner_updated_at: user.banner_updated_at,
+                call_tile_picture_updated_at: user
+                    .call_tile_picture_updated_at
+                    .filter(|_| user.look.call_tile == Some(CallTile::Picture)),
                 roles: held.iter().map(|role| role.name.clone()).collect(),
                 role_ids: held.iter().map(|role| role.id.to_string()).collect(),
                 role_colors: held.iter().map(|role| role.color).collect(),
+                role_colors_rgb: held.iter().map(|role| role.color_rgb).collect(),
                 hoisted_role_id: hoisted.get(&user.id).map(|role| role.id.to_string()),
                 hoisted_role_position: hoisted.get(&user.id).map(|role| role.position),
                 top_role_position: held.first().map(|role| role.position),
@@ -198,6 +233,12 @@ pub(in crate::http) async fn to_dtos(
                 is_imported: user.imported.is_some(),
                 is_owner: owner == Some(user.id),
                 trial: trials.contains(&user.id),
+                copied_roles: copied_roles
+                    .remove(&user.id)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(CopiedRoleDto::from)
+                    .collect(),
             }
         })
         .collect())

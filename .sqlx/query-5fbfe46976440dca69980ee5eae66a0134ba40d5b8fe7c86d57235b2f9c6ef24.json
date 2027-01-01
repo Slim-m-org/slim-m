@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO bot_commands (bot_user_id, name, description, usage, permission, position, options, dm)\n                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "5fbfe46976440dca69980ee5eae66a0134ba40d5b8fe7c86d57235b2f9c6ef24"
+}

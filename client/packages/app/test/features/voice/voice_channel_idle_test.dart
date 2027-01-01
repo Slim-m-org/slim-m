@@ -394,7 +394,7 @@ void main() {
   testWidgets('no history is the empty state, never an error', (tester) async {
     await _pump(tester, onJoin: () {});
     expect(find.text("Can't see who is here."), findsOneWidget);
-    expect(find.text('Anyone in this space can join'), findsOneWidget);
+    expect(find.text('Anyone in this Space can join'), findsOneWidget);
     expect(find.text('Last call'), findsNothing);
     expect(find.byType(AppErrorState), findsNothing);
   });

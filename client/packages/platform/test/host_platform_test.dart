@@ -86,6 +86,23 @@ void main() {
       }
     });
 
+    test('a long computer name is cut to what the server takes', () {
+      final long = 'build-machine-' * 8;
+      for (final platform in [
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+        TargetPlatform.linux,
+      ]) {
+        final name = composeDeviceName(platform, host: long);
+        expect(name.runes.length, 64);
+        expect(name, contains(' - build-machine-'));
+      }
+      expect(
+        composeDeviceName(TargetPlatform.android, model: '\u{20BB7}' * 70),
+        '\u{20BB7}' * 64,
+      );
+    });
+
     test('a phone is named by its model, else by what it is', () {
       expect(composeDeviceName(TargetPlatform.iOS, model: 'iPad'), 'iPad');
       expect(

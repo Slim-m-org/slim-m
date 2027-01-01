@@ -164,7 +164,7 @@ class ServerFacts(unittest.TestCase):
     def test_the_checksum_is_typed_where_the_app_asks_for_it(self) -> None:
         self.assertIn('type the checksum below the "Server alert"', HOST)
         alerts = "client/packages/app/lib/src/features/admin_alerts/widgets/"
-        self.assertIn("'Server alert: '", read(alerts + "admin_alert_banner_host.dart"))
+        self.assertIn("'Server alert: '", read(alerts + "admin_alert_rail_notice.dart"))
         self.assertIn("DataKeyConfirm()", read(alerts + "admin_alerts_card.dart"))
 
     def test_a_restore_with_the_key_names_the_flag_it_needs(self) -> None:
@@ -202,7 +202,7 @@ class MoveFacts(unittest.TestCase):
         )
         for words in ("Import a server", "Next steps", "Space settings", "Open Discord", "Check the bot", "Bot token",
                       "Add the bot", "Start copying", "New code",
-                      "This was me", "Connections", "For a bot written for Discord"):
+                      "This was me", "Connections", "Discord token"):
             self.assertIn(words, MOVE)
             self.assertIn(words, app, words)
         reader = read("crates/slimm-discord-reader/src/command.rs")

@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use super::categories::categories_in;
 use super::discord::moves::{Moves, Row, arrange};
 use super::{ChannelCategory, Store};
+use crate::arrange::Arrange as _;
 use crate::ids::ChannelCategoryId;
 
 /// One sibling group in display order: the top level (`parent_id` `None`), or
@@ -150,7 +151,7 @@ impl Store {
             .map(|(_, parent)| parent)
             .collect();
         if !shut.is_empty() {
-            shut.sort();
+            shut.arrange();
             return Err(ReorderCategoriesError::UnknownParent(shut));
         }
         let kept: HashSet<ChannelCategoryId> = hidden.union(fixed).copied().collect();
@@ -256,7 +257,7 @@ fn with_hidden(
             .filter(|(_, (parent, _))| *parent == group.parent_id)
             .map(|(id, (_, position))| (*position, *id))
             .collect();
-        siblings.sort();
+        siblings.arrange();
         for (index, (_, id)) in siblings.into_iter().enumerate() {
             if hidden.contains(&id) {
                 let index = index.min(group.category_ids.len());
@@ -287,11 +288,11 @@ fn validate(
         let mut seen = HashSet::new();
         let mut extra: Vec<ChannelCategoryId> = named_set.difference(&live_set).copied().collect();
         extra.extend(named.iter().filter(|id| !seen.insert(**id)));
-        extra.sort();
+        extra.arrange();
         extra.dedup();
         let mut missing: Vec<ChannelCategoryId> =
             live_set.difference(&named_set).copied().collect();
-        missing.sort();
+        missing.arrange();
         return Err(ReorderCategoriesError::Mismatch { missing, extra });
     }
 
@@ -302,7 +303,7 @@ fn validate(
         .copied()
         .collect();
     if !unknown.is_empty() {
-        unknown.sort();
+        unknown.arrange();
         return Err(ReorderCategoriesError::UnknownParent(unknown));
     }
 
@@ -318,7 +319,7 @@ fn validate(
         .copied()
         .collect();
     if !too_deep.is_empty() {
-        too_deep.sort();
+        too_deep.arrange();
         return Err(ReorderCategoriesError::TooDeep(too_deep));
     }
     Ok(())

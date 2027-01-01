@@ -17,6 +17,7 @@ import 'attachment_tap_target.dart';
 import '../../../providers/bounded_image_decode.dart';
 import '../../../widgets/cover_resize_image.dart';
 import 'message_row_parts.dart' show AttachmentPlaceholder;
+import 'steady_picture_box.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 /// The stand-in for a held preview: [icon] + [line] for one not yet downloaded,
@@ -185,9 +186,13 @@ class AttachmentFirstFrame extends StatefulWidget {
     required this.bytes,
     required this.cacheWidth,
     this.fit = BoxFit.contain,
+    this.attachmentId,
   });
 
   final Uint8List bytes;
+
+  /// Set for a lone picture, whose size is kept so that it plays in the same room.
+  final String? attachmentId;
 
   /// The widest it decodes to, or the shorter side under a cover fit; a smaller gif keeps its own size.
   final int cacheWidth;
@@ -263,8 +268,18 @@ class _AttachmentFirstFrameState extends State<AttachmentFirstFrame> {
   @override
   Widget build(BuildContext context) {
     final frame = _frame;
+    if (frame != null) return RawImage(image: frame, fit: widget.fit);
     // Null (failed or still decoding): a neutral box keeps the badge tappable.
-    if (frame == null) return const AttachmentPlaceholder();
-    return RawImage(image: frame, fit: widget.fit);
+    final id = widget.attachmentId;
+    return SteadyPictureBox.maybe(
+      size: id == null
+          ? null
+          : rememberPictureSize(
+              id,
+              widget.bytes,
+              decodeWidth: widget.cacheWidth,
+            ),
+      child: const AttachmentPlaceholder(),
+    );
   }
 }

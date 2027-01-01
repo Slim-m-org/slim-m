@@ -16,15 +16,17 @@ use super::blob_ledger::{BlobLedger, LedgerChange, Placement};
 use super::blob_store::{self, BlobName, OwnedName, Sealing, blocking, placement_at, remove_file};
 use super::durable::{self, Name, Settling};
 use super::from_hex;
-use super::originals::ORIGINAL_SUFFIX;
+use super::originals::{ORIGINAL_SUFFIX, SMALL_SUFFIX};
 use super::sealed_blob::{self, BlobKeys, Sealer, sealed_len};
 use super::stored_copy::{Existing, Stored};
 
-/// Which content blob of an attachment: the attachment itself, or the original kept beside it.
+/// Which content blob of an attachment: the file as it was sent, the original kept beside a
+/// compressed one, or the smaller file that took the place of what was sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ContentKind {
     Attachment,
     Original,
+    Small,
 }
 
 impl ContentKind {
@@ -32,6 +34,7 @@ impl ContentKind {
         match self {
             Self::Attachment => "",
             Self::Original => ORIGINAL_SUFFIX,
+            Self::Small => SMALL_SUFFIX,
         }
     }
 }
@@ -51,11 +54,11 @@ impl ContentTarget<'_> {
         }
     }
 
-    /// The sha256 a content-addressed blob's plaintext hashes to; a kept original has none.
+    /// The sha256 a content-addressed blob's plaintext hashes to; the other two have none.
     fn plaintext_sha256(&self) -> Option<[u8; 32]> {
         match self.kind {
             ContentKind::Attachment => from_hex(self.sha256_hex)?.try_into().ok(),
-            ContentKind::Original => None,
+            ContentKind::Original | ContentKind::Small => None,
         }
     }
 }
@@ -179,7 +182,7 @@ pub(super) async fn write_content(
         placement: None,
     };
     let kind = match target.kind {
-        ContentKind::Attachment => Name::Content,
+        ContentKind::Attachment | ContentKind::Small => Name::Content,
         ContentKind::Original => Name::Shared,
     };
     let settled = settle(
@@ -206,6 +209,10 @@ async fn settle(
     way: (Name, Settling),
     ledger: &BlobLedger,
 ) -> io::Result<()> {
+    // The same bytes sent again are the same file, whose smaller one stays.
+    if target.kind == ContentKind::Attachment && ledger.is_stored_small(target.sha256_hex).await? {
+        return blocking(move || remove_file(&fresh.temp)).await;
+    }
     settle_here(fresh, target, naming, way, ledger).await?;
     // Also when nothing was written: the one who placed it may have been refused.
     if ledger.second_files().is_some()

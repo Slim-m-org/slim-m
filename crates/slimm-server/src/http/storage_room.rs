@@ -64,6 +64,15 @@ pub(super) async fn ensure_room(
     exclude: Option<Uuid>,
 ) -> Result<(), ApiError> {
     let ceiling = state.media.max_total_attachment_bytes();
+    ensure_room_below(state, ceiling, incoming, exclude).await
+}
+
+async fn ensure_room_below(
+    state: &AppState,
+    ceiling: Option<u64>,
+    incoming: Incoming,
+    exclude: Option<Uuid>,
+) -> Result<(), ApiError> {
     if ceiling.is_none() && !state.media.has_free_floor() {
         return Ok(());
     }
@@ -105,11 +114,22 @@ pub(crate) async fn reserve_room(
     incoming: Incoming,
     exclude: Option<Uuid>,
 ) -> Result<media::Reservation, ApiError> {
-    if state.media.max_total_attachment_bytes().is_none() && !state.media.has_free_floor() {
+    let ceiling = state.media.max_total_attachment_bytes();
+    reserve_room_below(state, ceiling, incoming, exclude).await
+}
+
+/// [`reserve_room`] with a ceiling of the caller's, no higher than the deployment's.
+pub(crate) async fn reserve_room_below(
+    state: &AppState,
+    ceiling: Option<u64>,
+    incoming: Incoming,
+    exclude: Option<Uuid>,
+) -> Result<media::Reservation, ApiError> {
+    if ceiling.is_none() && !state.media.has_free_floor() {
         return Ok(media::Reservation::none());
     }
     let _gate = state.media.admission_gate().await;
-    ensure_room(state, incoming, exclude).await?;
+    ensure_room_below(state, ceiling, incoming, exclude).await?;
     Ok(state.media.reserve(
         incoming.stored.max(0) as u64,
         incoming.unwritten.max(0) as u64,

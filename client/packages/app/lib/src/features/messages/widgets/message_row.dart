@@ -23,6 +23,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/widgets/name_ground.dart';
 import '../../settings/providers/display_density.dart';
 import '../providers/author_is_bot.dart';
 import '../providers/message_extras.dart' show MessageExtras;
@@ -165,11 +166,14 @@ class MessageRow extends ConsumerWidget {
     // Without a body there is no line to end on, so the gutter keeps the time.
     final inlineTime =
         marked && !_unsent && !editing && message.content.isNotEmpty;
-    final quote = _replyQuote(ref);
     final copyText = _copyText(ref);
     final pinging = _pinging(
       ref.watch(sessionProvider.select((s) => s.tokens?.userId)),
       ref.watch(viewerMentionTargetsProvider),
+    );
+    final quote = _replyQuote(
+      ref,
+      pinging ? NameGround.mention : NameGround.message,
     );
     return HoverReveal(
       enterDelay: kRowHoverIntent,
@@ -206,7 +210,7 @@ class MessageRow extends ConsumerWidget {
     );
   }
 
-  ReplyQuote? _replyQuote(WidgetRef ref) {
+  ReplyQuote? _replyQuote(WidgetRef ref, NameGround ground) {
     final shown = showsReplyQuote(
       message: message,
       parent: replyTo,
@@ -218,6 +222,7 @@ class MessageRow extends ConsumerWidget {
     final selfId = ref.watch(sessionProvider.select((s) => s.tokens?.userId));
     final parentAuthor = replyTo?.authorId;
     return ReplyQuote(
+      ground: ground,
       resolved: replyTo,
       channelId: message.channelId,
       parentId: message.replyToId,
@@ -401,6 +406,7 @@ class MessageRow extends ConsumerWidget {
       callbacks: callbacks,
       extras: extras,
       viewerIsCaller: viewerIsCaller,
+      ground: v.pinging ? NameGround.mention : NameGround.message,
       hoverTime: v.inlineTime
           ? _InlineHoverTime(shown: v.hovered || v.menuOpen, message: message)
           : null,

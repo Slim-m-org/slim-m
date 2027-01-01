@@ -8,6 +8,7 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 
+import '../sync/providers/sync_settling.dart';
 import 'sync_controller.dart';
 
 /// A broadcast stream of every event the live socket delivers, for the
@@ -27,7 +28,8 @@ final caughtUpMessagesProvider = Provider<Stream<List<Message>>>(
 /// have missed frames, and on each live event [changed] picks.
 ///
 /// What arrives while a read is running is answered by one more read when it
-/// ends, so a burst costs two reads and not one each.
+/// ends, so a burst costs two reads and not one each. A read that [syncSettled]
+/// holds back is begun anew, since going live never lets it go.
 /// [onChange] replaces that for an event, to let a burst settle first.
 void followLive(
   Ref<Object?> ref,
@@ -51,7 +53,10 @@ void followLive(
     stale = false;
     ref.invalidateSelf();
   });
-  ref.listen(syncResyncProvider, (_, _) => readAgain());
+  ref.listen(
+    syncResyncProvider,
+    (_, _) => isHeldBack(ref) ? ref.invalidateSelf() : readAgain(),
+  );
   final changes = ref.watch(liveEventsProvider).listen((event) {
     if (changed(event)) (onChange ?? readAgain)();
   });

@@ -5,6 +5,8 @@ library;
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../messages/widgets/copied_mentions.dart';
+
 /// [text] with the first case-insensitive occurrence of [query] in bold.
 ///
 /// Matches in [text] itself: a lower-cased copy can be longer than the
@@ -71,15 +73,17 @@ List<InlineSpan> _marks(String text, RegExp pattern) {
 /// [text] on one line, started a little before its first match for [query]
 /// when that match sits too far in to survive the row's line limit. It starts
 /// at a word, so no emoji shortcode or markdown mark is cut in half, and never
-/// past a `||`: a spoiler cut open that way shows what it hid.
+/// past a `||`: a spoiler cut open that way shows what it hid. Somebody in it
+/// from `withPeople` is found by name and never cut.
 String paletteSnippet(String text, String query) {
   const lead = 24;
   final flat = text.replaceAll(RegExp(r'\s+'), ' ').trim();
-  final match = _wordsPattern(query)?.firstMatch(flat);
+  final read = withoutTokens(flat);
+  final match = _wordsPattern(query)?.firstMatch(read);
   if (match == null || match.start <= lead * 3) return flat;
-  final from = flat.lastIndexOf(' ', match.start - lead) + 1;
-  if (flat.substring(0, from).contains('||')) return flat;
-  return '\u2026${flat.substring(from)}';
+  final from = read.lastIndexOf(' ', match.start - lead) + 1;
+  if (read.substring(0, from).contains('||')) return flat;
+  return '\u2026${flat.substring(placeWithTokens(flat, from))}';
 }
 
 /// [spans] with every occurrence of any word of [query] in their text bold,

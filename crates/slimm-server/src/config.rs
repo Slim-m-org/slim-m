@@ -265,6 +265,14 @@ pub struct Config {
     #[serde(default, deserialize_with = "blank_as_none")]
     pub voice_bridge_livekit_url: Option<String>,
 
+    /// The address of the optional transcoder that makes stored videos smaller (decision 0180). Unset
+    /// means that videos stay as they were sent.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub video_transcoder_url: Option<String>,
+    /// The bearer secret the server presents to that helper; required with the URL.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub video_transcoder_secret: Option<String>,
+
     /// The Discord application members link their accounts through
     /// (`/me/links/discord/start`). All three set turns linking on; blank
     /// reads as unset, and a deployment without them simply has no Discord
@@ -306,6 +314,13 @@ pub struct Config {
     /// `move_gate_key` it turns linking on without an application of this server's own.
     #[serde(default, deserialize_with = "blank_as_none")]
     pub discord_link_url: Option<String>,
+    /// Where whoever hosts this server answers it, `SLIMM_HOST_LINE_URL`. Blank, the default,
+    /// means nobody does (docs/discord-compat/hosted-move.md).
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub host_line_url: Option<String>,
+    /// With `host_line_url`: the page of the host where the owner gets back in without a password.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub host_reset_url: Option<String>,
 
     /// A Unix socket on which a program on this machine may ask the server to end while nobody
     /// needs it (docs/internals.md, "Sleeping between visits"). Blank, the default, means never.
@@ -336,6 +351,11 @@ pub struct Config {
     /// `all`. Off until the apps can encrypt; nothing of it shows before.
     #[serde(default, deserialize_with = "encrypted_calls")]
     pub encrypted_calls: EncryptedCalls,
+
+    /// Whether people may keep their sealed list of Spaces here (decision 0174). Meant for the
+    /// official Space: the app asks no other one, whatever it answers.
+    #[serde(default, deserialize_with = "off_unless")]
+    pub space_list: bool,
 
     /// Whether a Slack workspace can be copied in from its export file. `SLIMM_SLACK_IMPORT=off`
     /// refuses new ones; nothing else depends on it.

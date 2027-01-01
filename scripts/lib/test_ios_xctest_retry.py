@@ -78,6 +78,8 @@ class IosXctestRetry(unittest.TestCase):
             calls = (root / "temp/calls").read_text().splitlines() if (root / "temp/calls").exists() else []
             bundles = (root / "temp/bundles").read_text().splitlines() if (root / "temp/bundles").exists() else []
             children = (root / "temp/children").read_text().split() if (root / "temp/children").exists() else []
+            # However the run ended, the simulator is shut down last: left booted it kept the whole job open.
+            self.assertEqual(calls.pop(), RESET[0])
             self.left_running = [pid for pid in children if _alive(pid)]
             return result, calls, [Path(b).name for b in bundles]
 
@@ -156,7 +158,7 @@ class IosXctestRetry(unittest.TestCase):
                    for name in ("launch_limit", "silence_limit", "try_limit", "simctl_limit", "boot_limit")}
         self.assertGreaterEqual(seconds["launch_limit"], 14 * 60)
         self.assertGreater(seconds["try_limit"], seconds["launch_limit"])
-        worst = 2 * seconds["try_limit"] + 2 * seconds["simctl_limit"] + seconds["boot_limit"]
+        worst = 2 * seconds["try_limit"] + 3 * seconds["simctl_limit"] + seconds["boot_limit"]
         job = jobs((WORKFLOWS / "client-ios-ci.yml").read_text())["ios-unit-tests"]
         step = next(s for s in steps(job) if "name: run xctest" in s)
         limit = int(re.search(r"timeout-minutes: (\d+)", step).group(1)) * 60

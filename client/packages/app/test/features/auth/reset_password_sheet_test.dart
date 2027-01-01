@@ -27,12 +27,13 @@ final _server = Uri.parse('https://chat.example');
 
 /// Opens the sheet and hands back both the recorded reset calls and a getter
 /// for what [showResetPasswordSheet] eventually resolved to.
-Future<({List<Map<String, dynamic>> sent, bool? Function() result})> _open(
+Future<({List<Map<String, dynamic>> sent, String? Function() result})> _open(
   WidgetTester tester, {
   required http.Client client,
+  String space = 'this Space',
 }) async {
   final sent = <Map<String, dynamic>>[];
-  bool? result;
+  String? result;
   final container = ProviderContainer(
     overrides: [
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
@@ -54,7 +55,11 @@ Future<({List<Map<String, dynamic>> sent, bool? Function() result})> _open(
             body: Center(
               child: ElevatedButton(
                 onPressed: () async {
-                  result = await showResetPasswordSheet(context, _server);
+                  result = await showResetPasswordSheet(
+                    context,
+                    _server,
+                    space: space,
+                  );
                 },
                 child: const Text('open'),
               ),
@@ -168,7 +173,7 @@ void main() {
     expect(sent.single['new_password'], 'a-long-enough-pass');
     expect(
       opened.result(),
-      isTrue,
+      'a-long-enough-pass',
       reason:
           'the caller says "sign in with your new password"; it can only do '
           'that if this reports the password was actually set',
@@ -216,7 +221,7 @@ void main() {
   testWidgets('recovery refuses an address it would not send a password to', (
     tester,
   ) async {
-    final results = <bool?>[];
+    final results = <ResetOutcome?>[];
     final container = ProviderContainer(
       overrides: [
         keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
@@ -292,8 +297,33 @@ void main() {
     await pumpFrames(tester);
 
     expect(
-      find.textContaining('may already be set, so try signing in with it'),
+      find.textContaining(
+        'Could not reach this Space. Your new password may already be set',
+      ),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('asks in the order it is done, with nothing focused', (
+    tester,
+  ) async {
+    await _open(tester, client: _resetClient([]), space: 'Hearth');
+
+    final ys = [
+      for (final text in const [
+        'Reset your password',
+        'Ask an admin of Hearth for a reset code.',
+        'Reset code',
+        'New password',
+        'This signs you out on your other devices.',
+        'Set new password',
+      ])
+        tester.getTopLeft(find.text(text).first).dy,
+    ];
+    expect(ys, [...ys]..sort());
+    expect(
+      tester.binding.focusManager.primaryFocus?.context?.widget,
+      isNot(isA<EditableText>()),
     );
   });
 }

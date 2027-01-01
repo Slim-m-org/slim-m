@@ -15,6 +15,7 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_api/api.dart' show DiscordLinkMode;
 import 'package:slimm_data/data.dart';
 
 import '../../../providers/providers.dart';
@@ -51,3 +52,15 @@ final privateThreadOriginProvider = Provider.autoDispose
       );
       return name == null ? null : 'A private thread in #$name.';
     });
+
+/// What a channel says of itself: its topic, and that Discord goes on in it.
+extension ChannelAbout on Channel {
+  String? get about {
+    final isInStep = discordSync != null && discordSync != DiscordLinkMode.off;
+    final parts = [
+      if (topic case final topic? when topic.isNotEmpty) topic,
+      if (isInStep) 'New messages from Discord appear here automatically.',
+    ];
+    return parts.isEmpty ? topic : parts.join('\n\n');
+  }
+}

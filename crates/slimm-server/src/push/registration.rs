@@ -92,7 +92,7 @@ pub fn spawn_relay_registration(push: &PushSender, store: Store) {
     };
     enabled.key.is_missing_because(RelayStanding::Registering);
     let first_pause = push.registration_pause;
-    tokio::spawn(async move {
+    crate::blocking::detached(async move {
         loop {
             enabled.key.is_needed().await;
             if let Err(err) = step(&enabled, &store, first_pause).await {

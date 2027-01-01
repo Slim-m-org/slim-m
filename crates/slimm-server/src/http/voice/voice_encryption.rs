@@ -75,7 +75,7 @@ async fn show(
 ) -> Result<Json<EncryptionDto>, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::AuthedRead)?;
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
-    let (_, channel) = super::join_rights(&state, ctx.user_id, channel_id).await?;
+    let (_, channel) = super::join_rights(&state, ctx.user_id, channel_id, false).await?;
     if is_off(&state) {
         return Err(ApiError::NotConfigured(SWITCHED_OFF));
     }

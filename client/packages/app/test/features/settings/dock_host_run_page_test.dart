@@ -163,10 +163,10 @@ Future<_Server> _pump(
       child: MaterialApp.router(
         theme: buildTheme(Brightness.dark, AppTokens.dark),
         routerConfig: GoRouter(
-          initialLocation: '${Routes.adminDock}/jellyfin',
+          initialLocation: Routes.adminDockModule('jellyfin'),
           routes: [
             GoRoute(
-              path: '${Routes.adminDock}/:moduleId',
+              path: Routes.adminDockModulePattern,
               builder: (context, state) =>
                   DockModuleScreen(moduleId: state.pathParameters['moduleId']!),
             ),
@@ -251,7 +251,7 @@ void main() {
       ],
       'egress_private': true,
     });
-    expect(find.text('Copy token'), findsNothing);
+    expect(find.byTooltip('Copy token'), findsNothing);
     expect(find.text('New token'), findsNothing);
     await expireToasts(tester);
   });

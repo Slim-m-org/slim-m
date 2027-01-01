@@ -22,7 +22,7 @@ const PLACE: &str = "INSERT INTO sealed_blobs
 impl Store {
     /// The ledger a [`crate::media::Media`] records its sealed blobs in.
     pub fn blob_ledger(&self) -> BlobLedger {
-        let (recorder, reader) = (self.clone(), self.clone());
+        let (recorder, reader, asker) = (self.clone(), self.clone(), self.clone());
         BlobLedger::new(
             move |change| {
                 let store = recorder.clone();
@@ -33,6 +33,10 @@ impl Store {
                 Box::pin(async move { store.sealed_blob_row(&sha256, &suffix).await })
             },
         )
+        .with_stored_small(move |sha256| {
+            let store = asker.clone();
+            Box::pin(async move { store.is_stored_small(&sha256).await })
+        })
     }
 
     /// Where content `sha256` with `suffix` is recorded as stored sealed. A digest of the wrong
@@ -151,7 +155,8 @@ impl Store {
             "SELECT sha256, attachment, original FROM (
                  SELECT a.sha256, a.created_at,
                         NOT EXISTS (SELECT 1 FROM sealed_blobs s
-                                    WHERE s.sha256 = a.sha256 AND s.suffix = '') AS attachment,
+                                    WHERE s.sha256 = a.sha256 AND s.suffix =
+                                          CASE WHEN a.full_size > 0 THEN '.small' ELSE '' END) AS attachment,
                         a.original_size > 0 AND NOT EXISTS (SELECT 1 FROM sealed_blobs s
                                     WHERE s.sha256 = a.sha256 AND s.suffix = '.orig') AS original
                  FROM attachments a
@@ -181,6 +186,19 @@ impl Store {
         .await?)
     }
 
+    /// The content and suffix sealed as `stored_name`, by the running data key.
+    pub(crate) async fn content_of_sealed_file(
+        &self,
+        stored_name: &str,
+    ) -> anyhow::Result<Option<(Vec<u8>, String)>> {
+        Ok(
+            sqlx::query_as("SELECT sha256, suffix FROM sealed_blobs WHERE stored_name = ?")
+                .bind(stored_name)
+                .fetch_optional(&self.pool)
+                .await?,
+        )
+    }
+
     /// Whether a sealed copy of content `sha256` with `suffix` is recorded.
     pub async fn has_sealed_blob(&self, sha256: &[u8], suffix: &str) -> anyhow::Result<bool> {
         Ok(sqlx::query_scalar(
@@ -205,7 +223,8 @@ impl Store {
         let total: i64 = sqlx::query_scalar(
             "SELECT COALESCE(SUM(
                  CASE WHEN EXISTS (SELECT 1 FROM sealed_blobs s
-                                   WHERE s.sha256 = a.sha256 AND s.suffix = '')
+                                   WHERE s.sha256 = a.sha256 AND s.suffix =
+                                         CASE WHEN a.full_size > 0 THEN '.small' ELSE '' END)
                       THEN 0 ELSE a.size END
                  + CASE WHEN a.original_size > 0 AND NOT EXISTS (SELECT 1 FROM sealed_blobs s
                                    WHERE s.sha256 = a.sha256 AND s.suffix = '.orig')

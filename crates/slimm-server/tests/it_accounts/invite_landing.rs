@@ -365,3 +365,32 @@ async fn online_count_skips_hidden_and_disconnected_members() {
         "a hidden member counted"
     );
 }
+
+#[tokio::test]
+async fn the_invite_page_shows_the_banner_and_its_address_answers_without_an_account() {
+    let w = world().await;
+    let code = w
+        .store
+        .create_invite(UserId(w.admin_id.parse().unwrap()), None, None, None)
+        .await
+        .unwrap()
+        .code;
+    let page = |w: &World| {
+        let (router, uri) = (w.router.clone(), format!("/invite/{code}"));
+        let request = axum::http::Request::get(uri).body(axum::body::Body::empty());
+        async move {
+            let answer = router.oneshot(request.unwrap()).await.unwrap();
+            let body = axum::body::to_bytes(answer.into_body(), usize::MAX).await;
+            String::from_utf8(body.unwrap().to_vec()).unwrap()
+        }
+    };
+    assert!(!page(&w).await.contains("<img class=\"banner\""));
+
+    let set = w.upload_to("/space/banner", &w.admin, PNG.to_vec()).await;
+    assert!(set.is_success(), "{set}");
+    let html = page(&w).await;
+    let from = html.split("<img class=\"banner\" alt=\"\" src=\"").nth(1);
+    let address = from.expect("a banner").split('"').next().unwrap();
+    let answer = w.raw("GET", address, None, None).await;
+    assert_eq!(answer.status(), StatusCode::OK);
+}

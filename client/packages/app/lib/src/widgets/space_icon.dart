@@ -48,19 +48,12 @@ class SpaceIconImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bytes = this.bytes;
-    final edge = decodeEdge(context, size, minRatio: 2, oversample: 3);
     return SpaceIconFrame(
       size: size,
       child: bytes == null
           ? null
           : AppShapedImage(
-              // Decoded near the painted size, as an avatar is; drawn straight from the source it aliased on a scaled desktop.
-              image: ResizeImage(
-                MemoryImage(bytes),
-                width: edge,
-                height: edge,
-                policy: ResizeImagePolicy.fit,
-              ),
+              image: shapedPicture(context, bytes, size),
               size: size,
               radius: AppRadii.control,
               errorBuilder: (_) => SpaceIconFrame(size: size),

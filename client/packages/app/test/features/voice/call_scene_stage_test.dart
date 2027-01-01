@@ -17,6 +17,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_stage_layout.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
+import 'package:slimm_app/src/widgets/status_pill.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
@@ -117,9 +118,10 @@ class _Server {
 }
 
 class _Rig {
-  _Rig(this.tester, this.server, this.events);
+  _Rig(this.tester, this.server, this.events, this.session);
 
   final WidgetTester tester;
+  final FakeSession session;
   final _Server server;
   final StreamController<api.ServerEvent> events;
 
@@ -185,7 +187,7 @@ Future<void> _inCall(
     session.emitState(VoiceSessionState.connected);
     session.emitParticipants(const [_me, _alice]);
     await _settle(tester);
-    await body(_Rig(tester, server, events));
+    await body(_Rig(tester, server, events, session));
   } finally {
     await events.close();
     harness.dispose();
@@ -271,6 +273,28 @@ void main() {
       });
     });
   }
+
+  testWidgets(
+    'a notice over the top of the scene leaves its close button free',
+    (tester) async {
+      // Short, so the scene reaches the top of the stage.
+      const size = Size(390, 520);
+      await _inCall(tester, size, (rig) async {
+        rig.session.micFailure = MicFailureReason.stalled;
+        rig.session.micFailureChanges.add(rig.session.micFailure);
+        await _settle(tester);
+        await _settle(tester);
+        final pill = tester.getRect(find.byKey(StatusPill.surfaceKey));
+        expect(pill.bottom, greaterThan(rig.card.top), reason: 'it hangs');
+        final close = find.bySemanticsLabel('Close $_title');
+        expect(tester.getRect(close).top, greaterThanOrEqualTo(pill.bottom));
+        expect(rig.card.contains(rig.board.bottomRight), isTrue);
+        await tester.tap(close);
+        await _settle(tester);
+        expect(find.bySemanticsLabel(RegExp('^$_title')), findsNothing);
+      });
+    },
+  );
 
   testWidgets('closing the scene leaves the stage to the call, and the '
       'header opens it again', (tester) async {

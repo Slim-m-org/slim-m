@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// A bot's own emoji, found by the name the server made for it. That name tells
-/// nobody anything, so without a picture a neutral sign stands there.
+/// An emoji of a bot or of another server, found by the name the server made for
+/// it. That name tells nobody anything, so without a picture a neutral sign
+/// stands there.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_design_system/design_system.dart';
 
 import '../providers/emoji_catalog_provider.dart';
 import '../providers/emoji_keys.dart';
@@ -39,18 +39,14 @@ class BotEmoji extends ConsumerWidget {
         label: named ? token : null,
       );
     }
-    final words = ref.watch(unknownBotEmojiProvider);
-    final isRemoved = words == removedEmojiWords;
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final sign = SizedBox.square(
-      dimension: size,
-      child: isRemoved
-          ? Icon(AppIcons.imageMissing, size: size, color: tokens.textSecondary)
-          : null,
-    );
+    final isListHere = ref.watch(unknownBotEmojiProvider) == removedEmojiWords;
+    final words = ref.watch(unlistedEmojiProvider(token));
+    final sign = isListHere
+        ? CustomEmojiImage(emojiId: emojiNameOf(token), size: size)
+        : SizedBox.square(dimension: size);
     if (!named) return sign;
     return Tooltip(
-      message: isRemoved ? words : '',
+      message: words == removedEmojiWords ? words : '',
       waitDuration: emojiNameHoverRest,
       excludeFromSemantics: true,
       child: Semantics(label: words, image: true, child: sign),

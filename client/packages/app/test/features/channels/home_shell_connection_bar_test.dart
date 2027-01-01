@@ -67,24 +67,45 @@ void main() {
   testWidgets('the connection bar appears on a compact layout when offline', (
     tester,
   ) async {
-    final fixture = await _pumpOffline(tester, const Size(390, 844));
+    final fixture = await _pumpOffline(
+      tester,
+      const Size(390, 844),
+      hasFailedSinceLive: true,
+    );
 
     expect(find.byType(RailConnectionBar), findsOneWidget);
-    expect(find.text('Offline, retrying'), findsOneWidget);
+    expect(find.text(offlineWithStoredSentence), findsOneWidget);
 
     await teardownFixture(tester, fixture.container, fixture.db);
   });
 
   testWidgets(
+    'the moment before the first connect, or after a drop, claims no saved '
+    'messages yet',
+    (tester) async {
+      final fixture = await _pumpOffline(tester, const Size(390, 844));
+
+      expect(find.text('Offline, retrying'), findsOneWidget);
+      expect(find.text(offlineWithStoredSentence), findsNothing);
+
+      await teardownFixture(tester, fixture.container, fixture.db);
+    },
+  );
+
+  testWidgets(
     'a wide layout shows no connection bar at all when offline; the header '
     'dot carries it instead',
     (tester) async {
-      final fixture = await _pumpOffline(tester, const Size(1400, 880));
+      final fixture = await _pumpOffline(
+        tester,
+        const Size(1400, 880),
+        hasFailedSinceLive: true,
+      );
 
-      expect(find.byType(RailConnectionBar), findsNothing);
+      expect(find.text(offlineWithStoredSentence), findsOneWidget);
       expect(find.byType(SpaceConnectionDot), findsOneWidget);
       expect(find.byTooltip('Offline, retrying'), findsOneWidget);
-      expect(find.text('Offline'), findsOneWidget);
+      expect(find.text('Offline'), findsNothing);
       expect(find.text('Offline, retrying'), findsNothing);
 
       await teardownFixture(tester, fixture.container, fixture.db);
@@ -116,7 +137,7 @@ void main() {
         hasFailedSinceLive: true,
       );
 
-      expect(find.text('Offline, retrying'), findsOneWidget);
+      expect(find.text(offlineWithStoredSentence), findsOneWidget);
       expect(find.text('Connecting'), findsNothing);
 
       await teardownFixture(tester, fixture.container, fixture.db);

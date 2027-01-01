@@ -138,7 +138,7 @@ void main() {
 
       final field = tester.widget<TextField>(
         find.descendant(
-          of: find.widgetWithText(LabeledField, 'Server'),
+          of: find.widgetWithText(LabeledField, 'Space address'),
           matching: find.byType(TextField),
         ),
       );

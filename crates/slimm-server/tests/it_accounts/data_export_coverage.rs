@@ -42,6 +42,7 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         Fate::Excluded("a purge still running, about an account that can no longer export"),
     ),
     ("access_tokens", "user_id", Fate::Excluded(CREDENTIAL)),
+    ("voice_call_choices", "user_id", Fate::Excluded(DERIVED)),
     ("admin_audit_log", "actor_id", Fate::Excluded(STAFF_RECORD)),
     ("app_surfaces", "created_by", Fate::Excluded(BOT_CONFIG)),
     ("module_timers", "armed_by", Fate::Excluded(DERIVED)),
@@ -144,6 +145,7 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         "target_id",
         Fate::Excluded("lives at most a day"),
     ),
+    ("space_lists", "user_id", Fate::Exported("space_list.json")),
     ("space_themes", "author_id", Fate::Excluded(SPACE_RECORD)),
     (
         "data_exports",
@@ -254,6 +256,7 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         "user_id",
         Fate::Excluded(CREDENTIAL),
     ),
+    ("host_owner_reset", "user_id", Fate::Excluded(CREDENTIAL)),
     ("join_addresses", "user_id", Fate::Excluded(CREDENTIAL)),
     ("join_codes", "user_id", Fate::Excluded(CREDENTIAL)),
     (
@@ -371,6 +374,22 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         Fate::Excluded(STAFF_RECORD),
     ),
     (
+        "discord_links",
+        "bot_id",
+        Fate::Excluded("Discord's number of the link's own bot, not an account here"),
+    ),
+    (
+        "discord_links",
+        "owner_id",
+        Fate::Excluded("Discord's number of that server's owner, not an account here"),
+    ),
+    ("discord_links", "started_by", Fate::Excluded(STAFF_RECORD)),
+    (
+        "discord_link_reactors",
+        "user_id",
+        Fate::Excluded("which of their reactions, exported already, were made on Discord"),
+    ),
+    (
         "discord_claim_codes",
         "issued_by",
         Fate::Excluded(CREDENTIAL),
@@ -394,6 +413,11 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         "discord_thread_members",
         "user_id",
         Fate::Excluded("what the last copy found on Discord, kept to compare with the next one"),
+    ),
+    (
+        "ban_covered_people",
+        "user_id",
+        Fate::Excluded("written only as a banned account is deleted, so it never exports"),
     ),
     (
         "discord_members",

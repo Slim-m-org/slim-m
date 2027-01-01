@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/members/providers/member_selection.dart';
 import 'package:slimm_app/src/features/members/providers/presence_controller.dart';
 import 'package:slimm_app/src/features/members/widgets/member_pane_rows.dart';
 import 'package:slimm_app/src/features/members/widgets/role_color.dart';
@@ -21,6 +22,7 @@ import '../../support/call_header_fixture.dart' show FakePresence;
 
 api.UserProfile _member({
   List<int?> colours = const [null, 6, 2],
+  List<int?> exact = const [],
   bool bot = false,
   String? status,
 }) => api.UserProfile(
@@ -31,6 +33,7 @@ api.UserProfile _member({
   roleIds: const ['r-top', 'r-mid', 'r-low'],
   roles: const ['Founders', 'Moderators', 'Regulars'],
   roleColors: colours,
+  roleColorsRgb: exact,
   isBot: bot,
   statusText: status,
 );
@@ -68,6 +71,12 @@ Future<void> _pump(
     ),
   ),
 );
+
+/// Ticks the member for something done to several at once.
+void _tick(WidgetTester tester) => ProviderScope.containerOf(
+  tester.element(find.text('Ada')),
+  listen: false,
+).read(memberSelectionProvider.notifier).start('ada');
 
 Finder _badges() => find.byWidgetPredicate((w) => w is AppBadge).hitTestable();
 
@@ -108,6 +117,39 @@ void main() {
         contrastRatio(colour, tokens.surfaceSunken),
         greaterThanOrEqualTo(4.5),
       );
+    });
+
+    testWidgets('any colour reads at rest, hovered and ticked '
+        '(${brightness.name})', (tester) async {
+      for (final rgb in [0xFFFFFF, 0, 0x000080, 0xFFFF00, 0xFF0000]) {
+        final member = _member(exact: [rgb]);
+        for (final presence in [
+          api.PresenceState.online,
+          api.PresenceState.offline,
+        ]) {
+          await _pump(
+            tester,
+            member,
+            brightness: brightness,
+            presence: presence,
+          );
+          final reason = '${rgb.toRadixString(16)}, ${presence.name}';
+          for (final fill in [tokens.surfaceSunken, tokens.surfaceRaised]) {
+            expect(
+              contrastRatio(_nameColour(tester)!, fill),
+              greaterThanOrEqualTo(4.5),
+              reason: reason,
+            );
+          }
+          _tick(tester);
+          await tester.pump();
+          expect(
+            contrastRatio(_nameColour(tester)!, tokens.accentSoft),
+            greaterThanOrEqualTo(4.5),
+            reason: '$reason, ticked',
+          );
+        }
+      }
     });
 
     testWidgets('no coloured role keeps the default (${brightness.name})', (

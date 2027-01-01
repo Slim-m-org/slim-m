@@ -24,7 +24,7 @@ use super::picked::Readers;
 use crate::components::ComponentRow;
 use crate::components::layout::{Piece, covered_files};
 use crate::ephemeral::{EphemeralEmbed, EphemeralLayout, EphemeralMessage};
-use crate::hub::Event;
+use crate::hub::{BotReply, Event};
 use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
 use crate::permissions::Permissions;
 use crate::store::AttachmentSummary;
@@ -284,10 +284,12 @@ async fn send_ephemeral(
     let dto = EphemeralMessageDto::from(message.as_ref());
     let held = state.hub.private_messages();
     held.hold(recipient_id, message.clone(), (files.own, kept_until));
-    state.hub.publish(Event::EphemeralMessage {
-        recipient_id,
-        message,
-    });
+    state
+        .hub
+        .publish(Event::BotReply(BotReply::EphemeralMessage {
+            recipient_id,
+            message,
+        }));
     if let Some(press) = anchor.press {
         // Already shown: a refusal now would make the bot send it twice.
         let told = super::interactions::answer_from_bot(&state, ctx.user_id, channel_id, press);
@@ -357,10 +359,12 @@ async fn replace_ephemeral(
         message.clone(),
         (files.own, kept_until),
     );
-    state.hub.publish(Event::EphemeralMessage {
-        recipient_id: before.recipient_id,
-        message,
-    });
+    state
+        .hub
+        .publish(Event::BotReply(BotReply::EphemeralMessage {
+            recipient_id: before.recipient_id,
+            message,
+        }));
     if let Some(press) = &req.interaction_id {
         let press = InteractionId(parse_uuid(press)?);
         super::interactions::answer_from_bot(&state, ctx.user_id, channel_id, press).await?;

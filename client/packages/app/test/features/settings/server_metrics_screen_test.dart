@@ -33,8 +33,12 @@ api.ServerMetrics _metrics({
   routes: routes,
 );
 
-Future<void> _pump(WidgetTester tester, api.ServerMetrics metrics) async {
-  tester.view.physicalSize = const Size(900, 2400);
+Future<void> _pump(
+  WidgetTester tester,
+  api.ServerMetrics metrics, {
+  double width = 900,
+}) async {
+  tester.view.physicalSize = Size(width, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -74,6 +78,27 @@ void main() {
     expect(find.text('1.5 s'), findsOneWidget);
     expect(find.text('200 ms'), findsWidgets);
     expect(find.text('-'), findsOneWidget, reason: 'no p95 reads as a dash');
+  });
+
+  testWidgets('a narrow card shows the whole path, its numbers under it', (
+    tester,
+  ) async {
+    const path = '/channels/{id}/messages/{message_id}/reactions/{emoji}';
+    await _pump(
+      tester,
+      _metrics(routes: [_route(path, p95: 0.2), _route('/never', count: 1)]),
+      width: 390,
+    );
+
+    expect(find.text('10 requests, avg 200 ms, p95 200 ms'), findsOneWidget);
+    expect(find.text('1 request, avg 200 ms, p95 -'), findsOneWidget);
+    final title = tester.getRect(find.text('GET $path'));
+    expect(title.right, lessThanOrEqualTo(390));
+    expect(
+      title.height,
+      greaterThan(tester.getSize(find.text('GET /never')).height),
+      reason: 'the path wraps instead of being cut',
+    );
   });
 
   testWidgets('no recorded routes shows the empty state', (tester) async {

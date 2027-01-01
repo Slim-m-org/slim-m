@@ -13,19 +13,21 @@ import 'package:slimm_app/src/features/move_server/providers/move_server_words.d
 
 import 'move_server_harness.dart';
 
-Map<String, dynamic> _done() => importJson('done', {
-  'report': {
-    'channels': 3,
-    'messages': 4000,
-    'people': 12,
-    'seconds': 200,
-    'differences': [
-      _difference('kept_only', 'general', 'Activity invites', 4),
-      _difference('no_access', 'staff-only', 'The bot may not read it.', 1),
-      _difference('brand_new', 'welcome', 'Nobody knows this yet.', 1),
-    ],
-  },
-});
+Map<String, dynamic> _done([Map<String, dynamic> more = const {}]) =>
+    importJson('done', {
+      'report': {
+        ...more,
+        'channels': 3,
+        'messages': 4000,
+        'people': 12,
+        'seconds': 200,
+        'differences': [
+          _difference('kept_only', 'general', 'Activity invites', 4),
+          _difference('no_access', 'staff-only', 'The bot may not read it.', 1),
+          _difference('brand_new', 'welcome', 'Nobody knows this yet.', 1),
+        ],
+      },
+    });
 
 Map<String, dynamic> _difference(
   String kind,
@@ -35,6 +37,17 @@ Map<String, dynamic> _difference(
 ) => {'kind': kind, 'subject': subject, 'detail': detail, 'count': count};
 
 void main() {
+  testWidgets('the report says what smaller pictures saved', (tester) async {
+    await pumpMoveServer(
+      tester,
+      (world) => world.import = _done({
+        'smaller_pictures': 1204,
+        'smaller_saved_bytes': (1.3 * 1024 * 1024 * 1024).round(),
+      }),
+    );
+    expect(find.text('1,204 images compressed, 1.3 GB saved.'), findsOneWidget);
+  });
+
   testWidgets('the report is grouped, what needs somebody first', (
     tester,
   ) async {
@@ -45,7 +58,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    final unreadable = find.text('Your bot could not read');
+    final unreadable = find.text('The bot could not read');
     final kept = find.text('Not taken over');
     final other = find.text('More differences');
     expect(
@@ -60,14 +73,6 @@ void main() {
     expect(find.text('staff-only'), findsOneWidget);
     expect(find.text('Copy again'), findsOneWidget);
     expect(find.text(botAfterwards), findsOneWidget);
-  });
-
-  testWidgets('copying again names the bot instead of asking for a new one', (
-    tester,
-  ) async {
-    await pumpMoveServer(tester, (world) => world.import = _done());
-    expect(find.text('Open Mover at Discord'), findsOneWidget);
-    expect(find.text('Create a bot'), findsNothing);
   });
 
   testWidgets('many channels that stayed are named only in part', (
@@ -148,6 +153,7 @@ void main() {
     );
     expect(find.text('The owner ended it.'), findsOneWidget);
     expect(find.text('Copy again'), findsOneWidget);
+    expect(find.text('Bot token'), findsOneWidget, reason: 'not folded away');
     expect(find.text(botAfterwards), findsOneWidget);
   });
 
@@ -458,11 +464,11 @@ void main() {
     );
     expect(line('emoji_renamed', 'smile', 'smile_2'), (
       title: 'Emoji :smile:',
-      detail: 'Called :smile_2: here.',
+      detail: 'Named :smile_2: here.',
     ));
     expect(
       line('emoji_renamed', 'smile', 'is :smile_2: here').detail,
-      'Called :smile_2: here.',
+      'Named :smile_2: here.',
     );
     expect(line('kept_only', 'scheduled-events', '3 kept beside the Space'), (
       title: 'Events',
@@ -523,9 +529,6 @@ void main() {
     );
     expect(estimatedSeconds([channel(250), channel(9000)]), 90);
     expect(estimatedSeconds([channel(null)]), isNull);
-    expect(roughTime(59), 'less than a minute');
-    expect(roughTime(60), 'about 1 minute');
-    expect(roughTime(7200), 'about 2 hours');
     expect(
       copiedShare(
         api.DiscordImportProgress.fromJson(const {

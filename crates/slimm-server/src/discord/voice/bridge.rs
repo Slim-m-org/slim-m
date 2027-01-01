@@ -326,14 +326,14 @@ impl Following {
         self.beating = true;
         let native = self.native.clone();
         let path = format!("/channels/{}/voice/heartbeat", self.call.channel);
-        self.chores.spawn(async move {
+        self.chores.spawn(crate::blocking::boxed(async move {
             Done::Beat(
                 match native.done(Method::POST, &path, None::<&Value>).await {
                     Ok(()) => true,
                     Err(refusal) => !refusal.status.is_client_error(),
                 },
             )
-        });
+        }));
     }
 
     /// Shows the others in the call whether the bot listens, when they do not see it yet.
@@ -347,7 +347,7 @@ impl Following {
         self.shown = None;
         let native = self.native.clone();
         let path = format!("/channels/{}/voice/deafened", self.call.channel);
-        self.chores.spawn(async move {
+        self.chores.spawn(crate::blocking::boxed(async move {
             let body = json!({"deafened": deafened});
             Done::Shown(match native.done(Method::PUT, &path, Some(&body)).await {
                 Ok(()) => Some(deafened),
@@ -356,7 +356,7 @@ impl Following {
                     None
                 }
             })
-        });
+        }));
     }
 
     /// Notes a chore that is done. False when the bot has to leave.

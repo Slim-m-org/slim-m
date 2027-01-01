@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/providers/bounded_image_decode.dart';
 import 'package:slimm_app/src/features/composer/widgets/composer_photo_strip.dart';
 import 'package:slimm_app/src/features/composer/widgets/photo_library.dart';
 import 'package:slimm_app/src/features/composer/widgets/staged_attachment_model.dart';
@@ -63,7 +64,7 @@ Uint8List _thumbOf(WidgetTester tester, Finder tile) {
       matching: find.byWidgetPredicate((w) => w is Image),
     ),
   );
-  return (image.image as MemoryImage).bytes;
+  return (image.image as BoundedMemoryImage).bytes;
 }
 
 void main() {

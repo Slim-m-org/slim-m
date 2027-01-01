@@ -17,10 +17,10 @@ import '../../../providers/cache_for.dart';
 import '../../../providers/media_disk_caches.dart';
 import '../../../providers/providers.dart';
 
-/// Deliberately small next to the avatar cache: these are whole images, and
+/// Deliberately small: these are whole images, most of them on disk too, and
 /// the point is surviving a switch away and back rather than holding a
 /// channel's history.
-final _recent = KeepAliveCache(12);
+final _recent = FileKeepAliveCache(desktopMb: 24, phoneMb: 12);
 
 /// Waits between automatic retries of a transient failure; its length is the
 /// retry count. Overridable so a test does not sit through real backoff.
@@ -93,25 +93,30 @@ Future<Uint8List> fetchAttachmentRetrying(
 )).bytes;
 
 final attachmentBytesProvider = FutureProvider.autoDispose
-    .family<Uint8List, String>((ref, attachmentId) async {
-      // Far fewer than the avatars': an attachment can be megabytes.
-      _recent.hold(ref, attachmentId);
+    .family<Uint8List, String>((ref, attachmentId) {
       var disposed = false;
       ref.onDispose(() => disposed = true);
       final cache = ref.watch(attachmentOriginalCacheProvider);
       final key = serverScopedKey(ref.watch(serverUrlProvider), attachmentId);
-      final cached = await cache.read(key);
-      if (cached != null) return cached;
-      final api = ref.watch(apiProvider);
-      final bytes = await fetchAttachmentRetrying(
+      return _recent.file(
         ref,
-        () => api.fetchAttachment(attachmentId),
-        isDisposed: () => disposed,
-        // A cached failure would replay for every later view of this image.
-        onGiveUp: () => _recent.release(attachmentId),
+        attachmentId,
+        name: key,
+        load: () async {
+          final cached = await cache.read(key);
+          if (cached != null) return cached;
+          final api = ref.watch(apiProvider);
+          final bytes = await fetchAttachmentRetrying(
+            ref,
+            () => api.fetchAttachment(attachmentId),
+            isDisposed: () => disposed,
+            // A cached failure would replay for every later view of this image.
+            onGiveUp: () => _recent.release(attachmentId),
+          );
+          if (bytes.length <= attachmentOriginalEntryMaxBytes) {
+            unawaited(cache.write(key, bytes));
+          }
+          return bytes;
+        },
       );
-      if (bytes.length <= attachmentOriginalEntryMaxBytes) {
-        unawaited(cache.write(key, bytes));
-      }
-      return bytes;
     });

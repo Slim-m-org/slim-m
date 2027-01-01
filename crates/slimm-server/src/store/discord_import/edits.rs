@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! What changed about a message on Discord after it was copied.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 use slimm_discord::ids::Snowflake;
-use sqlx::{QueryBuilder, SqliteConnection};
+use slimm_discord::text::without_file_link;
+use sqlx::{QueryBuilder, SqliteConnection, SqliteExecutor};
 use uuid::Uuid;
 
 use super::blocks::LeftOut;
+use super::links::take_out_what_came;
 use super::lost::keep_lost;
 use super::pages::PlacedMessage;
 use super::parts::{insert_cards, insert_files, insert_reactions, insert_texts, insert_votes};
-use super::{SAID_AT, to_column};
+use super::{SAID_AT, from_column, to_column};
 use crate::ids::{ChannelId, MessageId};
 use crate::store::{Store, now_ms};
 
@@ -42,6 +45,7 @@ impl Store {
                 .fetch_optional(&mut *tx)
                 .await?;
         if !is_other_files {
+            take_out_what_came(&mut tx, &mut message).await?;
             keep_lost(&mut message, kept.as_deref())?;
         }
         let here: Option<ChannelId> = sqlx::query_scalar(
@@ -116,31 +120,36 @@ impl Store {
         .fetch_all(&self.pool)
         .await?;
         let (mut reactions, mut votes) = (by_message(reactions), by_message(votes));
+        let names = names_here(&self.pool, messages).await?;
         let mut changed = 0;
-        for message in messages {
+        for read in messages {
+            let message = with_names(read, &names);
             let reacted = reactions.remove(&message.id).unwrap_or_default();
             let voted = votes.remove(&message.id).unwrap_or_default();
-            let is_reacted = reacted != reactions_of(message);
-            let is_voted = voted != votes_of(message);
+            let is_reacted = reacted != reactions_of(&message);
+            let is_voted = voted != votes_of(&message);
             if !is_reacted && !is_voted {
                 continue;
             }
             let mut tx = self.begin_write().await?;
+            // Some may have got theirs since.
+            let names = names_here(&mut *tx, std::slice::from_ref(read)).await?;
+            let message = with_names(read, &names);
             if is_reacted {
                 sqlx::query("DELETE FROM imported_reactions WHERE message_id = ?")
                     .bind(message.id)
                     .execute(&mut *tx)
                     .await?;
-                insert_reactions(&mut tx, &[message]).await?;
+                insert_reactions(&mut tx, &[&message]).await?;
             }
             if is_voted {
                 sqlx::query("DELETE FROM imported_poll_votes WHERE message_id = ?")
                     .bind(message.id)
                     .execute(&mut *tx)
                     .await?;
-                insert_votes(&mut tx, &[message]).await?;
+                insert_votes(&mut tx, &[&message]).await?;
             }
-            replace_counted(&mut tx, message).await?;
+            replace_counted(&mut tx, &message).await?;
             tx.commit().await?;
             changed += 1;
         }
@@ -168,6 +177,81 @@ impl Store {
             .await?;
         Ok(())
     }
+}
+
+/// A message that Discord sent anew as a copy would write it: without whoever asked to be left
+/// out, without the links to files that are here, and with the note of what could not be brought.
+pub(in crate::store) async fn as_written_here(
+    conn: &mut SqliteConnection,
+    key: &[u8; 32],
+    message: &PlacedMessage,
+) -> anyhow::Result<PlacedMessage> {
+    let left_out = LeftOut::read(conn, key).await?;
+    let mut message = left_out.out_of_message(message)?.into_owned();
+    let links: Vec<Snowflake> = message
+        .files
+        .iter()
+        .filter(|f| f.is_link)
+        .map(|f| f.snowflake)
+        .collect();
+    for link in links {
+        let is_here: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM copied_files k
+                 JOIN message_attachments m ON m.sha256 = k.sha256
+                WHERE k.snowflake = ? AND m.message_id = ?)",
+        )
+        .bind(to_column(link))
+        .bind(message.id)
+        .fetch_one(&mut *conn)
+        .await?;
+        if let Some(rest) = without_file_link(&message.content, link).filter(|_| is_here) {
+            message.content = rest;
+        }
+    }
+    let kept: Option<String> =
+        sqlx::query_scalar("SELECT body FROM imported_message_extras WHERE message_id = ?")
+            .bind(message.id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    keep_lost(&mut message, kept.as_deref())?;
+    Ok(message)
+}
+
+/// The names that emoji without one in `messages` have by now: `discord::import::emoji` gives them
+/// at any time, also while a copy runs that does not know of it.
+async fn names_here(
+    db: impl SqliteExecutor<'_>,
+    messages: &[PlacedMessage],
+) -> anyhow::Result<HashMap<Snowflake, String>> {
+    let nameless = messages.iter().flat_map(|m| &m.nameless);
+    let nameless: Vec<i64> = nameless.map(|one| to_column(one.emoji)).collect();
+    if nameless.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let named: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT snowflake, name FROM copied_emoji
+          WHERE snowflake IN (SELECT value FROM json_each(?))",
+    )
+    .bind(serde_json::to_string(&nameless)?)
+    .fetch_all(db)
+    .await?;
+    let named = named.into_iter();
+    Ok(named.map(|(id, name)| (from_column(id), name)).collect())
+}
+
+fn with_names<'a>(
+    message: &'a PlacedMessage,
+    names: &HashMap<Snowflake, String>,
+) -> Cow<'a, PlacedMessage> {
+    let mut named = Cow::Borrowed(message);
+    // From the last one on, so that the places of the others stay right.
+    for one in message.nameless.iter().rev() {
+        if let Some(name) = names.get(&one.emoji) {
+            let reaction = (format!(":{name}:"), one.count);
+            named.to_mut().reactions.insert(one.before, reaction);
+        }
+    }
+    named
 }
 
 fn hex(id: Uuid) -> String {

@@ -15,6 +15,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../providers/presence_controller.dart';
 import '../providers/presence_view.dart';
+import '../../../providers/kept_names.dart';
 import '../../../providers/providers.dart';
 import '../../../widgets/anchored_menu.dart';
 import '../../../widgets/animated_menu_portal.dart';
@@ -162,7 +163,8 @@ class _PresenceMenuButtonState extends ConsumerState<PresenceMenuButton> {
 
   @override
   Widget build(BuildContext context) {
-    final me = ref.watch(meProvider);
+    // The kept name, so a silent server leaves the picture its initial.
+    final name = ref.watch(keptOwnNameProvider) ?? '';
 
     return PresenceMenuAnchor(
       builder: (context, open) =>
@@ -178,6 +180,8 @@ class _PresenceMenuButtonState extends ConsumerState<PresenceMenuButton> {
               heightFactor: 1,
               child: FocusableTapTarget(
                 semanticLabel: 'Change your status',
+                // The picture tells the status there is now.
+                labelSaysAll: false,
                 ringRadius: AppRadii.full,
                 onTap: () {
                   AppHaptics.selection();
@@ -193,7 +197,7 @@ class _PresenceMenuButtonState extends ConsumerState<PresenceMenuButton> {
                     curve: AppMotion.entrance,
                     child: UserAvatar(
                       userId: ref.watch(sessionProvider).tokens?.userId,
-                      name: me.valueOrNull?.displayName ?? '',
+                      name: name,
                       size: AppAvatarSize.s28,
                       presence: true,
                     ),
@@ -278,9 +282,12 @@ class _PresenceMenuItemsState extends ConsumerState<_PresenceMenuItems>
             selected: presence == current,
             // surfaceRaised, not the default, because the dnd notch and the
             // appear-offline slash punch their mark here.
-            trailing: PresenceIndicator(
-              presence: presence,
-              backgroundColor: tokens.surfaceRaised,
+            // The row's own word says it.
+            trailing: ExcludeSemantics(
+              child: PresenceIndicator(
+                presence: presence,
+                backgroundColor: tokens.surfaceRaised,
+              ),
             ),
             onTap: () => unawaited(_select(visibility)),
           ),

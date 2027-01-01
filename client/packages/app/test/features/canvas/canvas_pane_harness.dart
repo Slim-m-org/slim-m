@@ -183,6 +183,7 @@ class CanvasPaneFixture {
 
   /// Every `POST /attachments` the pane sent.
   int attachmentUploads = 0;
+  final attachmentUploadChannels = <String?>[];
 
   /// The signed-in member's own permission bitmask, as `GET /me` answers it.
   final int mePermissions;
@@ -397,6 +398,9 @@ class CanvasPaneFixture {
         }
         if (request.url.path == '/attachments' && request.method == 'POST') {
           attachmentUploads++;
+          attachmentUploadChannels.add(
+            request.url.queryParameters['channel_id'],
+          );
           if (attachmentUploadStatus != 200) {
             return http.Response(
               jsonEncode({'error': 'refused'}),

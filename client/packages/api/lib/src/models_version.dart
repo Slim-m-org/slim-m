@@ -42,6 +42,7 @@ class Version {
     this.slackLinkEnabled,
     this.steamLinkEnabled,
     this.managed = false,
+    this.ownerResetUrl,
     this.voiceEnabled = true,
     this.readOnly = false,
     this.claimTokenRequired = false,
@@ -50,6 +51,7 @@ class Version {
     this.videoLimits = const SpaceVideoLimits(),
     this.strongNoiseSuppression = false,
     this.soundboardEnabled,
+    this.raisedHandsEnabled,
     this.membersCanInvite = false,
     this.trialAccounts = false,
     this.hideBotsInMemberList = false,
@@ -133,6 +135,9 @@ class Version {
   /// Whether somebody else runs the server's machine, so hints only an operator can act on are left out.
   final bool managed;
 
+  /// The host's page where the owner gets back in without a password. Null where it has none.
+  final String? ownerResetUrl;
+
   /// Whether calls work here; a server too old to say is taken to have them.
   final bool voiceEnabled;
 
@@ -163,6 +168,9 @@ class Version {
 
   /// Whether calls here have a soundboard; null from a server older than the switch, where they always do.
   final bool? soundboardEnabled;
+
+  /// Whether the Space lets people raise a hand in calls; null from a server older than the switch.
+  final bool? raisedHandsEnabled;
 
   /// Whether any member may create invites; absent on older servers.
   final bool membersCanInvite;
@@ -251,9 +259,10 @@ class Version {
   bool get supportsScreenStamps =>
       capabilities?.contains('screen_stamps') ?? false;
 
-  /// Whether people in a call can raise a hand. False on older servers.
+  /// Whether people in a call can raise a hand. False on older servers and where the Space switched hands off.
   bool get supportsRaisedHands =>
-      capabilities?.contains('raised_hands') ?? false;
+      (raisedHandsEnabled ?? true) &&
+      (capabilities?.contains('raised_hands') ?? false);
 
   /// Whether the server reports who is viewing a board. False on older servers.
   bool get supportsCanvasViewers =>
@@ -314,6 +323,7 @@ class Version {
         managed: json['managed'] as bool? ?? false,
         voiceEnabled: json['voice_enabled'] as bool? ?? true,
         readOnly: json['read_only'] as bool? ?? false,
+        ownerResetUrl: json['owner_reset_url'] as String?,
         claimTokenRequired: json['claim_token_required'] as bool? ?? false,
         joinChecks: switch (json['join_checks']) {
           final Map<String, dynamic> ahead => JoinChecksAhead.fromJson(ahead),
@@ -327,6 +337,7 @@ class Version {
         strongNoiseSuppression:
             json['strong_noise_suppression'] as bool? ?? false,
         soundboardEnabled: json['soundboard_enabled'] as bool?,
+        raisedHandsEnabled: json['raised_hands_enabled'] as bool?,
         membersCanInvite: json['members_can_invite'] as bool? ?? false,
         trialAccounts: json['trial_accounts'] as bool? ?? false,
         hideBotsInMemberList:

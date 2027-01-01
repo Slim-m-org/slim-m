@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use crate::arrange::Arrange as _;
 use crate::ids::{ChannelId, UserId};
 
 /// A report older than this no longer counts; viewers restate well inside it.
@@ -48,7 +49,7 @@ impl WatchViewing {
             })
             .map(|((_, user), _)| *user)
             .collect();
-        viewers.sort_by_key(ToString::to_string);
+        viewers.arrange_by_key(ToString::to_string);
         viewers
     }
 

@@ -14,7 +14,7 @@ import '../../widgets/settings_detail_row.dart';
 import '../../widgets/settings_section_header.dart';
 import 'dock_host_access_card.dart';
 
-const dockNoAccessNote = 'Needs no access to your space.';
+const dockNoAccessNote = 'Needs no access to your Space.';
 
 class DockLimitsCard extends StatelessWidget {
   const DockLimitsCard({super.key, required this.manifest});

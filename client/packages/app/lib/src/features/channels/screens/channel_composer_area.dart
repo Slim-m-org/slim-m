@@ -21,11 +21,11 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../accounts/providers/account_providers.dart';
-import '../../composer/providers/composer_extent.dart';
+import '../../../providers/composer_extent.dart';
+import '../../discord_sync/providers/discord_reply.dart';
 import '../../messages/providers/message_editing.dart';
 import '../../messages/providers/message_selection.dart';
 import '../../voice/providers/voice_controller.dart';
@@ -69,6 +69,7 @@ class ChannelComposerArea extends ConsumerStatefulWidget {
     required this.onTakeLine,
     required this.replyingTo,
     required this.onCancelReply,
+    this.onReplyToDiscord,
     this.autofocus = false,
     this.focusRequests,
     this.reportsExtent = true,
@@ -83,8 +84,10 @@ class ChannelComposerArea extends ConsumerStatefulWidget {
 
   /// Takes a spoken `/tts` line as a message to post once the server accepts it.
   final Future<void> Function(StagedSend) Function(String line) onTakeLine;
-  final Message? replyingTo;
+  final ReplyDraft? replyingTo;
   final VoidCallback onCancelReply;
+
+  final ValueChanged<bool>? onReplyToDiscord;
 
   /// See [ComposerAutofocus]; only the docked thread pane sets it.
   final bool autofocus;
@@ -143,7 +146,7 @@ class _ChannelComposerAreaState extends ConsumerState<ChannelComposerArea> {
     if (ref.read(editing) == messageId) {
       ref.read(editing.notifier).state = null;
       setState(() => _goneNotice = editGoneNotice);
-    } else if (widget.replyingTo?.id == messageId) {
+    } else if (widget.replyingTo?.to.id == messageId) {
       widget.onCancelReply();
       setState(() => _goneNotice = replyGoneNotice);
     }
@@ -167,6 +170,10 @@ class _ChannelComposerAreaState extends ConsumerState<ChannelComposerArea> {
     );
   }
 
+  /// Every bar steps aside for a notch as the message box does, so their edges stay in line.
+  static Widget _besideNotch(Widget child) =>
+      SafeArea(top: false, bottom: false, child: child);
+
   @override
   Widget build(BuildContext context) {
     final content = BottomSurface(child: _content(context));
@@ -186,11 +193,16 @@ class _ChannelComposerAreaState extends ConsumerState<ChannelComposerArea> {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (failure != null)
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.s8),
-              child: AppErrorState(
-                message: failure,
-                onDismiss: () => ref.read(error.notifier).state = null,
+            _besideNotch(
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: paneGutterOf(context),
+                  vertical: AppSpacing.s8,
+                ),
+                child: AppErrorState(
+                  message: failure,
+                  onDismiss: () => ref.read(error.notifier).state = null,
+                ),
               ),
             ),
           MessageSelectionBar(
@@ -203,6 +215,10 @@ class _ChannelComposerAreaState extends ConsumerState<ChannelComposerArea> {
           ),
         ],
       );
+    }
+    // Known before the first reply, so the bar opens with the right words in it.
+    if (ref.watch(discordRepliesProvider(channelId))) {
+      ref.listen(discordReplyOfferProvider(channelId), (_, _) {});
     }
     // Refetches me when a timeout ends, which is also what rebuilds this so its banner leaves on time.
     ref.watch(timeoutExpiryWatcherProvider);
@@ -224,58 +240,70 @@ class _ChannelComposerAreaState extends ConsumerState<ChannelComposerArea> {
       onSend: widget.onSend,
       onQueueSend: widget.onQueueSend,
       onTakeLine: widget.onTakeLine,
-      replyToId: widget.replyingTo?.id,
+      replyToId: widget.replyingTo?.to.id,
       onCommandPosted: widget.onCancelReply,
     );
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (_showsCallPill(context)) const CallKeyboardPill(),
-        AppRevealBand(
-          child: stillTimedOut
-              ? TimeoutBanner(until: timedOutUntil, reason: me?.timeoutReason)
-              : null,
-        ),
-        AppRevealBand(
-          child: _goneNotice == null
-              ? null
-              : Padding(
-                  // The composer's gutter, so the notice lines up with the field or bar below it.
-                  padding: EdgeInsets.symmetric(
-                    horizontal: paneGutterOf(context),
-                    vertical: AppSpacing.s8,
-                  ),
-                  child: AppErrorState(
-                    message: _goneNotice!,
-                    onDismiss: () => setState(() => _goneNotice = null),
-                  ),
-                ),
-        ),
-        AppRevealBand(
-          child: widget.replyingTo == null
-              ? null
-              : ReplyBanner(
-                  message: widget.replyingTo!,
-                  onCancel: widget.onCancelReply,
-                ),
-        ),
-        // Kept mounted across the swap, so Send coming back does not refocus the field as if just opened.
-        Focus(
-          focusNode: _composerFocus,
-          canRequestFocus: false,
-          skipTraversal: true,
-          includeSemantics: false,
-          child: ComposerAutofocus(
-            channelId: channelId,
-            focusOnMount: widget.autofocus,
-            focusRequests: widget.focusRequests,
-            // No composer at all while read-only, so no drop or share can stage into it; the staging and the draft outlive it.
-            child: spaceReadOnly
-                ? const SizedBox(height: AppSpacing.s16)
-                : (readOnly ? const ComposerReadOnlyBar() : composer),
+    return _besideNotch(
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_showsCallPill(context)) const CallKeyboardPill(),
+          AppRevealBand(
+            child: stillTimedOut
+                ? Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: paneGutterOf(context),
+                    ),
+                    child: TimeoutBanner(
+                      until: timedOutUntil,
+                      reason: me?.timeoutReason,
+                    ),
+                  )
+                : null,
           ),
-        ),
-      ],
+          AppRevealBand(
+            child: _goneNotice == null
+                ? null
+                : Padding(
+                    // The composer's gutter, so the notice lines up with the field or bar below it.
+                    padding: EdgeInsets.symmetric(
+                      horizontal: paneGutterOf(context),
+                      vertical: AppSpacing.s8,
+                    ),
+                    child: AppErrorState(
+                      message: _goneNotice!,
+                      onDismiss: () => setState(() => _goneNotice = null),
+                    ),
+                  ),
+          ),
+          AppRevealBand(
+            child: widget.replyingTo == null
+                ? null
+                : ReplyBanner(
+                    message: widget.replyingTo!.to,
+                    onCancel: widget.onCancelReply,
+                    toDiscord: widget.replyingTo!.toDiscord,
+                    onToDiscord: widget.onReplyToDiscord,
+                  ),
+          ),
+          // Kept mounted across the swap, so Send coming back does not refocus the field as if just opened.
+          Focus(
+            focusNode: _composerFocus,
+            canRequestFocus: false,
+            skipTraversal: true,
+            includeSemantics: false,
+            child: ComposerAutofocus(
+              channelId: channelId,
+              focusOnMount: widget.autofocus,
+              focusRequests: widget.focusRequests,
+              // No composer at all while read-only, so no drop or share can stage into it; the staging and the draft outlive it.
+              child: spaceReadOnly
+                  ? const SizedBox(height: AppSpacing.s16)
+                  : (readOnly ? const ComposerReadOnlyBar() : composer),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

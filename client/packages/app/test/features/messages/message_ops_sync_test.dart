@@ -67,6 +67,25 @@ void main() {
       expect(await store.opCursorFor('chan-1'), 7);
     });
 
+    test('an edit brings whom its text means along', () async {
+      const mentions = [
+        api.CopiedMention(userId: 'ann', start: 0, text: r'\@Ann'),
+      ];
+      await store.applyMessage(_message('m1'));
+      await applyOps(store, 'chan-1', const [
+        api.MessageEditOp(
+          seq: 7,
+          messageId: 'm1',
+          createdAt: 1,
+          content: r'\@Ann',
+          editedAt: 2000,
+          copiedMentions: mentions,
+        ),
+      ]);
+      final row = (await store.watchChannel('chan-1').first).single;
+      expect(row.copiedMentions, mentions);
+    });
+
     test('an edit op flagged forwarded_removed clears the snapshot, even '
         'with its content collapsed', () async {
       await store.applyMessage(

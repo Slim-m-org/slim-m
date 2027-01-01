@@ -16,6 +16,8 @@ import 'package:slimm_app/src/features/voice/providers/transcription_notice.dart
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_elsewhere.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
+import 'package:slimm_app/src/features/voice/widgets/confirmed_join.dart'
+    show joinHereConfirm;
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/chrome_cover.dart';
 import 'package:slimm_app/src/widgets/status_pill.dart';
@@ -25,6 +27,8 @@ import '../../support/fake_voice.dart';
 import 'canvas_pane_harness.dart';
 
 const _settle = Duration(milliseconds: 400);
+
+const _waiting = "The server can't be reached. You'll join when it's back.";
 
 /// Past what still counts as the press itself.
 const _late = Duration(seconds: 3);
@@ -69,8 +73,9 @@ class _Notice implements TranscriptionNoticeActions {
 Future<FakeVoiceController> _pump(
   WidgetTester tester,
   _Notice notice,
-  String kind,
-) async {
+  String kind, {
+  String? elsewhere,
+}) async {
   tester.view.physicalSize = const Size(1280, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -85,7 +90,7 @@ Future<FakeVoiceController> _pump(
       voiceControllerProvider.overrideWith(
         (ref) => FakeVoiceController(ref, recording: true),
       ),
-      voiceElsewhereCheckProvider.overrideWithValue((_) async => null),
+      voiceElsewhereCheckProvider.overrideWithValue((_) async => elsewhere),
       transcriptionNoticeActionsProvider.overrideWithValue(notice),
       voiceRosterProvider.overrideWith((ref, id) => Stream.value(const [])),
     ],
@@ -101,6 +106,47 @@ Future<FakeVoiceController> _pump(
 }
 
 void main() {
+  testWidgets('Join call while the server is away says so and joins when it '
+      'is back', (tester) async {
+    final notice = _Notice();
+    final voice = await _pump(tester, notice, 'canvas');
+    await voice.leave();
+    await tester.pump(_settle);
+
+    await tester.tap(find.text('Join call'));
+    await tester.pump(_settle);
+    await tester.pump(_settle);
+    expect(find.text(_waiting), findsOneWidget);
+    expect(voice.joins, isEmpty);
+
+    notice.away = false;
+    await tester.pump(const Duration(seconds: 17));
+    await tester.pump(_settle);
+    expect(voice.joins, ['c1']);
+    expect(find.text(_waiting), findsNothing);
+  });
+
+  testWidgets('Join here after a wait for the server is a press of its own', (
+    tester,
+  ) async {
+    final notice = _Notice();
+    final voice = await _pump(tester, notice, 'canvas', elsewhere: 'c1');
+    await tester.tap(find.text('Rejoin'));
+    await tester.pump(_settle);
+    await tester.pump(_settle);
+    notice.away = false;
+    await tester.pump(const Duration(seconds: 17));
+    await tester.pump(_settle);
+    expect(voice.joins, isEmpty);
+
+    await tester.tap(find.text(joinHereConfirm));
+    await tester.pump(_settle);
+    await tester.pump(_settle);
+
+    expect(voice.joins, ['c1']);
+    expect(voice.calls, isNot(contains('waited')));
+  });
+
   for (final kind in ['canvas', 'voice']) {
     testWidgets('$kind: Rejoin while the server is away can be pressed again', (
       tester,
@@ -110,9 +156,17 @@ void main() {
       await tester.tap(find.text('Rejoin'));
       await tester.pump(_settle);
       await tester.pump(_settle);
-      expect(find.text(JoinHold.serverAway.message), findsOneWidget);
+      expect(find.text(_waiting), findsOneWidget);
       expect(voice.joins, isEmpty);
       expect(find.text('Rejoin'), findsOneWidget);
+      // The waiting join's timers go with the container, which a teardown closes too late.
+      final container = ProviderScope.containerOf(
+        tester.element(find.text('Rejoin')),
+        listen: false,
+      );
+      await tester.pumpWidget(const SizedBox());
+      container.dispose();
+      await tester.pump(_settle);
     });
 
     testWidgets('$kind: a held join is forgotten once in the call', (
@@ -125,12 +179,12 @@ void main() {
       voice.connect(channelId: 'c1');
       await tester.pump(_settle);
       await tester.pump(_settle);
-      expect(find.text(JoinHold.serverAway.message), findsNothing);
+      expect(find.text(_waiting), findsNothing);
 
       voice.drop('c1');
       await tester.pump(_settle);
       await tester.pump(_settle);
-      expect(find.text(JoinHold.serverAway.message), findsNothing);
+      expect(find.text(_waiting), findsNothing);
       expect(find.text('Connection lost.'), findsOneWidget);
     });
   }

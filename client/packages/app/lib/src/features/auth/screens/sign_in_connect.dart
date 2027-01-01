@@ -13,6 +13,8 @@ import 'package:slimm_api/api.dart';
 import '../../first_run/providers/first_run_controller.dart'
     show firstRunInviterProvider;
 import '../../join_wait/providers/join_wait_controller.dart';
+import '../../members/providers/profile_copy_controller.dart';
+import '../../space_list/providers/space_list_providers.dart';
 import '../../../providers/providers.dart';
 import '../../../push/providers/push_controller.dart';
 import '../providers/claim_token.dart';
@@ -48,6 +50,9 @@ enum ConnectResult {
 /// With [trial] the account is made from the checked [invite] and a username
 /// alone, with no password to give.
 ///
+/// A new account takes its profile from [profileFrom] once it exists; an
+/// account that turns out to exist already keeps its own.
+///
 /// On registration the invite code goes in with the signup rather than being
 /// redeemed after it: a claimed deployment refuses an uninvited registration
 /// outright, so there is no account to redeem against until that call
@@ -80,6 +85,7 @@ Future<ConnectResult> connectAndSignIn(
   bool lookUpUsername = false,
   bool trial = false,
   VoidCallback? onAccountFound,
+  ProfileSource? profileFrom,
 }) async {
   // Read before the awaits: the session redirect can dispose the screen mid-flight.
   final pendingInvite = ref.read(pendingInviteProvider.notifier);
@@ -89,7 +95,9 @@ Future<ConnectResult> connectAndSignIn(
   final signupKeys = ref.read(signupKeysProvider);
   final push = ref.read(pushControllerProvider.notifier);
   final firstContact = ref.read(firstContactServersProvider.notifier);
+  final keyStore = ref.read(keyStoreProvider);
   final joinWait = ref.read(joinWaitProvider.notifier);
+  final container = ProviderScope.containerOf(context, listen: false);
   final reduced = reduceServerAddress(address);
   // The claim link belongs to the page's own server and goes nowhere else.
   final claimToken = isPageServer(reduced, ref.read(webPageProvider))
@@ -110,7 +118,7 @@ Future<ConnectResult> connectAndSignIn(
   ref.read(chosenServerProvider.notifier).choose(reduced);
   final api = ref.read(apiProvider);
   final identity = await signInIdentity(
-    keyStore: ref.read(keyStoreProvider),
+    keyStore: keyStore,
     appInfo: ref.read(appInfoProvider.future),
     server: reduced,
   );
@@ -136,6 +144,7 @@ Future<ConnectResult> connectAndSignIn(
         invite: invite,
         claimToken: claimToken,
       );
+      if (profileFrom != null) copyProfileOnJoining(container, profileFrom);
     } on ConflictException catch (taken) {
       // Not a new account after all, so it gets no first-run welcome.
       justRegistered.state = false;
@@ -167,7 +176,14 @@ Future<ConnectResult> connectAndSignIn(
       )) {
     return ConnectResult.backedOut;
   }
-  endFirstContact(firstContact, reduced);
+  if (!trial) {
+    noteSignedIn(
+      container.read,
+      username: credentials.username,
+      password: credentials.password,
+    );
+  }
+  unawaited(endFirstContact(firstContact, keyStore, reduced));
   TextInput.finishAutofillContext();
   pendingInvite.state = null;
   invitedTo.state = null;

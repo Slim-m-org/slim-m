@@ -284,7 +284,7 @@ impl Previews {
             .into_iter()
             .flat_map(|variant| BUCKETS.map(|bucket| self.blob(hex, variant, bucket)))
             .collect();
-        tokio::task::spawn_blocking(move || blobs.iter().try_for_each(BlobRef::remove_sync))
+        crate::blocking::blocking(move || blobs.iter().try_for_each(BlobRef::remove_sync))
             .await
             .unwrap_or_else(|e| Err(io::Error::other(e)))
     }
@@ -292,7 +292,7 @@ impl Previews {
     /// Every preview file name with when it was last written, for the leak scan.
     pub async fn files(&self) -> io::Result<Vec<(String, std::time::SystemTime)>> {
         let dir = self.dir.clone();
-        tokio::task::spawn_blocking(move || written_times(std::fs::read_dir(dir)?))
+        crate::blocking::blocking(move || written_times(std::fs::read_dir(dir)?))
             .await
             .unwrap_or_else(|e| Err(io::Error::other(e)))
     }
@@ -302,7 +302,7 @@ impl Previews {
             return Err(io::Error::other("not a preview file name"));
         }
         let path = self.dir.join(name);
-        tokio::task::spawn_blocking(move || std::fs::remove_file(path))
+        crate::blocking::blocking(move || std::fs::remove_file(path))
             .await
             .unwrap_or_else(|e| Err(io::Error::other(e)))
     }
@@ -335,7 +335,7 @@ async fn existing_or_heal(blob: &BlobRef, hex: &str) -> io::Result<Option<Previe
         Err(err) if err.kind() == io::ErrorKind::InvalidData => {
             tracing::warn!(attachment = %hex, %err, "a derived preview is damaged and will be derived again");
             let damaged = blob.clone();
-            tokio::task::spawn_blocking(move || damaged.remove_sync())
+            crate::blocking::blocking(move || damaged.remove_sync())
                 .await
                 .unwrap_or_else(|e| Err(io::Error::other(e)))?;
             Ok(None)
@@ -346,7 +346,7 @@ async fn existing_or_heal(blob: &BlobRef, hex: &str) -> io::Result<Option<Previe
 
 async fn existing(blob: &BlobRef) -> io::Result<Option<Preview>> {
     let opened = blob.clone();
-    let len = tokio::task::spawn_blocking(move || {
+    let len = crate::blocking::blocking(move || {
         let file = opened.open_sync()?;
         file.verify()?;
         Ok(file.len())
@@ -364,7 +364,7 @@ async fn existing(blob: &BlobRef) -> io::Result<Option<Preview>> {
 /// Writes the empty file that makes the original the answer, so a picture whose decode
 /// panicked is not decoded again by the next request.
 async fn record_undecodable(targets: Vec<BlobRef>) {
-    let written = tokio::task::spawn_blocking(move || {
+    let written = crate::blocking::blocking(move || {
         targets.iter().try_for_each(|target| target.write_sync(&[]))
     })
     .await;

@@ -238,7 +238,7 @@ fn loaded_body(private: &Private, template: &str, channel: &str, message: &str) 
             "manifest": "hello", "days": [], "push_token": "hello", "off_hours_mode": "hello",
             "entry_id": "hello", "props": {}, "fields": [], "locked": false,
             "push_public_key": "hello", "sent_to_back": false, "text": "hello",
-            "address": "hello@example.org",
+            "address": "hello@example.org", "sealed": "aGVsbG8=",
         }),
         json!({
             "user_ids": private.users, "user_id": private.users[0], "target_id": private.users[0],
@@ -308,8 +308,22 @@ fn its_own_fields(private: &Private, template: &str, (channel, message): (&str, 
         json!({"options": {}})
     } else if template == "/discord-import/removal" {
         json!({"guild_name": "x"})
+    } else if template == "/discord-link" {
+        json!({"token": "hello"})
+    } else if template == "/discord-link/deletes" {
+        json!({"from": "discord"})
+    } else if template == "/discord-link/channels/{channel_id}" {
+        json!({"mode": "both"})
     } else if template == "/discord-import/gone/{channel_id}" {
         json!({"question": 1, "delete": false})
+    } else if template == "/host/trip" {
+        json!({"for": "bring"})
+    } else if template == "/host/server" {
+        json!({"guild": "5000"})
+    } else if template == "/host/start" {
+        json!({"files": "none"})
+    } else if matches!(template, "/host/me" | "/host/reset") {
+        json!({"is_me": false})
     } else if template == "/discord-import/names" {
         json!({"shown": true})
     } else {

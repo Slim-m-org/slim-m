@@ -14,7 +14,7 @@ use crate::support;
 use support::app::{Account, call_as, register_account};
 use support::fake_sfu::{RecordingRoomService, spawn_sfu};
 use support::livekit_webhook::webhook_request;
-use support::wait::wait_until;
+use support::wait::{wait_until, wait_until_async};
 
 const SFU_KEY: &str = "key";
 const SFU_SECRET: &str = "a-secret-at-least-32-chars-long!";
@@ -294,4 +294,184 @@ async fn a_join_the_sfu_reports_for_someone_with_access_stays() {
     })
     .await;
     assert!(!removed, "a member who may be on the call was removed");
+}
+
+/// The log lines the server wrote on its own about `user` being disconnected.
+async fn cut_off_lines(call: &Call, user: UserId) -> i64 {
+    sqlx::query_scalar(
+        "SELECT COUNT(*) FROM moderation_audit_log
+          WHERE subject_id = ? AND actor_id IS NULL AND action = 'voice_access_lost' AND reason = ?",
+    )
+    .bind(user)
+    .bind(&call.channel)
+    .fetch_one(&call.pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn somebody_a_permission_change_cuts_off_is_in_the_moderation_log_once() {
+    let call = Call::start(true).await;
+    let member = call.member.id;
+    call.overwrite("member", member, Permissions::NONE, Permissions::CONNECT)
+        .await;
+    wait_until_async("the line", || async {
+        cut_off_lines(&call, member).await == 1
+    })
+    .await;
+    assert_eq!(
+        call.heartbeat(&call.member.token).await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(cut_off_lines(&call, member).await, 1);
+    assert_eq!(cut_off_lines(&call, call.admin.id).await, 0);
+}
+
+#[tokio::test]
+async fn a_deleted_channel_writes_no_line_about_who_was_on_its_call() {
+    let call = Call::start(false).await;
+    call.admin("DELETE", &format!("/channels/{}", call.channel), None)
+        .await;
+    evict_who_lost_access(&call.state).await;
+    let lines: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM moderation_audit_log")
+        .fetch_one(&call.pool)
+        .await
+        .unwrap();
+    assert_eq!(lines, 0);
+}
+
+/// The reason the history gives `token` for the newest line of `action`.
+async fn call_line_reason(call: &Call, token: &str, action: &str) -> Value {
+    let uri = "/reports/history?limit=20";
+    let (status, history) = call_as(&call.router, "GET", uri, token, None).await;
+    assert!(status.is_success(), "{status} {history}");
+    let lines = history.as_array().unwrap();
+    let line = lines.iter().find(|line| line["action"] == action);
+    line.unwrap_or_else(|| panic!("no {action} line: {history}"))["reason"].clone()
+}
+
+#[tokio::test]
+async fn a_call_line_names_its_channel_only_to_who_can_view_it() {
+    let call = Call::start(false).await;
+    let moderator = register_account(&call.state.store, "moderator").await;
+    let role = call
+        .state
+        .store
+        .create_role("readers", Permissions::MANAGE_MESSAGES, false)
+        .await
+        .unwrap();
+    call.state
+        .store
+        .assign_role(moderator.id, role)
+        .await
+        .unwrap();
+    let kick = format!(
+        "/channels/{}/voice/participants/{}/kick",
+        call.channel, call.member.id
+    );
+    call.admin("POST", &kick, None).await;
+    let channel = ChannelId(call.channel.parse().unwrap());
+    let store = &call.state.store;
+    assert!(
+        store
+            .record_voice_access_lost(call.member.id, channel)
+            .await
+            .unwrap()
+    );
+    for action in ["voice_kick", "voice_access_lost"] {
+        let seen = call_line_reason(&call, &moderator.token, action).await;
+        assert_eq!(seen, "lounge", "{action}");
+    }
+
+    call.overwrite(
+        "member",
+        moderator.id,
+        Permissions::NONE,
+        Permissions::VIEW_CHANNEL,
+    )
+    .await;
+    for action in ["voice_kick", "voice_access_lost"] {
+        let hidden = call_line_reason(&call, &moderator.token, action).await;
+        assert_eq!(hidden, "a private channel", "{action}");
+        let managed = call_line_reason(&call, &call.admin.token, action).await;
+        assert_eq!(managed, "lounge", "{action}");
+    }
+
+    // A line written when the name itself was kept.
+    sqlx::query("UPDATE moderation_audit_log SET reason = 'lounge' WHERE action = 'voice_kick'")
+        .execute(&call.pool)
+        .await
+        .unwrap();
+    let old = call_line_reason(&call, &moderator.token, "voice_kick").await;
+    assert_eq!(old, Value::Null);
+    let old = call_line_reason(&call, &call.admin.token, "voice_kick").await;
+    assert_eq!(old, "lounge");
+}
+
+#[tokio::test]
+async fn a_call_line_about_a_temporary_room_never_names_its_owner() {
+    let call = Call::start(false).await;
+    call.overwrite(
+        "member",
+        call.member.id,
+        Permissions::NONE,
+        Permissions::CONNECT,
+    )
+    .await;
+    sqlx::query("UPDATE channels SET name = 'member''s room', room_owner_id = ? WHERE id = ?")
+        .bind(call.member.id)
+        .bind(ChannelId(call.channel.parse().unwrap()))
+        .execute(&call.pool)
+        .await
+        .unwrap();
+    evict_who_lost_access(&call.state).await;
+    let reason = call_line_reason(&call, &call.admin.token, "voice_access_lost").await;
+    assert_eq!(reason, "Voice room");
+}
+
+#[tokio::test]
+async fn no_line_about_lost_access_for_who_was_removed_or_timed_out() {
+    for why in ["removed", "timed out"] {
+        let call = Call::start(false).await;
+        let (member, admin) = (call.member.id, call.admin.id);
+        let store = &call.state.store;
+        match why {
+            "removed" => drop(store.remove_from_space(member, admin, None).await.unwrap()),
+            _ => {
+                let until = 4_000_000_000_000;
+                store
+                    .set_member_timeout(member, until, None, admin)
+                    .await
+                    .unwrap();
+            }
+        }
+        call.overwrite("member", member, Permissions::NONE, Permissions::CONNECT)
+            .await;
+        evict_who_lost_access(&call.state).await;
+        let channel = ChannelId(call.channel.parse().unwrap());
+        assert!(
+            !store
+                .record_voice_access_lost(member, channel)
+                .await
+                .unwrap(),
+            "{why}"
+        );
+        assert_eq!(cut_off_lines(&call, member).await, 0, "{why}");
+    }
+}
+
+#[tokio::test]
+async fn the_same_person_cut_off_twice_within_a_minute_is_one_line() {
+    let call = Call::start(false).await;
+    let channel = ChannelId(call.channel.parse().unwrap());
+    let store = &call.state.store;
+    let written = |member| store.record_voice_access_lost(member, channel);
+    assert!(written(call.member.id).await.unwrap());
+    assert!(!written(call.member.id).await.unwrap());
+    assert_eq!(cut_off_lines(&call, call.member.id).await, 1);
+    sqlx::query("UPDATE moderation_audit_log SET created_at = created_at - 61000")
+        .execute(&call.pool)
+        .await
+        .unwrap();
+    assert!(written(call.member.id).await.unwrap());
 }

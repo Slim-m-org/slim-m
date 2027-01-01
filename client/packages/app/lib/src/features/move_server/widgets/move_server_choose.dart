@@ -20,6 +20,7 @@ import '../../settings/widgets/settings_select_row.dart';
 import '../../settings/widgets/settings_toggle_row.dart';
 import '../providers/move_server.dart';
 import '../providers/move_server_words.dart';
+import 'file_quality_row.dart';
 
 class MoveServerChoose extends ConsumerStatefulWidget {
   const MoveServerChoose(this.import, {super.key});
@@ -35,6 +36,9 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
   late final api.DiscordImportOptions _asked = widget.import.options;
   late bool _identity = _asked.identity;
   late bool _files = _asked.files;
+
+  /// Null while the server cannot compress pictures.
+  late bool? _optimize = _asked.optimizeFiles;
   late bool _avatars = _asked.avatars;
   late bool _privateThreads = _asked.privateThreads;
   late bool _everyoneRights = _asked.everyoneRights;
@@ -102,6 +106,7 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
                     ],
               identity: _identity && _hasName,
               files: _files,
+              optimizeFiles: _optimize,
               avatars: _avatars,
               privateThreads: _privateThreads,
               everyoneRights: _everyoneRights,
@@ -132,13 +137,7 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsSectionCard(
-          title: switch (widget.import.guildName) {
-            final name? when name.isNotEmpty => name,
-            _ => _isSlack ? 'Your workspace' : 'Your server',
-          },
-          description: _isSlack
-              ? 'Choose what comes over.'
-              : 'The owner agreed; choose what comes over.',
+          topGap: AppSpacing.s16,
           children: [
             if (list != null) ..._channelRows(list),
             if (wantsAnotherToken(widget.import))
@@ -271,7 +270,7 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
     List<api.DiscordImportChannel>? list, {
     required bool again,
   }) => SettingsSectionCard(
-    title: 'What comes with them',
+    title: 'Also copied',
     children: [
       if (!_isSlack)
         SettingsToggleRow(
@@ -285,7 +284,7 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
         SettingsToggleRow(
           label: 'Workspace name',
           semanticLabel: 'Copy the workspace name',
-          description: 'This Space takes it over.',
+          description: 'This Space uses this name.',
           value: _identity,
           onChanged: (on) => setState(() => _identity = on),
         ),
@@ -298,6 +297,11 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
         value: _files,
         onChanged: (on) => setState(() => _files = on),
       ),
+      if (_optimize case final optimize? when _files)
+        FileQualityRow(
+          optimize: optimize,
+          onChanged: (optimize) => setState(() => _optimize = optimize),
+        ),
       SettingsToggleRow(
         label: 'Pictures of people',
         semanticLabel: 'Copy pictures of people',

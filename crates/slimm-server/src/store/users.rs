@@ -10,7 +10,7 @@ use sqlx::QueryBuilder;
 use uuid::Uuid;
 
 use super::models::Imported;
-use super::profile_look::ProfileLook;
+use super::profile_look::{ProfileLook, TileColumns};
 use super::{Store, User, now_ms};
 use crate::ids::{ChannelId, UserId};
 
@@ -57,6 +57,8 @@ struct UserRow {
     profile_ring: Option<i64>,
     call_tile: Option<String>,
     call_tile_rgb: Option<i64>,
+    call_tile_picture_updated_at: Option<i64>,
+    call_tile_picture_chosen: Option<i64>,
     is_bot: i64,
     is_webhook: i64,
     imported: Option<i64>,
@@ -64,13 +66,17 @@ struct UserRow {
 
 impl From<UserRow> for User {
     fn from(r: UserRow) -> Self {
+        let imported = Imported::from_column(r.imported.filter(|_| r.is_webhook != 0));
+        // Everything a copied webhook posted is one account, whose picture is that of some post.
+        let has_picture = imported != Some(Imported::Webhook);
         Self {
             id: r.id,
             username: r.username,
             display_name: r.display_name,
             created_at: r.created_at,
-            avatar_updated_at: r.avatar_updated_at,
+            avatar_updated_at: r.avatar_updated_at.filter(|_| has_picture),
             banner_updated_at: r.banner_updated_at,
+            call_tile_picture_updated_at: r.call_tile_picture_updated_at,
             status_text: r.status_text,
             pronouns: r.pronouns,
             about: r.about,
@@ -78,12 +84,16 @@ impl From<UserRow> for User {
             profile_color_rgb: r.profile_color_rgb,
             look: ProfileLook::from_columns(
                 r.profile_ring,
-                r.call_tile.as_deref(),
+                TileColumns {
+                    word: r.call_tile.as_deref(),
+                    picture_chosen: r.call_tile_picture_chosen,
+                    picture_updated_at: r.call_tile_picture_updated_at,
+                },
                 r.call_tile_rgb,
             ),
             is_bot: r.is_bot != 0,
             is_webhook: r.is_webhook != 0,
-            imported: Imported::from_column(r.imported.filter(|_| r.is_webhook != 0)),
+            imported,
         }
     }
 }
@@ -110,6 +120,7 @@ impl Store {
             created_at: now,
             avatar_updated_at: None,
             banner_updated_at: None,
+            call_tile_picture_updated_at: None,
             status_text: None,
             pronouns: None,
             about: None,
@@ -136,9 +147,10 @@ impl Store {
                       display_name AS "display_name!", created_at AS "created_at!",
                       avatar_updated_at, banner_updated_at, status_text, pronouns, about,
                       profile_color, profile_color_rgb, profile_ring, call_tile, call_tile_rgb,
+                      call_tile_picture_updated_at, call_tile_picture_chosen,
                       is_bot AS "is_bot!",
                       is_webhook AS "is_webhook!",
-                      (SELECT 1 + p.is_bot + 2 * p.is_webhook FROM imported_people p
+                      (SELECT MAX(1 + p.is_bot, 3 * p.is_webhook) FROM imported_people p
                         WHERE p.user_id = users.id) AS "imported: i64"
                FROM users WHERE id = ? AND deleted_at IS NULL"#,
             id
@@ -162,8 +174,9 @@ impl Store {
             let mut builder = QueryBuilder::new(
                 "SELECT id, username, display_name, created_at, avatar_updated_at, banner_updated_at, \
                  status_text, pronouns, about, profile_color, profile_color_rgb, profile_ring, \
-                 call_tile, call_tile_rgb, is_bot, is_webhook, \
-                 (SELECT 1 + p.is_bot + 2 * p.is_webhook FROM imported_people p WHERE p.user_id = users.id) AS imported \
+                 call_tile, call_tile_rgb, call_tile_picture_updated_at, call_tile_picture_chosen, \
+                 is_bot, is_webhook, \
+                 (SELECT MAX(1 + p.is_bot, 3 * p.is_webhook) FROM imported_people p WHERE p.user_id = users.id) AS imported \
                  FROM users \
                  WHERE deleted_at IS NULL AND id IN (",
             );
@@ -355,6 +368,7 @@ impl Store {
                       display_name AS "display_name!", created_at AS "created_at!",
                       avatar_updated_at, banner_updated_at, status_text, pronouns, about,
                       profile_color, profile_color_rgb, profile_ring, call_tile, call_tile_rgb,
+                      call_tile_picture_updated_at, call_tile_picture_chosen,
                       is_bot AS "is_bot!",
                       is_webhook AS "is_webhook!", NULL AS "imported: i64"
                FROM users WHERE deleted_at IS NULL AND is_webhook = 0 AND id > ?

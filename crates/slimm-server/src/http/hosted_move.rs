@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! What whoever hosts this Space asks of it while a Discord server moves in with their bot. Not
-//! for any client: the caller shows `SLIMM_MOVE_GATE_KEY`, which only the host and this server
-//! have. Without that setting none of it is there.
+//! for any client: the caller shows the key of the host (see [`super::host_key`]). On a server
+//! that nobody hosts none of it is there.
 
 use axum::Router;
-use axum::extract::{DefaultBodyLimit, FromRequestParts, State};
+use axum::extract::{DefaultBodyLimit, State};
 use axum::http::StatusCode;
-use axum::http::header::AUTHORIZATION;
-use axum::http::request::Parts;
 use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 use super::AppState;
 use super::discord_imports::{ImportDto, snowflake};
 use super::error::ApiError;
-use super::extract::{Json, LIVEKIT_WEBHOOK, RateLimited};
+use super::extract::Json;
+use super::host_key::Host;
 use crate::discord::import::{HostedFiles, Wish};
 use crate::ids::UserId;
 use crate::store::{InviteTerms, now_ms};
@@ -33,26 +31,6 @@ pub fn routes() -> Router<AppState> {
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 
-/// The host itself. Charged by address first, like another caller without a session.
-struct Host;
-
-impl FromRequestParts<AppState> for Host {
-    type Rejection = ApiError;
-
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
-        RateLimited::<LIVEKIT_WEBHOOK>::from_request_parts(parts, state).await?;
-        let key = state.discord_imports.gate_key();
-        let key = key.ok_or(ApiError::NotFound("nobody hosts this server"))?;
-        let shown = parts.headers.get(AUTHORIZATION);
-        let shown = shown.and_then(|it| it.to_str().ok()?.strip_prefix("Bearer "));
-        // Digests, so that the time it takes says nothing about how much of a guess was right.
-        match shown.is_some_and(|it| Sha256::digest(it) == Sha256::digest(key)) {
-            true => Ok(Self),
-            false => Err(ApiError::Unauthorized),
-        }
-    }
-}
-
 #[derive(Serialize)]
 struct HelperDto {
     name: String,
@@ -67,9 +45,15 @@ struct HostedMoveDto {
     /// Who had power on Discord and is not here yet.
     helpers: Vec<HelperDto>,
     bots: Vec<String>,
+    /// Accounts ever made besides the owner's; those who left count, bots and copied people do not.
+    others_ever: i64,
+    /// Whether anybody but the copy and the server itself ever wrote something.
+    is_written_in: bool,
     /// Bytes of files here, and how many there may be.
     file_bytes: i64,
     file_bytes_max: Option<u64>,
+    /// Always true: a server that does not know the choice says nothing, and it is not offered.
+    can_optimize_files: bool,
 }
 
 async fn owner(state: &AppState) -> Result<Option<UserId>, ApiError> {
@@ -89,6 +73,13 @@ async fn about(state: &AppState) -> Result<Json<HostedMoveDto>, ApiError> {
         ),
         false => Default::default(),
     };
+    // The names of a server that did not come with the host's bot are none of the host's.
+    let import = import.map(|mut import| {
+        if !import.is_hosted {
+            import.progress = import.progress.without_names();
+        }
+        import
+    });
     let helpers = helpers.into_iter();
     Ok(Json(HostedMoveDto {
         claimed: owner(state).await?.is_some(),
@@ -97,8 +88,11 @@ async fn about(state: &AppState) -> Result<Json<HostedMoveDto>, ApiError> {
             .map(|(name, role)| HelperDto { name, role })
             .collect(),
         bots,
+        others_ever: state.store.others_ever().await?,
+        is_written_in: state.store.is_written_in().await?,
         file_bytes: state.store.total_attachment_bytes().await?,
         file_bytes_max: state.media.max_total_attachment_bytes(),
+        can_optimize_files: true,
     }))
 }
 
@@ -115,6 +109,8 @@ struct CopyBody {
     agreed_at: i64,
     space: String,
     files: HostedFiles,
+    #[serde(default)]
+    optimize_files: bool,
 }
 
 async fn copy(
@@ -130,6 +126,7 @@ async fn copy(
         agreed_at_ms: body.agreed_at,
         space: body.space,
         files: body.files,
+        optimize_files: body.optimize_files,
     };
     state.discord_imports.copy_hosted(&state, by, &wish).await?;
     about(&state).await

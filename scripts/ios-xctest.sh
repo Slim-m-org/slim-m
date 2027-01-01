@@ -129,6 +129,13 @@ reset_simulator() {
   limited "$boot_limit" xcrun simctl bootstatus "$udid" -b
 }
 
+# shellcheck disable=SC2329 # called by the trap below
+close_simulator() {
+  # Left booted, the simulator's daemons kept GitHub's "Complete job" open until the job's time limit, with every test passed.
+  limited "$simctl_limit" xcrun simctl shutdown "$udid" || echo "::warning::the simulator was not shut down"
+}
+trap close_simulator EXIT
+
 raw_tail() {
   echo "raw xcodebuild output, last $1 lines:"
   tail -n "$1" "$log"

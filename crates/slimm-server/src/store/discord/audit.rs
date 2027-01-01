@@ -9,6 +9,7 @@ use sqlx::sqlite::Sqlite;
 use sqlx::{QueryBuilder, Row};
 use uuid::Uuid;
 
+use crate::arrange::Arrange as _;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::{AdminAuditEntry, Store};
 
@@ -153,7 +154,7 @@ impl Store {
             let found = self.admin_lines(search).await?;
             lines.extend(found.into_iter().map(AuditLine::Admin));
         }
-        lines.sort_by_key(AuditLine::number);
+        lines.arrange_by_key(AuditLine::number);
         if matches!(search.edge, None | Some(Edge::Before(_))) {
             lines.reverse();
         }

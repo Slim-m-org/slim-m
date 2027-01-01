@@ -13,12 +13,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/providers/providers.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/reports_screen.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 
 import 'report_card_harness.dart';
 import '../../support/fake_api.dart';
+import '../../support/space_screens.dart';
 
 /// A server holding one open report, which a PATCH closes unless [refuse].
 class _Server {

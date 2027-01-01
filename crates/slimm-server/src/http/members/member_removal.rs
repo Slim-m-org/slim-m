@@ -215,6 +215,30 @@ async fn remove_member(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Keeps out somebody who was banned on Discord, in the name of whoever chose that bans follow.
+/// False when they stay: nobody loses an administrator because of a click on Discord.
+pub(crate) async fn removed_by_discord(
+    state: &AppState,
+    target: UserId,
+    removal: Removal<'_>,
+) -> anyhow::Result<bool> {
+    let rights = state.store.base_permissions(target).await?;
+    if rights.contains(Permissions::ADMINISTRATOR) || target == removal.by {
+        return Ok(false);
+    }
+    match state.store.apply_removal(target, removal).await {
+        Ok(Some(revoked)) => session_revocation::sessions_revoked_by_id(state, revoked),
+        Ok(None) => return Ok(true),
+        Err(RemoveMemberError::UserNotFound | RemoveMemberError::LastAdministrator) => {
+            return Ok(false);
+        }
+        Err(RemoveMemberError::Internal(err)) => return Err(err),
+    }
+    session_revocation::account_sessions_revoked(state, target, None);
+    announce_member_gone(state, target, false).await;
+    Ok(true)
+}
+
 /// Lets a removed member back in. Requires BAN_MEMBERS. Restoring one who is
 /// not removed is a no-op success, so the client's replay of an undo succeeds.
 ///

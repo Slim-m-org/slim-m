@@ -51,17 +51,20 @@ import '../features/channels/widgets/channel_rail.dart';
 import '../features/channels/widgets/channel_rail_frame.dart';
 import '../features/home/widgets/compact_drawer_scaffold.dart';
 import '../features/members/widgets/member_pane_drawer.dart';
-import '../features/admin_alerts/widgets/admin_alert_banner_host.dart';
+import '../features/admin_alerts/providers/admin_alerts.dart';
 import '../features/join_wait/widgets/join_requests_banner_host.dart';
 import '../features/move_server/widgets/move_server_news_banner.dart';
+import '../features/auth/screens/reset_link_host.dart';
 import '../features/auth/widgets/new_device_banner_host.dart';
+import '../features/host/widgets/host_note_host.dart';
 import '../features/auth/widgets/trial_banner_host.dart';
 import '../features/settings/widgets/app_lock_notice_banner_host.dart';
+import '../features/settings/widgets/link_outcomes.dart';
 import '../features/settings/widgets/rules_gate_banner_host.dart';
 import '../features/voice/widgets/push_to_talk_listener.dart';
 import '../features/voice/widgets/raised_hand_notices.dart';
 import '../features/channels/widgets/rail_slot.dart';
-import '../downloads/download_failures.dart';
+import '../widgets/connect_stall_watcher.dart';
 import '../widgets/read_only_banner_host.dart';
 import '../widgets/pane_reading_order.dart';
 import '../widgets/shell_focus_anchor.dart';
@@ -74,6 +77,7 @@ import '../features/voice/widgets/voice_strip_indicator.dart';
 import '../widgets/whats_new_gate.dart';
 import '../features/messages/widgets/bot_form_gate.dart';
 import '../features/accounts/widgets/member_invite_gate.dart';
+import '../features/space_list/widgets/space_list_question.dart';
 import '../features/canvas/screens/canvas_fullscreen.dart';
 import '../features/canvas/screens/canvas_pane.dart';
 import '../features/voice/screens/hang_up_recap_toast.dart';
@@ -146,19 +150,17 @@ class HomeShell extends ConsumerWidget {
                       child: AppLockNoticeBannerHost(
                         child: TrialBannerHost(
                           child: NewDeviceBannerHost(
-                            child: VoiceNoticeBannerHost(
-                              child: AdminAlertBannerHost(
+                            child: HostNoteHost(
+                              child: VoiceNoticeBannerHost(
                                 child: JoinRequestsBannerHost(
                                   child: MoveServerNewsHost(
                                     child: OldMessagesHintHost(
                                       child: RulesGateBannerHost(
                                         child: UpdateBannerHost(
                                           child: WebUpdateBannerHost(
-                                            child: DownloadFailureHost(
-                                              child: DatabaseResetNotice(
-                                                child: AppBackgroundHost(
-                                                  child: scaffold,
-                                                ),
+                                            child: DatabaseResetNotice(
+                                              child: AppBackgroundHost(
+                                                child: scaffold,
                                               ),
                                             ),
                                           ),
@@ -181,7 +183,17 @@ class HomeShell extends ConsumerWidget {
         ),
       ),
     );
-    return FirstRunGate(child: AdminSetupGate(child: shell));
+    // The one place a link window opens from when nothing else asked for it.
+    return ConnectStallWatcher(
+      child: LinkOutcomes(
+        tellsDone: true,
+        child: FirstRunGate(
+          child: AdminSetupGate(
+            child: SpaceListQuestionGate(child: ResetLinkHost(child: shell)),
+          ),
+        ),
+      ),
+    );
   }
 
   void _holdSessionProviders(WidgetRef ref) {
@@ -212,6 +224,8 @@ class HomeShell extends ConsumerWidget {
     ref.watch(notificationScheduleProvider.select((_) => null));
     // Same reasoning: the periodic local-store/extras sweep only needs to run for the session.
     ref.watch(retentionSweepControllerProvider);
+    // Read before the rail that shows it mounts, so coming back to the list finds the alert already there.
+    ref.watch(bannerAdminAlertsProvider.select((_) => null));
   }
 
   Widget _scaffold(

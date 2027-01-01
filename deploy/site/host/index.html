@@ -18,7 +18,7 @@
 <link rel="icon" href="/home/img/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/home/site.css?v=546159e7">
+<link rel="stylesheet" href="/home/site.css?v=3b5e6715">
 <script src="/home/kept.js?v=ab4ad098"></script>
 <!--system:script-->
 <script src="/home/choice.js?v=e1998ee4" data-names="ubuntu debian fedora almalinux opensuse arch" data-kept="server"></script>
@@ -291,7 +291,7 @@ ACME_EMAIL=you@example.com</code></pre>
 <li>
 <h3>Create your account right away</h3>
 <p><strong>The first account owns the server.</strong> Create it before you share the address.</p>
-<p>Open <code>https://chat.example.com</code> in a browser and choose "Open in browser". Or <a href="/start/app/">get the app</a>, choose "Connect to a Space" and enter that address. Keep your password safe: it can't be recovered by email.</p>
+<p>Open <code>https://chat.example.com</code> in a browser and choose "Open in web". Or <a href="/start/app/">get the app</a>, choose "Connect to a Space" and enter that address. Keep your password safe: it can't be recovered by email.</p>
 <p>A "Server alert" about the data key is normal. <a href="/host/care/#backup">Save the key</a> when you set up backups.</p>
 <details>
 <summary><span class="shut">Show screenshot</span><span class="opened">Hide screenshot</span></summary>
@@ -348,7 +348,7 @@ docker compose ps</code></pre>
 <ol>
 <li>Open a channel and press the invite button at the top of the member list.</li>
 <li>Choose who can use the link and for how long, then copy it and send it.</li>
-<li>They open the link and press "Open in browser" or "Open in <span class="nb">slim-m</span>".</li>
+<li>They open the link and press "Open in app" or "Open in web".</li>
 </ol>
 <p>The browser version runs beside the server and updates with it. To offer the apps only, add <code>SLIMM_WEB_CLIENT=0</code> to <code>.env</code> and run <code>docker compose up -d</code>.</p>
 </section>
@@ -433,7 +433,7 @@ docker compose -f deploy/try.yml up -d</code></pre>
 </li>
 <li>
 <h3>Open it</h3>
-<p>Go to <code>http://localhost:8080</code> and choose "Open in browser". In the browser you stay signed in until you close or reload the page. <a href="/start/app/">The app</a> stays signed in: choose "Connect to a Space" and enter the same address.</p>
+<p>Go to <code>http://localhost:8080</code> and choose "Open in web". There you stay signed in until you close or reload the page. <a href="/start/app/">The app</a> stays signed in: choose "Connect to a Space" and enter the same address.</p>
 </li>
 <li>
 <h3>Remove it when you're done</h3>

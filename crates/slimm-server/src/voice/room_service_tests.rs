@@ -3,6 +3,7 @@
 //! the reachability probe, redirects and the not-found answers.
 
 use super::*;
+use crate::ids::UserId;
 
 #[test]
 fn the_room_service_address_is_derived_from_the_client_url() {

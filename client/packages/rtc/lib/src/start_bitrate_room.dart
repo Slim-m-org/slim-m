@@ -7,6 +7,12 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 
 import 'call_peer_configuration.dart';
+import 'call_return.dart';
+import 'call_seal.dart';
+import 'freeing_peer_connection.dart';
+import 'microphone_sound.dart';
+import 'microphone_sound_peer_connection.dart';
+import 'sealed_peer_connection.dart';
 import 'signal_route.dart';
 import 'start_bitrate_peer_connection.dart';
 import 'call_engine.dart';
@@ -17,13 +23,19 @@ import 'call_engine.dart';
 lk.Room buildRoomWithStartBitrate(
   lk.RoomOptions roomOptions, {
   SignalRoute? signal,
+  CallSeal? seal,
+  CallReturn? comeback,
+  LiveMicrophoneSound? sound,
 }) =>
     lk.Room(
       roomOptions: roomOptions,
       engine: CallEngine(
         roomOptions: roomOptions,
-        peerConnectionCreate: callPeerFactory(),
+        peerConnectionCreate:
+            _freeing(callPeerFactory(seal: seal, sound: sound)),
         signalClient: signal?.client(),
+        seal: seal,
+        comeback: comeback,
       ),
     );
 
@@ -34,10 +46,50 @@ typedef CallPeerFactory = Future<rtc.RTCPeerConnection> Function(
 ]);
 
 /// The peer connection factory a call's engine uses on this platform, or null for LiveKit's own.
-CallPeerFactory? callPeerFactory({bool? web, bool? windows}) {
+/// With [seal] every connection covers its media before it sends or plays any.
+/// With [sound] the microphone's encoding follows it.
+CallPeerFactory? callPeerFactory({
+  bool? web,
+  bool? windows,
+  CallSeal? seal,
+  LiveMicrophoneSound? sound,
+}) {
+  final platform = _platformPeerFactory(web: web, windows: windows);
+  final create = sound == null ? platform : _sounding(platform, sound);
+  if (seal == null) return create;
+  return (configuration, [constraints = const {}]) async =>
+      SealedPeerConnection(
+        await (create ?? createDefaultPeerConnection)(
+          configuration,
+          constraints,
+        ),
+        seal,
+      );
+}
+
+CallPeerFactory _sounding(CallPeerFactory? create, LiveMicrophoneSound sound) =>
+    (configuration, [constraints = const {}]) async =>
+        MicrophoneSoundPeerConnection(
+          await (create ?? createDefaultPeerConnection)(
+            configuration,
+            constraints,
+          ),
+          sound,
+        );
+
+CallPeerFactory? _platformPeerFactory({bool? web, bool? windows}) {
   if (web ?? kIsWeb) return createStartBitratePeerConnection;
   if (windows ?? lk.lkPlatformIs(lk.PlatformType.windows)) {
     return createCallPeerConnection;
   }
   return null;
 }
+
+/// Every connection of a call gives back what a stopped track held, whoever creates it.
+CallPeerFactory _freeing(CallPeerFactory? create) =>
+    (configuration, [constraints = const {}]) async => FreeingPeerConnection(
+          await (create ?? createDefaultPeerConnection)(
+            configuration,
+            constraints,
+          ),
+        );

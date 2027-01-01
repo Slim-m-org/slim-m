@@ -59,6 +59,10 @@ pub(super) struct SendRequest {
     /// The name to show in place of the bot's own; see [`super::message_agent_names`].
     #[serde(default)]
     pub(super) agent_name: Option<String>,
+    /// Sends it to Discord too. Only for an answer to a message with `on_discord`; see
+    /// `discord::link::answers`.
+    #[serde(default)]
+    pub(super) to_discord: bool,
     /// Whether the message mentions nobody, not even those in its thread; bots only.
     #[serde(default)]
     pub(super) silent: bool,

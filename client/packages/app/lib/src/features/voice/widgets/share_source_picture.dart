@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/material.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../../../providers/bounded_image_decode.dart';
+
 const _pictureSize = Size(48, 28);
 
 /// Only the Linux capturer sends pictures; the other pickers keep their icons.
@@ -40,11 +42,10 @@ class ShareSourcePicture extends StatelessWidget {
           final picture = pictures[sourceId];
           if (picture == null) return Center(child: icon);
           return Image(
-            image: ResizeImage(
-              MemoryImage(picture),
+            image: SizedPicture(
+              picture,
               width: (_pictureSize.width * pixels).round(),
               height: (_pictureSize.height * pixels).round(),
-              policy: ResizeImagePolicy.fit,
             ),
             fit: BoxFit.contain,
             filterQuality: FilterQuality.medium,

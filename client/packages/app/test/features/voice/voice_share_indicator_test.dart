@@ -204,6 +204,7 @@ void main() {
             isMuted: false,
             isLocal: true,
             isScreenSharing: true,
+            shareSurface: ShareSurface.window,
           ),
         ]);
         await tester.pump();

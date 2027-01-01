@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use jiff::civil::Date;
 
 use super::files::list;
+use crate::arrange::Arrange as _;
 
 /// How far past a cut a line break is looked for before the cut stays mid-line.
 const LINE_SEARCH_BYTES: u64 = 64 * 1024;
@@ -39,7 +40,7 @@ pub fn plan_recent(dir: &Path, max_bytes: u64, today: Date) -> io::Result<Recent
         Err(error) => return Err(error),
     };
     files.retain(|f| f.day <= today);
-    files.sort_by_key(|f| std::cmp::Reverse((f.day, f.index)));
+    files.arrange_by_key(|f| std::cmp::Reverse((f.day, f.index)));
     let mut plan = RecentPlan::default();
     let mut left = max_bytes;
     for file in files {

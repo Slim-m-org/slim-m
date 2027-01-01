@@ -38,6 +38,7 @@ struct Clip {
     name: String,
     uploader_id: Option<Uuid>,
     emoji: Option<String>,
+    volume: f64,
 }
 
 /// `volume` is read and left out: each listener sets their own here.
@@ -98,7 +99,7 @@ async fn shown(caller: &Caller, clip: Clip) -> Answer<Value> {
     let emoji_name = emoji.name.filter(|_| emoji.id.is_none());
     let mut sound = json!({
         "sound_id": view.ids().out(Kind::Sound, clip.id).await?, "name": clip.name,
-        "volume": 1.0, "emoji_id": emoji.id, "emoji_name": emoji_name,
+        "volume": clip.volume, "emoji_id": emoji.id, "emoji_name": emoji_name,
         "guild_id": view.guild_id().await?, "available": true,
     });
     if let Some(user) = user {

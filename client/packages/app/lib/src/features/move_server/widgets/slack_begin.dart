@@ -18,6 +18,7 @@ import '../../settings/widgets/settings_disclosure.dart';
 import '../../settings/widgets/settings_info_line.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../providers/slack_upload.dart';
+import 'move_server_section.dart';
 import 'move_server_token.dart' show MoveServerStep;
 
 const _guide =
@@ -78,10 +79,11 @@ class SlackContents extends StatelessWidget {
 }
 
 class SlackBegin extends ConsumerStatefulWidget {
-  const SlackBegin({super.key, required this.isAgain});
+  const SlackBegin({super.key, required this.isAgain, this.isFolded = false});
 
   /// A copy of a workspace is here already.
   final bool isAgain;
+  final bool isFolded;
 
   @override
   ConsumerState<SlackBegin> createState() => _SlackBeginState();
@@ -106,8 +108,9 @@ class _SlackBeginState extends ConsumerState<SlackBegin>
   }
 
   @override
-  Widget build(BuildContext context) => SettingsSectionCard(
-    title: widget.isAgain ? 'Copy again' : 'Your Slack export',
+  Widget build(BuildContext context) => MoveServerSection(
+    isFolded: widget.isFolded,
+    title: widget.isAgain ? copyAgain : slackExportTitle,
     description: widget.isAgain
         ? 'A newer export brings only what is new.'
         : 'Only an owner or administrator of the workspace can make it.',

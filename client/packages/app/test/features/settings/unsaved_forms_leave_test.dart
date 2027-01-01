@@ -6,11 +6,15 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/channels/screens/channel_settings_screen.dart';
+import 'package:slimm_app/src/permissions.dart';
+import 'package:slimm_app/src/providers/toasts.dart';
 import 'package:slimm_app/src/routing/routes.dart';
 
 import '../../support/async_wait.dart';
+import '../../support/invite_sheet.dart';
 import '../channels/channel_management_harness.dart' show channel;
 
 import 'unsaved_forms_harness.dart';
@@ -22,12 +26,13 @@ void main() {
     storedWrites.clear();
   });
   final close = find.byTooltip('Close settings');
-  final otherPane = find.text('Last online');
+  final otherPane = find.text('Storage');
+  final otherTab = find.text('Joining');
 
-  testWidgets('A phone back asks once, keeps, then goes to the list', (
+  testWidgets('A phone back asks once, keeps, then leaves a linked page', (
     tester,
   ) async {
-    await openForm(tester, '${Routes.spaceSettings}?pane=joining');
+    await openForm(tester, '${Routes.spaceSettings}?pane=welcome');
     tester.view.physicalSize = const Size(390, 844);
     await pumpFrames(tester);
     await typeInto(tester, 'Rules', 'No shouting.');
@@ -42,7 +47,7 @@ void main() {
     await pumpFrames(tester, frames: 30);
     await press(tester, find.text('Discard').last);
     expect(find.text('No shouting.'), findsNothing);
-    expect(find.text('Last online'), findsWidgets);
+    expect(find.text('app below'), findsOneWidget);
   });
 
   for (final (way, leave) in [
@@ -61,7 +66,7 @@ void main() {
     testWidgets('Welcome message: $way asks about a typed message', (
       tester,
     ) async {
-      await openForm(tester, '${Routes.spaceSettings}?pane=customize');
+      await openForm(tester, '${Routes.spaceSettings}?pane=welcome');
       await typeInto(tester, 'Welcome message', 'Hello there');
 
       await press(tester, leave.first);
@@ -69,7 +74,7 @@ void main() {
     });
 
     testWidgets('Rules: $way asks about typed rules', (tester) async {
-      await openForm(tester, '${Routes.spaceSettings}?pane=joining');
+      await openForm(tester, '${Routes.spaceSettings}?pane=welcome');
       await typeInto(tester, 'Rules', 'No shouting.');
 
       await press(tester, leave.first);
@@ -77,11 +82,56 @@ void main() {
     });
   }
 
+  testWidgets('opening another tab asks, and Keep editing stays on this one', (
+    tester,
+  ) async {
+    await openForm(tester, '${Routes.spaceSettings}?pane=welcome');
+    await typeInto(tester, 'Rules', 'No shouting.');
+
+    await press(tester, otherTab);
+    expect(find.text(discardQuestion), findsOneWidget);
+    await press(tester, find.text('Keep editing'));
+    expect(find.text('No shouting.'), findsWidgets);
+
+    await press(tester, otherTab);
+    await press(tester, find.text('Discard').last);
+    expect(find.text('No shouting.'), findsNothing);
+    expect(find.text('Who can join'), findsOneWidget);
+  });
+
+  testWidgets('a new invite leads to the list, and not past unsaved rules', (
+    tester,
+  ) async {
+    await openForm(
+      tester,
+      '${Routes.spaceSettings}?pane=welcome',
+      permissions: Perm.manageServer | Perm.createInvite,
+    );
+    await typeInto(tester, 'Rules', 'No shouting.');
+    await openInviteSheet(tester);
+    await submitInvite(tester);
+    expect(find.text(discardQuestion), findsOneWidget);
+    await press(tester, find.text('Keep editing'));
+    expect(find.text('No shouting.'), findsWidgets);
+    expect(find.text('Your new invite'), findsNothing);
+    final notices = ProviderScope.containerOf(
+      tester.element(find.text('No shouting.').first),
+    ).read(toastsProvider);
+    expect(notices.map((n) => n.message), [
+      'Invite created. It is on the Invites tab.',
+    ]);
+    await tester.pump(ToastsController.defaultDuration);
+
+    await press(tester, find.text('Invites'));
+    await press(tester, find.text('Discard').last);
+    expect(find.textContaining('/invite/FRESH'), findsOneWidget);
+  });
+
   testWidgets('Two drafts on one pane ask once, and either alone still asks', (
     tester,
   ) async {
-    await openForm(tester, '${Routes.spaceSettings}?pane=customize');
-    await typeInto(tester, 'Space name', 'Hearth Home');
+    await openForm(tester, '${Routes.spaceSettings}?pane=welcome');
+    await typeInto(tester, 'Rules', 'No shouting.');
     await typeInto(tester, 'Welcome message', 'Hello there');
 
     await press(tester, close);
@@ -118,21 +168,11 @@ void main() {
     expect(find.text('Channel description'), findsNothing);
   });
 
-  testWidgets('Voice commands: closing asks about a typed wake phrase', (
-    tester,
-  ) async {
-    await openForm(tester, '${Routes.spaceSettings}?pane=space-voice');
-    await typeInto(tester, 'Wake phrase', 'hey there hearth');
-
-    await press(tester, close);
-    expect(find.text(discardQuestion), findsOneWidget);
-  });
-
-  testWidgets('Photo file types: closing asks about typed types', (
+  testWidgets('Photo formats: closing asks about typed formats', (
     tester,
   ) async {
     await openForm(tester, '${Routes.spaceSettings}?pane=retention');
-    await typeInto(tester, 'File types to compress', 'jpg, tiff');
+    await typeInto(tester, 'Photo formats', 'jpg, tiff');
 
     await press(tester, close);
     expect(find.text(discardQuestion), findsOneWidget);
@@ -159,7 +199,7 @@ void main() {
   testWidgets('Module access: going back asks about a flipped switch', (
     tester,
   ) async {
-    await openForm(tester, '${Routes.adminDock}/ladder');
+    await openForm(tester, Routes.adminDockModule('ladder'));
     final access = find.bySemanticsLabel('Remember data for ladder');
     await tester.ensureVisible(access);
     await press(tester, access);

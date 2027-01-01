@@ -12,6 +12,7 @@ use serde_json::value::RawValue;
 use tokio::sync::{Mutex as TurnLock, MutexGuard};
 
 use super::contract::Next;
+use crate::arrange::Arrange as _;
 use crate::hub::RoomJson;
 use crate::ids::{ChannelId, UserId};
 
@@ -248,7 +249,7 @@ impl Rooms {
             .map(|(id, room)| (id, room.held()))
             .filter(|(_, held)| held.state.is_some() && !held.ended)
             .collect();
-        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out.arrange_by(|a, b| a.0.cmp(&b.0));
         out
     }
 

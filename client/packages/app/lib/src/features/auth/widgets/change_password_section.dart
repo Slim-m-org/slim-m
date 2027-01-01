@@ -4,6 +4,8 @@
 /// devices out and keeps this one.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
@@ -16,6 +18,7 @@ import '../../settings/widgets/settings_detail_row.dart';
 import '../../settings/widgets/settings_notice.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../../settings/providers/settings_actions.dart';
+import '../../space_list/providers/space_list_providers.dart';
 
 class ChangePasswordSection extends ConsumerStatefulWidget {
   const ChangePasswordSection({super.key, this.embedded = false});
@@ -61,6 +64,7 @@ class _ChangePasswordSectionState extends ConsumerState<ChangePasswordSection> {
   }
 
   Future<String?> _submit(String current, String next, String? code) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       await ref
           .read(settingsActionsProvider)
@@ -69,6 +73,7 @@ class _ChangePasswordSectionState extends ConsumerState<ChangePasswordSection> {
             newPassword: next,
             code: code,
           );
+      await notePasswordChanged(container.read, current: current, next: next);
       return null;
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.auth, 'change the password', e, stack);

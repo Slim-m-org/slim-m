@@ -10,13 +10,14 @@
 #   caddy      the only thing bound to 443. Terminates TLS automatically
 #              (Let's Encrypt) for the API domain.
 #
-# Four more are opt-in, each behind a compose profile named in
+# Five more are opt-in, each behind a compose profile named in
 # COMPOSE_PROFILES (see deploy/.env.example and deploy/README.md), and
 # `restore` is a one-off tool run by hand (docs/OPERATING.md):
 #   litestream continuously streams the SQLite file to S3-compatible
 #              storage; enable it once you have a real bucket.
 #   listener   the call-audio listener.
 #   voice-bridge  lets Discord voice bots into calls.
+#   video-transcoder  compresses stored videos when an administrator asks for it.
 #   backup     a nightly verified backup of the database, media and modules.
 #
 # Text chat is the whole of this file, and that is a complete deployment. The
@@ -97,6 +98,8 @@ services:
       SLIMM_SLACK_CLIENT_ID: ${SLIMM_SLACK_CLIENT_ID:-}
       SLIMM_SLACK_CLIENT_SECRET: ${SLIMM_SLACK_CLIENT_SECRET:-}
       SLIMM_SLACK_REDIRECT_URI: ${SLIMM_SLACK_REDIRECT_URI:-}
+      # For the official Space only: the app asks no other one for a list of Spaces; decision 0174.
+      SLIMM_SPACE_LIST: ${SLIMM_SPACE_LIST:-off}
       # off closes copying a Slack workspace from its export file; docs/slack-import.md.
       SLIMM_SLACK_IMPORT: ${SLIMM_SLACK_IMPORT:-on}
       SLIMM_SLACK_IMPORT_MAX_BYTES: ${SLIMM_SLACK_IMPORT_MAX_BYTES:-}
@@ -129,6 +132,9 @@ services:
       SLIMM_VOICE_BRIDGE_URL: ${SLIMM_VOICE_BRIDGE_URL:-}
       SLIMM_VOICE_BRIDGE_SECRET: ${SLIMM_VOICE_BRIDGE_SECRET:-}
       SLIMM_VOICE_BRIDGE_LIVEKIT_URL: ${SLIMM_VOICE_BRIDGE_LIVEKIT_URL:-}
+      # Compressing stored videos: blank leaves videos as they are. The video-transcoder profile below runs the service.
+      SLIMM_VIDEO_TRANSCODER_URL: ${SLIMM_VIDEO_TRANSCODER_URL:-}
+      SLIMM_VIDEO_TRANSCODER_SECRET: ${SLIMM_VIDEO_TRANSCODER_SECRET:-}
       # A blank URL means push is off, so an update never turns it on; deploy/README.md, Phone notifications.
       SLIMM_PUSH_RELAY_URL: ${SLIMM_PUSH_RELAY_URL:-}
       SLIMM_PUSH_RELAY_KEY: ${SLIMM_PUSH_RELAY_KEY:-}
@@ -217,6 +223,37 @@ services:
         limits:
           cpus: '1.0'
           memory: 256M
+
+  # Optional service that compresses stored videos, off unless COMPOSE_PROFILES=video-transcoder; deploy/README.md, Compressing stored videos.
+  video-transcoder:
+    <<: *hardened
+    profiles: ["video-transcoder"]
+    # The server's version, because the two speak one protocol.
+    image: ghcr.io/slim-m-org/slim-m-video-transcoder:${SLIMM_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      # The helper refuses to start with fewer than 32 characters. Not `:?`, which compose would check even with the profile off.
+      VIDEO_TRANSCODER_SECRET: ${SLIMM_VIDEO_TRANSCODER_SECRET:-}
+    # The one video being worked on, in memory and never on a disk.
+    tmpfs:
+      - /work:rw,noexec,nosuid,nodev,size=${VIDEO_TRANSCODER_WORK_SIZE:-1536m},uid=65532,gid=65532,mode=0700
+    expose:
+      - "9600"
+    # Only the network without a way out: it reads files strangers sent.
+    networks:
+      internal:
+        aliases:
+          - video-transcoder-api
+    # Everybody else on the machine comes first.
+    cpu_shares: 64
+    # No swap, which would put a video on the disk after all.
+    memswap_limit: ${VIDEO_TRANSCODER_MEMORY:-3g}
+    deploy:
+      resources:
+        limits:
+          cpus: ${VIDEO_TRANSCODER_CPUS:-2.0}
+          memory: ${VIDEO_TRANSCODER_MEMORY:-3g}
+          pids: 512
 
   # Optional call-audio listener, off unless COMPOSE_PROFILES=listener; deploy/README.md, Call audio.
   listener:

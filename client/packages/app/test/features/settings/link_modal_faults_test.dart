@@ -63,14 +63,17 @@ void main() {
     });
   }
 
-  testWidgets('in a browser step 2 names only the browser button', (
+  testWidgets('in the web client step 2 names only the web button', (
     tester,
   ) async {
     final server = LinkServer()..onWeb = true;
     await server.show(tester);
     await pressLink(tester, 'Link Discord');
-    expect(find.text('Press "Open in browser" on that page.'), findsOneWidget);
-    expect(find.textContaining('Open slim-m'), findsNothing);
+    expect(
+      find.text('Press the button there that opens the web version.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('opens the app'), findsNothing);
     await closeLink(tester);
   });
 

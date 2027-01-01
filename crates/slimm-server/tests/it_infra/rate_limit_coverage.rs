@@ -296,10 +296,17 @@ fn takes_a_body(sig: &str) -> bool {
 }
 
 /// Handlers that read a body and legitimately charge nothing before it, each with the reason.
-const BODY_BEFORE_CHARGE_EXEMPT: &[(&str, &str)] = &[(
-    "hosted_move.rs::copy",
-    "its first extractor `Host` charges the address, then asks for the key of the host",
-)];
+const BODY_BEFORE_CHARGE_EXEMPT: &[(&str, &str)] = &[
+    ("hosted_move.rs::copy", CHARGED_BY_HOST),
+    ("hosted_owner.rs::reset", CHARGED_BY_HOST),
+    ("hosted_owner.rs::second_step_off", CHARGED_BY_HOST),
+    (
+        "discord_links/discord_link_host.rs::told",
+        "its first extractor `Host` charges the address, then asks for the word of the host",
+    ),
+];
+const CHARGED_BY_HOST: &str =
+    "its first extractor charges the address, then asks for the key of the host";
 
 /// A handler that takes the session and a body must charge before axum reads the body.
 ///

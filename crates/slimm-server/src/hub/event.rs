@@ -5,11 +5,11 @@
 
 use std::sync::Arc;
 
-use crate::ephemeral::EphemeralMessage;
-use crate::ids::{CallRingId, ChannelId, DeviceId, MessageId, RoleId, SessionId, UserId};
+use crate::ids::{CallRingId, ChannelId, DeviceId, RoleId, SessionId, UserId};
 use crate::store::Channel;
 use crate::voice::CallRingOutcome;
 
+mod bot_reply;
 mod call_keys;
 mod canvas;
 mod connector_run;
@@ -22,6 +22,7 @@ mod role_change;
 mod spoken_confirm;
 mod watch_tick;
 
+pub use bot_reply::BotReply;
 pub use call_keys::{CallCardNews, CallKeyNews, CardChange, KeyNotice, SealedFor};
 pub use canvas::{CanvasEvent, CommentChange};
 pub use connector_run::ConnectorRunRequest;
@@ -367,6 +368,9 @@ pub enum Event {
     /// `MANAGE_SERVER` who has not muted alerts refetches `GET /space/alerts`.
     /// `http::ws::authorization` withholds it from everyone else.
     AdminAlertsChanged,
+    /// A copy of a server from elsewhere began, went on, paused or ended. Carries nothing; only the
+    /// owner of the Space hears it, who asks `GET /discord-import` again.
+    ImportChanged,
     /// One account's read marker in a channel moved, from any of its devices.
     ///
     /// Private to `user_id`: `http::ws::authorization` delivers it only to that
@@ -402,6 +406,9 @@ pub enum Event {
     /// Private to `user_id`, delivered like [`Event::CategoryMuteChanged`]. It names no
     /// target: the other devices read the list back.
     BlocksChanged { user_id: UserId },
+    /// What the host of this server asks its owner began or ended. Private to them, and it says
+    /// no more, so their clients read `/host` again.
+    HostChanged { user_id: UserId },
     /// One account's notification schedule, snooze, allow-lists or account default changed.
     ///
     /// Private to `user_id`, delivered like [`Event::NotificationOverrideChanged`]. Says only
@@ -410,16 +417,8 @@ pub enum Event {
         user_id: UserId,
         scope: AccountNotificationScope,
     },
-    /// A bot answered a member privately.
-    ///
-    /// Private to `recipient_id`: `http::ws::authorization` delivers it only to
-    /// that account's own connections, and only while it can still view the
-    /// channel. It has no `seq` and is never stored, so it can leave no gap in a
-    /// channel's ordering and cannot appear in a page, a search or a `/sync`.
-    EphemeralMessage {
-        recipient_id: UserId,
-        message: Arc<EphemeralMessage>,
-    },
+    /// What one member alone learns of a bot; see [`BotReply`].
+    BotReply(BotReply),
     /// A member pressed a button. Private to the owning bot: only its own
     /// connections receive it, and nothing is stored beyond the click row.
     InteractionCreated {
@@ -441,26 +440,6 @@ pub enum Event {
     InviteCreated { code: String },
     /// An invite was revoked, or its last use was taken.
     InviteEnded { code: String },
-    /// A message `author_id` just sent was a command and went to its bot instead.
-    ///
-    /// Private to the author, whose clients drop it like a deleted one. It has no op
-    /// number, since nobody else ever learns that it existed.
-    CommandTaken {
-        author_id: UserId,
-        channel_id: ChannelId,
-        message_id: MessageId,
-    },
-    /// The bot opened a form for a click. Private to the clicker, whose client
-    /// shows it.
-    InteractionForm {
-        interaction: Arc<crate::store::Interaction>,
-        form: Arc<crate::components::form::Form>,
-    },
-    /// The bot answered a click. Private to the clicker, so the pressed
-    /// button can leave its pending state.
-    InteractionAnswered {
-        interaction: Arc<crate::store::Interaction>,
-    },
     /// A device this account has not used before just signed in.
     ///
     /// Private to `user_id` and withheld from the connection of `device_id`
@@ -473,6 +452,12 @@ pub enum Event {
         device_name: String,
         client_kind: Option<String>,
         signed_in_at: i64,
+    },
+    /// The account's sealed list of Spaces was written or deleted (decision 0174). Private to
+    /// `user_id`, and withheld from `device_id`, which did it.
+    SpaceListChanged {
+        user_id: UserId,
+        device_id: DeviceId,
     },
     /// A moderator moved `user_id` from one call to another. Private to the moved account, whose
     /// clients switch rooms; everyone else learns of it from the ordinary join and leave events.

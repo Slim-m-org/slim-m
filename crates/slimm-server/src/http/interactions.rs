@@ -23,7 +23,7 @@ use super::messages::message_layouts::controls_of;
 use super::messages::parse_uuid;
 use super::participant::Participant;
 use crate::components::{self, INTERACTION_WINDOW_MS};
-use crate::hub::Event;
+use crate::hub::{BotReply, Event};
 use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
@@ -294,9 +294,11 @@ pub(super) async fn answer(state: &AppState, interaction: &Interaction) -> Resul
         .mark_interaction_answered(interaction.id)
         .await?
     {
-        state.hub.publish(Event::InteractionAnswered {
-            interaction: Arc::new(interaction.clone()),
-        });
+        state
+            .hub
+            .publish(Event::BotReply(BotReply::InteractionAnswered {
+                interaction: Arc::new(interaction.clone()),
+            }));
     }
     Ok(())
 }

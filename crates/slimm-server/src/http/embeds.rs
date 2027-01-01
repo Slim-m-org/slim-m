@@ -22,7 +22,7 @@ use super::own_pictures;
 use crate::ephemeral::EphemeralEmbed;
 use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId};
-use crate::store::{Embed as StoreEmbed, NewEmbed};
+use crate::store::{CopiedMention, Embed as StoreEmbed, NewEmbed};
 
 /// A caller-supplied colour, reduced to one of a small closed set of
 /// pre-tuned swatches - never a raw hex fill. See decision 0030.
@@ -77,16 +77,18 @@ pub fn accent_for(color: i64) -> Option<EmbedAccent> {
 }
 
 /// One field on an embed, exactly as it renders.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub(crate) struct EmbedFieldDto {
     pub(crate) name: String,
     pub(crate) value: String,
     pub(crate) inline: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) copied_mentions: Vec<CopiedMention>,
 }
 
 /// One embed as a message carries it. `image_token`/`thumbnail_token` are
 /// redeemable tokens, never raw URLs - see decision 0019.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub(crate) struct EmbedDto {
     pub(crate) title: Option<String>,
     pub(crate) description: Option<String>,
@@ -100,6 +102,9 @@ pub(crate) struct EmbedDto {
     pub(crate) timestamp: Option<i64>,
     pub(crate) image_token: Option<String>,
     pub(crate) thumbnail_token: Option<String>,
+    /// Whom the description means; each field has its own.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) copied_mentions: Vec<CopiedMention>,
 }
 
 /// Builds the wire DTO for one stored embed; the caller resolves the image
@@ -123,12 +128,14 @@ fn to_dto(
                 name: f.name,
                 value: f.value,
                 inline: f.inline,
+                copied_mentions: f.mentions,
             })
             .collect(),
         footer_text: embed.footer_text,
         timestamp: embed.timestamp,
         image_token,
         thumbnail_token,
+        copied_mentions: embed.mentions,
     }
 }
 

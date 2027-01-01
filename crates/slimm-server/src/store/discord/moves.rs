@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use crate::arrange::Arrange as _;
 use crate::ids::ChannelCategoryId;
 
 /// Where one channel shall go. A parent of `None` leaves it where it is.
@@ -34,7 +35,7 @@ pub(in crate::store) fn arrange<Id: Copy + Eq + Ord + std::hash::Hash>(
     mut rows: Vec<Row<Id>>,
     moves: &Moves<Id>,
 ) -> BTreeMap<Option<ChannelCategoryId>, Vec<Id>> {
-    rows.sort_by_key(|row| (row.position, row.id));
+    rows.arrange_by_key(|row| (row.position, row.id));
     let mut before: BTreeMap<_, Vec<&Row<Id>>> = BTreeMap::new();
     let mut after: BTreeMap<_, Vec<&Row<Id>>> = BTreeMap::new();
     let parent = |row: &Row<Id>| {
@@ -62,7 +63,7 @@ pub(in crate::store) fn arrange<Id: Copy + Eq + Ord + std::hash::Hash>(
         let stayed = stayed.filter(|row| parent(row) == category);
         let came = rows.iter().filter(|row| row.parent != category);
         let kinds: Vec<bool> = stayed.chain(came).map(|row| row.voice).collect();
-        rows.sort_by_key(key);
+        rows.arrange_by_key(key);
         let (voice, text): (Vec<&Row<Id>>, Vec<&Row<Id>>) =
             rows.into_iter().partition(|row| row.voice);
         let (mut voice, mut text) = (voice.into_iter(), text.into_iter());
@@ -74,7 +75,7 @@ pub(in crate::store) fn arrange<Id: Copy + Eq + Ord + std::hash::Hash>(
             .collect();
         (category, ids)
     });
-    arranged.collect()
+    crate::arrange::map_of(arranged)
 }
 
 #[cfg(test)]

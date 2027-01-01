@@ -111,8 +111,13 @@ impl Contract {
                 code_runner: slimm_server::code_runner::CodeRunner::disabled(),
                 call_audio: slimm_server::call_audio::CallAudio::disabled(),
                 tts: slimm_server::tts::TtsService::disabled(),
+                video_transcoder: slimm_server::smaller::VideoTranscoder::new(None),
+                discord_links: slimm_server::discord::link::Links::beside(
+                    &slimm_server::discord::import::Imports::nowhere(),
+                ),
                 discord_imports: slimm_server::discord::import::Imports::nowhere(),
                 client_downloads: slimm_server::http::get_app::ClientDownloads::disabled(),
+                space_lists: true,
             }
             .into(),
             api: Api::load(repo_root),

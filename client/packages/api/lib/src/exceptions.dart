@@ -140,6 +140,9 @@ class ForbiddenException extends ApiException {
   /// A moderator muted the caller in calls; mirrors `http/voice/voice_grants.rs`.
   static const voiceMutedCode = 'voice_muted';
 
+  /// The Space switched raised hands off; mirrors `http/voice/voice_hands.rs`.
+  static const raisedHandsOffCode = 'raised_hands_off';
+
   /// The server refused a moderation act on somebody of the caller's own rank.
   bool get isEqualRankRefusal => message == equalRankRefusal;
 
@@ -191,6 +194,15 @@ class ConflictException extends ApiException {
   /// Mirrors `ELSEWHERE_CODE` in the server's `http/voice/voice_one_call.rs`.
   static const onCallElsewhereCode = 'on_call_elsewhere';
 
+  /// The [code] of a comeback refused because a moderator removed this account from the call.
+  static const removedFromCallCode = 'removed_from_call';
+
+  /// The [code] of a comeback refused because the call ended, as when a ring is declined.
+  static const callEndedCode = 'call_ended';
+
+  /// Deletes still wait, so ending the Discord link needs a choice about them.
+  bool get needsHeldChoice => code == 'held_deletes';
+
   /// The entry of a batch request the server refused, when it names one.
   final ItemRefusal? item;
 
@@ -209,6 +221,17 @@ bool isCommandRefusal(ApiException error) => switch (error) {
         code == commandRefusedCode,
       _ => false,
     };
+
+/// A reply that was to go to Discord as well, by somebody without an account there.
+const discordAccountNeededCode = 'discord_account_needed';
+
+/// A reply that was to go to Discord as well, but whose message is not there.
+const notOnDiscordCode = 'not_on_discord';
+
+/// Whether [error] only says that a reply cannot go to Discord; it could still be sent here.
+bool isDiscordRefusal(ApiException error) =>
+    error is BadRequestException &&
+    (error.code == discordAccountNeededCode || error.code == notOnDiscordCode);
 
 /// The request failed validation.
 class BadRequestException extends ApiException {

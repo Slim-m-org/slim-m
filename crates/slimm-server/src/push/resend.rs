@@ -10,6 +10,7 @@ use super::dispatch::{MAX_RESENDS, Sent, resend_wait, send_round};
 use super::envelope::SealedMessage;
 use super::outbox::Outbox;
 use super::{Enabled, SentMessage, compose, deliver, recipients};
+use crate::arrange::Arrange as _;
 use crate::ids::{DeviceId, UserId};
 use crate::store::{Store, now_ms};
 
@@ -50,7 +51,7 @@ impl Resend<'_> {
         targets.retain(|target| {
             place.contains_key(&target.device_id) && !deliver::is_foreground_and_recent(target, now)
         });
-        targets.sort_by_key(|target| place[&target.device_id]);
+        targets.arrange_by_key(|target| place[&target.device_id]);
         if targets.is_empty() {
             return Ok(Vec::new());
         }

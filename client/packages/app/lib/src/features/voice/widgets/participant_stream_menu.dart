@@ -10,6 +10,7 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../providers/call_mini_player.dart';
 import '../providers/call_share_memory.dart';
+import '../providers/own_share_preview.dart';
 import '../providers/popout_window.dart';
 import '../providers/share_watch.dart';
 import '../providers/voice_controller.dart';
@@ -28,6 +29,7 @@ List<Widget> participantStreamMenuItems(
   required VoidCallback close,
   bool withFullscreen = true,
   bool autofocusStreamVolume = true,
+  bool volumeShownAbove = false,
 }) {
   final host = menuHostContext(context);
   BuildContext alive() => context.mounted ? context : host;
@@ -45,9 +47,27 @@ List<Widget> participantStreamMenuItems(
         close,
         withFullscreen,
         autofocusStreamVolume,
+        volumeShownAbove,
       ),
     ..._cameraRows(alive, ref, live, close, withFullscreen),
   ];
+}
+
+/// The slider for the sound of [identity]'s share; null unless we watch one that has sound.
+Widget? participantStreamVolume(
+  WidgetRef ref,
+  String identity, {
+  required bool autofocus,
+}) {
+  final live = ref
+      .read(voiceParticipantsProvider)
+      .where((p) => p.identity == identity)
+      .firstOrNull;
+  if (live == null || live.isLocal || !live.isScreenSharing) return null;
+  if (ref.read(shareWatchProvider).unwatched(identity)) return null;
+  final controller = ref.read(voiceControllerProvider.notifier);
+  if (!controller.volumes.hasScreenAudio(identity)) return null;
+  return streamVolumeSlider(identity, controller, autofocus: autofocus);
 }
 
 VoidCallback? _popOut(WidgetRef ref, VoiceParticipant p, FeedKind kind) {
@@ -64,6 +84,7 @@ List<Widget> _screenRows(
   VoidCallback close,
   bool withFullscreen,
   bool autofocusVolume,
+  bool volumeShownAbove,
 ) {
   final watch = ref.read(shareWatchProvider.notifier);
   if (ref.read(shareWatchProvider).unwatched(p.identity)) {
@@ -80,18 +101,26 @@ List<Widget> _screenRows(
   }
   final controller = ref.read(voiceControllerProvider.notifier);
   final localSource = ref.read(localShareSourceProvider);
+  // The page and the window would show the app inside itself; see [OwnSharePreview].
+  final preview = p.isLocal
+      ? ref.read(ownSharePreviewProvider)
+      : OwnSharePreview.clear;
+  final poppable =
+      preview.draws &&
+      !(p.isLocal && ref.read(ownShareSurfaceProvider) == ShareSurface.screen);
   return shareStageMenuItems(
     close,
     ShareStageMenu(
       sharerName: p.name,
-      onPopOut: _popOut(ref, p, FeedKind.screenShare),
-      streamVolume: !p.isLocal && controller.volumes.hasScreenAudio(p.identity)
-          ? streamVolumeSlider(
+      onPopOut: poppable ? _popOut(ref, p, FeedKind.screenShare) : null,
+      streamVolume: volumeShownAbove
+          ? null
+          : participantStreamVolume(
+              ref,
               p.identity,
-              controller,
               autofocus: autofocusVolume,
-            )
-          : null,
+            ),
+      volumeShownAbove: volumeShownAbove,
       quality: p.isLocal
           ? null
           : StreamQualityRow(
@@ -100,7 +129,10 @@ List<Widget> _screenRows(
               source: CallStatsSource.screenShare,
             ),
       onStopWatching: () => watch.stop(p.identity),
-      onFullscreen: withFullscreen
+      onHidePreview: preview == OwnSharePreview.anyway
+          ? ref.read(ownShareAnywayProvider.notifier).hide
+          : null,
+      onFullscreen: withFullscreen && preview.draws
           ? () => showFullscreenVideo(
               at(),
               identity: p.identity,

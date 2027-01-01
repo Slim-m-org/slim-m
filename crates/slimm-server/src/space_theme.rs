@@ -247,7 +247,7 @@ fn parse_tokens(
             Some(rgb) => {
                 colours.insert((*key).to_owned(), rgb);
             }
-            None => problems.push(format!("token {key} is not a valid colour")),
+            None => problems.push(format!("token {key} is not a valid color")),
         }
     }
     colours
@@ -402,7 +402,7 @@ mod tests {
         let problems = validate(&doc).unwrap_err().join("|");
         assert!(problems.contains("missing token accent"));
         assert!(problems.contains("unknown token bogus"));
-        assert!(problems.contains("surfaceBase is not a valid colour"));
+        assert!(problems.contains("surfaceBase is not a valid color"));
     }
 
     #[test]

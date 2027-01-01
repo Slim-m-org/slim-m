@@ -75,7 +75,7 @@ class ThemeContrastPanel extends StatelessWidget {
 }
 
 String _failSentence(int colours, int checks) {
-  final who = colours == 1 ? '1 colour fails' : '$colours colours fail';
+  final who = colours == 1 ? '1 color fails' : '$colours colors fail';
   return '$who $checks ${checks == 1 ? 'check' : 'checks'}.';
 }
 

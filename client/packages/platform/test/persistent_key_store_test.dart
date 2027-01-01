@@ -191,6 +191,21 @@ void main() {
     });
   });
 
+  test(
+      'no store asks macOS for the data protection keychain, which an ad-hoc '
+      'signed build is not entitled to', () {
+    for (final store in [
+      SecureKeyStore(),
+      SecureKeyStore.forSession(),
+      SecureKeyStore.forPushKey(),
+      SecureKeyStore.forLegacyPushKey(),
+      SecureKeyStore.forBackgroundRead(),
+    ]) {
+      final options = store.debugStorage.mOptions as MacOsOptions;
+      expect(options.usesDataProtectionKeychain, isFalse);
+    }
+  });
+
   /// The push key alone, because the Notification Service Extension reads it
   /// from a separate process while the phone is locked.
   group('SecureKeyStore.forBackgroundRead', () {

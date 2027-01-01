@@ -27,7 +27,7 @@ class ControlSwatch {
                  (lineWidth == null ? 0 : 1) +
                  (mark == null ? 0 : 1) ==
              1,
-         'a tile shows one of a colour dot, a line sample or a mark',
+         'a tile shows one of a color dot, a line sample or a mark',
        );
 
   final String label;

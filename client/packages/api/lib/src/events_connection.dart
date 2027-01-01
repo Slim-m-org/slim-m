@@ -32,6 +32,7 @@ class EventConnection {
 
   /// Connects with a ticket from [SlimmApi.webSocketTicket]; completes once the server's hello arrives.
   /// A non-null [active] promises [active] frames from here on and says whether the person is at the device now.
+  /// [elsewhere] is as in [viewing], for the moment until the first report.
   static Future<EventConnection> connect({
     required Uri url,
     required String ticket,
@@ -39,6 +40,7 @@ class EventConnection {
     Duration keepaliveInterval = const Duration(seconds: 20),
     WebSocketChannel Function(Uri url)? open,
     bool? active,
+    bool elsewhere = false,
   }) async {
     final channel = (open ?? WebSocketChannel.connect)(url);
     // A connect that lands after the timeout would otherwise leave a socket nobody listens to.
@@ -85,6 +87,7 @@ class EventConnection {
         'ticket': ticket,
         'protocol': protocolVersion,
         if (active != null) 'active': active,
+        if (elsewhere) 'elsewhere': true,
       }),
     );
 
@@ -151,11 +154,19 @@ class EventConnection {
   /// previous report; empty clears it. [active] says the user has used this
   /// device recently, which skips message pushes to their other devices. The
   /// server lets a report lapse, so the caller re-sends it while it holds.
-  void viewing(Iterable<String> channelIds, {bool active = false}) => _send(
+  ///
+  /// [elsewhere] says that the app shows another Space, never which; it holds until the next report.
+  void viewing(
+    Iterable<String> channelIds, {
+    bool active = false,
+    bool elsewhere = false,
+  }) =>
+      _send(
         jsonEncode({
           'type': 'viewing',
           'channel_ids': channelIds.toList(),
           if (active) 'active': true,
+          if (elsewhere) 'elsewhere': true,
         }),
       );
 

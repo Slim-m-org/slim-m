@@ -1,35 +1,56 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-"""Finding the voice channel row in the rail, and clicking it until the call opens."""
+"""Finding the voice channel row in the rail, and pressing it once until the call opens.
+
+The press is made inside the page, on the row as it is at that moment. A pointer tap at a
+position read earlier can land on another row: after a reload the operator alert banner
+arrives late and pushes the rail down, putting a direct message where the channel was.
+"""
+import json
 import time
 
 import e2e_labels as L
 
-CALL_CLICKS = 3
-CALL_OPEN_SECONDS = 5
+CALL_OPEN_SECONDS = 30
 NEGOTIATING = "Negotiating audio"
+
+# The button before its wrapper: with people listed under it, a node around row and roster has the name and ignores a click.
+PRESS_ROW_JS = """
+(function(want){
+  var rows = Array.prototype.filter.call(document.querySelectorAll('flt-semantics'), function(e){
+    var tappable = e.hasAttribute('flt-tappable') || e.getAttribute('role') === 'button';
+    var name = (e.getAttribute('aria-label') || e.textContent || '').trim().toLowerCase();
+    return tappable && name.indexOf(want) === 0 && e.getBoundingClientRect().width > 0;
+  });
+  function wrapper(e){ return e.getAttribute('role') === 'button' ? 0 : 1; }
+  rows.sort(function(a, b){ return wrapper(a) - wrapper(b) || a.getBoundingClientRect().left - b.getBoundingClientRect().left; });
+  if (!rows.length) return false;
+  rows[0].click();
+  return true;
+})(%s)"""
+
+
+def press_channel_row(client, channel, timeout=90):
+    """Presses the channel's row once, waiting only for there to be one."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if client.ev(PRESS_ROW_JS % json.dumps(channel.lower())):
+            return
+        time.sleep(0.25)
+    raise AssertionError(f"{client.name}: no row named {channel!r} to press")
 
 
 def _click_channel_row(client, channel, timeout=90):
-    """A plain `client.click(channel)` risks landing on the row's own
-    kebab ('Manage <channel>') instead of the row, once the roster grows
-    a participant count and the row's own text stops being an exact match
-    ('lounge' becomes 'lounge\\n1') - `e2e_js.click`'s containment rule
-    then prefers the kebab, since it sits nested inside the row's own
-    tappable container, the same rule that correctly favours a reply's
-    quote button over its enclosing row for a different search. Picking
-    the row by its own name as a *prefix* sidesteps that rule entirely,
-    without touching it and risking every other scenario that depends on
-    it. A first join works with a plain click because the roster is still
-    empty then, and this is that same click repeated once the roster is not.
-    """
-    client.tap(*channel_row_point(client, channel, timeout))
+    """A plain `client.click(channel)` risks the row's own kebab ('Manage <channel>') once the
+    roster grows a participant count and the row's text stops being an exact match."""
+    press_channel_row(client, channel, timeout)
     client.settle(1.5)
 
 
 def channel_row_point(client, channel, timeout=90):
     """Where the channel row's own text sits, found by prefix so the Manage kebab is never picked.
 
-    Two reads in a row must agree: right after sign in the list above it is still filling, and a tap on the old spot hits nothing.
+    For aiming a pointer (a hover, a right click); to press the row use [press_channel_row].
+    Two reads in a row must agree: right after sign in the list above it is still filling.
     """
     deadline = time.time() + timeout
     last = None
@@ -44,36 +65,32 @@ def channel_row_point(client, channel, timeout=90):
 
 
 def click_into_call(client, channel):
-    """Clicks the voice channel row until the click lands, at most CALL_CLICKS times.
+    """Presses the voice channel row and waits for the call to show.
 
-    Right after sign in the list can still move after the row held still, so a tap hits nothing.
-    A new page address or new call text means it landed, and a landed click is never repeated:
-    a second one can leave the call or open something else.
+    Pressed exactly once: a press that may have worked is never repeated, since a second
+    one can leave the call or open something else.
     """
-    for _ in range(CALL_CLICKS):
-        point = channel_row_point(client, channel)
-        before = _call_signs(client)
-        client.tap(*point)
-        client.settle(1.5)
-        if L.LEAVE_CALL in before:
+    before = _call_signs(client)
+    press_channel_row(client, channel)
+    client.settle(1.5)
+    if L.LEAVE_CALL in before:
+        return
+    deadline = time.time() + CALL_OPEN_SECONDS
+    while True:
+        if _call_signs(client) - before:
             return
-        deadline = time.time() + CALL_OPEN_SECONDS
-        while True:
-            if _call_signs(client) - before:
-                return
-            if time.time() >= deadline:
-                break
-            time.sleep(0.25)
+        if time.time() >= deadline:
+            break
+        time.sleep(0.25)
     client.shot("call-never-opened")
-    raise AssertionError(f"{client.name}: clicked {channel!r} {CALL_CLICKS} times and the call never opened "
-                         f"(no {L.LEAVE_CALL!r}, no connecting screen, same page address)")
+    raise AssertionError(f"{client.name}: pressed {channel!r} and no call showed in {CALL_OPEN_SECONDS}s "
+                         f"(no {L.LEAVE_CALL!r}, no connecting screen); the page is at {client.ev('location.href')}")
 
 
 def _call_signs(client):
-    """What the page shows of a call right now; anything new after a click means the click did something."""
+    """What the page shows of a call right now. A new page address alone is not one: any row changes that."""
     signs = {text for text in (L.LEAVE_CALL, NEGOTIATING) if client.find(text)}
     # The rail's own connection bar also reads "Connecting"; only the call's loader has a Cancel beside it.
     if client.find("Connecting") and client.find("Cancel", exact=True):
         signs.add("Connecting")
-    signs.add(client.ev("location.href"))
     return signs

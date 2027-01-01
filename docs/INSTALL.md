@@ -26,10 +26,10 @@ Without a link, open the space's address with `/get/windows`, `/get/macos`, `/ge
 
 A Space that runs the web client serves it at the `/app` path of its address, for example `https://your-server-host/app`.
 The self-host setup runs it unless the operator switched it off.
-Open the Space's address in a browser and choose "Open in browser".
+Open the Space's address in a browser and choose "Open in web".
 Nothing to download, nothing to update, and it works on a phone.
 
-An invite link opened in a browser also offers "Open in browser" when the space serves the web client.
+An invite link opened in a browser offers "Open in web" beside "Open in app" when the space serves the web client.
 If the button is there, this is the easiest way in by a wide margin and you can stop reading here.
 
 ## Fedora
@@ -110,8 +110,10 @@ Updates keep running from the same place, so the question does not come back aft
 Download `slim-m-client-<version>-macos.zip` with `/get/macos` and unzip it.
 If you still have an older `slimm_app.app`, put that one in the bin.
 
-macOS blocks the app the first time, because the build is ad-hoc signed rather than notarized.
-To allow it:
+macOS asks once whether you want to open an app from the internet; choose **Open**.
+
+Downloads older than 0.176 are not notarized by Apple, and macOS blocks them the first time.
+To allow one of those:
 
 1. Double-click the app once and close the warning.
 2. Open System Settings, then Privacy & Security, and scroll down to the line about slim-m.
@@ -206,7 +208,7 @@ If they match, "Trust the new server" carries on; if not, "Go back".
 
 Forgotten passwords are handled by the space's admin, not by email: they issue you a one-time reset code, and "Trouble signing in?" on the sign-in screen is where you spend it.
 
-If you are the admin doing the issuing, it is **Space settings -> Account recovery**, or the same action on the member's own profile.
+If you are the admin doing the issuing, it is **Space settings -> Members -> Signing in**, or the same action on the member's own profile.
 It needs the administrator permission, and the code is legible once, so hand it over before closing the sheet.
 
 A reset code does not touch two-factor authentication.

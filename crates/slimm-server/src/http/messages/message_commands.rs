@@ -7,7 +7,7 @@ use super::super::AppState;
 use super::super::app_commands;
 use super::super::error::ApiError;
 use super::MessageDto;
-use crate::hub::Event;
+use crate::hub::{BotReply, Event};
 use crate::ids::{ChannelId, MessageId, UserId};
 
 /// Hands `content` to its bot when it spells a command, once however often it is sent.
@@ -34,11 +34,11 @@ pub(super) async fn run(
         .await?;
     if let Some(stored) = store.take_command(&interaction).await? {
         command.publish(state, stored, display_name);
-        state.hub.publish(Event::CommandTaken {
+        state.hub.publish(Event::BotReply(BotReply::CommandTaken {
             author_id,
             channel_id,
             message_id,
-        });
+        }));
     } else if store.command_is_waiting(message_id).await? {
         return Err(command_gone());
     }

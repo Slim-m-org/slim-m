@@ -2,7 +2,7 @@
 /// Attachment downloads, owned at app scope.
 ///
 /// Nothing here belongs to a widget: a download keeps running when the user
-/// switches channels, and the failure card reads it from anywhere. Each
+/// switches channels, and the download card reads it from anywhere. Each
 /// run streams the response into a [DownloadTarget] and can be cancelled,
 /// which closes the connection (the server stops reading the file when the
 /// socket goes) and deletes the partial file.
@@ -55,6 +55,8 @@ class DownloadTask {
   final String? savedPath;
 
   bool get running => phase == DownloadPhase.running;
+
+  String get name => _nameOf(attachment, original: original);
 
   DownloadTask copyWith({
     int? received,
@@ -111,6 +113,10 @@ class _Run {
   bool cancelled = false;
 }
 
+/// The name a download is saved under, which every word about it uses too.
+String _nameOf(api.Attachment attachment, {required bool original}) =>
+    original ? attachment.filename : attachment.savedName;
+
 class DownloadsController extends Notifier<List<DownloadTask>> {
   final Map<int, _Run> _runs = {};
   int _nextId = 0;
@@ -161,11 +167,10 @@ class DownloadsController extends Notifier<List<DownloadTask>> {
   }) async {
     if (isDownloading(attachment.id)) return;
     _asking.add(attachment.id);
+    final name = _nameOf(attachment, original: original);
     final DownloadTarget? target;
     try {
-      target = await ref.read(downloadTargetOpenerProvider)(
-        attachment.filename,
-      );
+      target = await ref.read(downloadTargetOpenerProvider)(name);
     } on Object catch (error, stack) {
       api.reportFailure(
         api.LogTag.ui,
@@ -173,13 +178,7 @@ class DownloadsController extends Notifier<List<DownloadTask>> {
         error,
         stack,
       );
-      _add(
-        _failed(
-          attachment,
-          'Could not save ${attachment.filename}.',
-          original: original,
-        ),
-      );
+      _add(_failed(attachment, 'Could not save $name.', original: original));
       return;
     } finally {
       _asking.remove(attachment.id);
@@ -201,7 +200,7 @@ class DownloadsController extends Notifier<List<DownloadTask>> {
       _add(
         _failed(
           attachment,
-          '${attachment.filename} is too large to save on this device.',
+          '$name is too large to save on this device.',
           original: original,
         ),
       );
@@ -211,12 +210,9 @@ class DownloadsController extends Notifier<List<DownloadTask>> {
     final run = _Run(target);
     _runs[id] = run;
     state = [
-      // Finished rows go, and so does this attachment's old failure: a retry replaces it.
+      // This file's old line goes: a retry or a second save replaces it.
       for (final t in state)
-        if (t.running ||
-            (t.phase == DownloadPhase.failed &&
-                t.attachment.id != attachment.id))
-          t,
+        if (t.attachment.id != attachment.id) t,
       DownloadTask(
         id: id,
         attachment: attachment,
@@ -237,17 +233,15 @@ class DownloadsController extends Notifier<List<DownloadTask>> {
     required bool original,
     required bool canFallBack,
   }) async {
+    final name = _nameOf(attachment, original: original);
     try {
       final link = await ref
           .read(apiProvider)
           .createAttachmentDownloadLink(attachment.id, original: original);
-      await target.openLink(link.uri, attachment.filename);
+      await target.openLink(link.uri, name);
       ref
           .read(toastsProvider.notifier)
-          .show(
-            'Downloading ${attachment.filename}.',
-            severity: AppToastSeverity.success,
-          );
+          .show('Downloading $name.', severity: AppToastSeverity.success);
       return true;
     } on api.NotFoundException catch (e, stack) {
       if (canFallBack) return false;
@@ -265,16 +259,14 @@ class DownloadsController extends Notifier<List<DownloadTask>> {
     StackTrace stack, {
     required bool original,
   }) {
+    final name = _nameOf(attachment, original: original);
     api.reportFailure(api.LogTag.ui, 'start the download', e, stack);
     _add(
       _failed(
         attachment,
         e is api.ApiException
-            ? describeApiFailure(
-                'download ${api.notForLog(attachment.filename)}',
-                e,
-              )
-            : 'Could not save ${attachment.filename}.',
+            ? describeApiFailure('download ${api.notForLog(name)}', e)
+            : 'Could not save $name.',
         original: original,
       ),
     );
@@ -306,6 +298,7 @@ class DownloadsController extends Notifier<List<DownloadTask>> {
     api.Attachment attachment, {
     required bool original,
   }) async {
+    final name = _nameOf(attachment, original: original);
     try {
       final download = await ref
           .read(apiProvider)
@@ -330,13 +323,6 @@ class DownloadsController extends Notifier<List<DownloadTask>> {
             savedPath: target is PathedDownloadTarget ? target.savedPath : null,
           ),
         );
-
-        ref
-            .read(toastsProvider.notifier)
-            .show(
-              'Saved ${attachment.filename}.',
-              severity: AppToastSeverity.success,
-            );
       } else {
         dismiss(id);
       }
@@ -350,11 +336,8 @@ class DownloadsController extends Notifier<List<DownloadTask>> {
         (t) => t.copyWith(
           phase: DownloadPhase.failed,
           message: e is api.ApiException
-              ? describeApiFailure(
-                  'download ${api.notForLog(attachment.filename)}',
-                  e,
-                )
-              : 'Could not save ${attachment.filename}.',
+              ? describeApiFailure('download ${api.notForLog(name)}', e)
+              : 'Could not save $name.',
         ),
       );
     }

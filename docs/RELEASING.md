@@ -59,7 +59,7 @@ A server release also tags `ghcr.io/slim-m-org/slim-m-web` with the same version
 
 GHCR makes every new package private, and no workflow can change that.
 After the first publish of an image, the owner has to make it public by hand, or self-hosters cannot pull it: the package's page on GitHub, Package settings, Change visibility, Public.
-This is still open for `slim-m-voice-bridge`.
+This is still open for `slim-m-voice-bridge` and `slim-m-video-transcoder`.
 Check it without a login:
 
 ```bash

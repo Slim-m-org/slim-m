@@ -100,7 +100,7 @@ async fn role_changed_reaches_everyone_with_its_look_but_not_its_bits() {
             "PATCH",
             &format!("/roles/{role_id}"),
             &alice_access,
-            Some(json!({ "name": "editors-renamed", "color": 2, "hoist": true })),
+            Some(json!({ "name": "editors-renamed", "color_rgb": 0xFF_0000, "hoist": true })),
         ))
         .await
         .unwrap();
@@ -111,7 +111,9 @@ async fn role_changed_reaches_everyone_with_its_look_but_not_its_bits() {
         assert_eq!(frame["change"], "updated");
         assert_eq!(frame["before"]["name"], "editors");
         assert_eq!(frame["after"]["name"], "editors-renamed");
-        assert_eq!(frame["after"]["color"], 2);
+        assert_eq!(frame["after"]["color"], 6);
+        assert_eq!(frame["after"]["color_rgb"], 0xFF_0000);
+        assert_eq!(frame["before"].get("color_rgb"), Some(&Value::Null));
         assert_eq!(frame["before"]["hoist"], false);
         assert_eq!(frame["after"]["hoist"], true);
         assert!(!frame.to_string().contains("permissions"), "{frame}");

@@ -20,6 +20,9 @@ class Attachment {
     this.original,
     this.voice,
     this.transcript,
+    this.width,
+    this.height,
+    this.gif,
   });
 
   /// Hex sha256 of the stored bytes. Also the path segment a fetch uses, and
@@ -36,6 +39,24 @@ class Attachment {
   final String contentType;
   final int size;
 
+  /// [filename] with the ending of the file that is stored, which another one
+  /// took the place of when the server made it smaller.
+  String get savedName {
+    final endings = switch (contentType) {
+      'image/jpeg' => const ['jpg', 'jpeg', 'jpe', 'jfif'],
+      'image/png' => const ['png'],
+      'video/mp4' => const ['mp4', 'm4v', 'mov'],
+      _ => const <String>[],
+    };
+    final dot = filename.lastIndexOf('.');
+    final ending = filename.substring(dot + 1).toLowerCase();
+    final isOther =
+        const {'png', 'bmp', 'tif', 'tiff', 'webp', 'webm'}.contains(ending);
+    return dot < 1 || endings.isEmpty || endings.contains(ending) || !isOther
+        ? filename
+        : '${filename.substring(0, dot)}.${endings.first}';
+  }
+
   /// Shown behind a spoiler on the message carrying it; per message, never
   /// a property of the bytes, and a forward of a hidden file stays hidden.
   final bool spoiler;
@@ -50,6 +71,14 @@ class Attachment {
   /// What was heard, while the Space transcribes voice messages.
   final VoiceTranscript? transcript;
 
+  /// The size in pixels a video or [gif] is shown at, both or neither; null
+  /// for any other file and where the server does not know it.
+  final int? width;
+  final int? height;
+
+  /// Set when this is the gif of a link in the message.
+  final AttachmentGif? gif;
+
   /// This attachment with [transcript] in place of the one it carried.
   Attachment withTranscript(VoiceTranscript? transcript) => Attachment(
         id: id,
@@ -60,6 +89,9 @@ class Attachment {
         original: original,
         voice: voice,
         transcript: transcript,
+        width: width,
+        height: height,
+        gif: gif,
       );
 
   /// This attachment behind a spoiler, which a bot's layout can ask for.
@@ -72,6 +104,9 @@ class Attachment {
         original: original,
         voice: voice,
         transcript: transcript,
+        width: width,
+        height: height,
+        gif: gif,
       );
 
   /// This attachment as the file that was uploaded, for saving it.
@@ -86,24 +121,54 @@ class Attachment {
     );
   }
 
-  factory Attachment.fromJson(Map<String, dynamic> json) => Attachment(
-        id: json['id'] as String,
-        filename: json['filename'] as String,
-        contentType: json['content_type'] as String,
-        size: json['size'] as int,
-        spoiler: json['spoiler'] as bool? ?? false,
-        original: json['original'] == null
-            ? null
-            : AttachmentOriginal.fromJson(
-                json['original'] as Map<String, dynamic>,
-              ),
-        voice: json['voice'] == true ? VoiceInfo.fromJson(json) : null,
-        transcript: json['transcript'] == null
-            ? null
-            : VoiceTranscript.fromJson(
-                json['transcript'] as Map<String, dynamic>,
-              ),
-      );
+  factory Attachment.fromJson(Map<String, dynamic> json) {
+    final pixels = _pixelsOf(json);
+    return Attachment(
+      id: json['id'] as String,
+      filename: json['filename'] as String,
+      contentType: json['content_type'] as String,
+      size: json['size'] as int,
+      spoiler: json['spoiler'] as bool? ?? false,
+      original: json['original'] == null
+          ? null
+          : AttachmentOriginal.fromJson(
+              json['original'] as Map<String, dynamic>,
+            ),
+      voice: json['voice'] == true ? VoiceInfo.fromJson(json) : null,
+      transcript: json['transcript'] == null
+          ? null
+          : VoiceTranscript.fromJson(
+              json['transcript'] as Map<String, dynamic>,
+            ),
+      width: pixels?.width,
+      height: pixels?.height,
+      gif: json['gif'] == null
+          ? null
+          : AttachmentGif.fromJson(json['gif'] as Map<String, dynamic>),
+    );
+  }
+
+  /// Half a size, or a side of zero, is as good as none.
+  static ({int width, int height})? _pixelsOf(Map<String, dynamic> json) =>
+      switch ((json['width'], json['height'])) {
+        (final int width, final int height) when width > 0 && height > 0 => (
+            width: width,
+            height: height
+          ),
+        _ => null,
+      };
+}
+
+/// What a file that stands for a link to a gif has beside the rest. The file
+/// is a short silent video, or a moving picture.
+class AttachmentGif {
+  const AttachmentGif({required this.link});
+
+  /// The address in the message's text that the gif is shown for.
+  final String link;
+
+  factory AttachmentGif.fromJson(Map<String, dynamic> json) =>
+      AttachmentGif(link: json['link'] as String);
 }
 
 /// What a voice message's player needs: its length and 64 loudness buckets.

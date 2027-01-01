@@ -15,6 +15,11 @@ const THREAD_CREATED: i64 = 18;
 /// A message a bot wrote as the answer to a command or a context menu.
 const ANSWERS: [i64; 2] = [20, 23];
 pub const THREAD_STARTER: i64 = 21;
+/// The format of a sticker that is an animated vector drawing.
+pub const LOTTIE: i64 = 3;
+/// Under which keys the stickers of a message, and of what it forwards, are kept.
+pub const STICKERS: &str = "sticker_items";
+pub const FORWARDED_STICKERS: &str = "forwarded_sticker_items";
 const FORWARD: i64 = 1;
 /// Flags that something else here already says: a thread, voice, forward, layout.
 const FLAGS_SAID: i64 = 1 << 5 | 1 << 13 | 1 << 14 | 1 << 15;
@@ -202,7 +207,12 @@ impl Message {
         if forwards {
             files.extend(read_files(snapshot, &mut keep));
         }
-        read_stickers(value, &mut files, &mut keep);
+        read_stickers(&value["sticker_items"], &mut files);
+        keep_stickers(value, STICKERS, &mut keep);
+        if forwards {
+            read_stickers(&snapshot["sticker_items"], &mut files);
+            keep_stickers(snapshot, FORWARDED_STICKERS, &mut keep);
+        }
         let mut cards = read_cards(value, &mut keep);
         if forwards {
             cards.extend(read_cards(snapshot, &mut keep));
@@ -220,11 +230,14 @@ impl Message {
             id: id(&value["id"])?,
             kind,
             author: read_author(value),
-            content: if content.is_empty() {
-                laid_out
-            } else {
-                content
-            },
+            content: with_sticker_line(
+                if content.is_empty() {
+                    laid_out
+                } else {
+                    content
+                },
+                &value["sticker_items"],
+            ),
             edited_ms: value["edited_timestamp"].as_str().and_then(time::parse),
             reply_to: (kind == REPLY || ANSWERS.contains(&kind))
                 .then(|| id(&reference["message_id"]))
@@ -277,12 +290,18 @@ fn keep_rest(value: &Value, kind: i64, keep: &mut Map<String, Value>) {
 fn read_author(value: &Value) -> Option<Person> {
     let mut person = Person::read(&value["author"])?;
     // A message sent by an application through its webhook keeps the application's own id.
-    if let Some(webhook) = id(&value["webhook_id"])
-        && webhook == person.id
-    {
-        person.webhook = true;
-    }
+    let is_hook = id(&value["webhook_id"]).is_some_and(|webhook| webhook == person.id);
+    person.webhook = is_hook && !is_answer(value);
     Some(person)
+}
+
+/// Whether a bot said this because somebody used it. The number of its webhook can be its own then.
+fn is_answer(value: &Value) -> bool {
+    let kind = value["type"].as_i64().unwrap_or(0);
+    ANSWERS.contains(&kind)
+        || ["interaction", "interaction_metadata"]
+            .iter()
+            .any(|part| value[part].is_object())
 }
 
 fn read_thread(value: &Value, kind: i64) -> Option<Snowflake> {
@@ -368,10 +387,9 @@ fn decode_base64(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// A sticker becomes a picture; the animated vector kind has none and stays a line of text.
-fn read_stickers(value: &Value, files: &mut Vec<File>, keep: &mut Map<String, Value>) {
-    let stickers = list(&value["sticker_items"]);
-    for sticker in stickers {
+/// A sticker becomes a picture; the animated vector kind has none, so its name stands in the text.
+fn read_stickers(stickers: &Value, files: &mut Vec<File>) {
+    for sticker in list(stickers) {
         let Some(id) = id(&sticker["id"]) else {
             continue;
         };
@@ -390,15 +408,57 @@ fn read_stickers(value: &Value, files: &mut Vec<File>, keep: &mut Map<String, Va
             voice: None,
         });
     }
+}
+
+fn keep_stickers(value: &Value, key: &str, keep: &mut Map<String, Value>) {
+    let stickers = list(&value["sticker_items"]);
     if !stickers.is_empty() {
-        keep.insert("sticker_items".to_owned(), json!(stickers));
+        keep.insert(key.to_owned(), json!(stickers));
     }
+}
+
+/// The line for the stickers of a message that are no picture, in Discord's markup.
+pub fn sticker_line(stickers: &Value) -> Option<String> {
+    let names: Vec<String> = list(stickers)
+        .iter()
+        .filter(|sticker| sticker["format_type"].as_i64() == Some(LOTTIE))
+        .map(|sticker| match text(&sticker["name"]) {
+            Some(name) => as_typed(&name),
+            None => "no name".to_owned(),
+        })
+        .collect();
+    (!names.is_empty()).then(|| format!("Sticker: {}", names.join(", ")))
+}
+
+/// `content` with the line of its stickers at the end.
+pub fn with_sticker_line(content: String, stickers: &Value) -> String {
+    match sticker_line(stickers) {
+        None => content,
+        Some(line) if content.is_empty() => line,
+        Some(line) => format!("{content}\n{line}"),
+    }
+}
+
+/// A name on one line in which no character is markup here.
+pub fn as_typed(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    for c in name.chars() {
+        if r"\*_~|`@:[]#>".contains(c) {
+            out.push('\\');
+        }
+        out.push(if c.is_control() { ' ' } else { c });
+    }
+    out
 }
 
 fn read_reaction(value: &Value) -> Option<Reaction> {
     Some(Reaction {
         emoji: id(&value["emoji"]["id"]),
-        name: text(&value["emoji"]["name"])?,
+        // The name of a deleted one can be missing, its number never is.
+        name: match value["emoji"]["id"].is_null() {
+            true => text(&value["emoji"]["name"])?,
+            false => text(&value["emoji"]["name"]).unwrap_or_default(),
+        },
         count: value["count"].as_i64().filter(|n| *n > 0)?,
     })
 }
@@ -436,11 +496,14 @@ fn read_forward(reference: &Value, snapshot: &Value, value: &Value) -> Option<Fo
     Some(Forward {
         channel: id(&reference["channel_id"])?,
         message: id(&reference["message_id"]).or_else(|| id(&value["id"]))?,
-        content: if content.is_empty() {
-            layout_text(&snapshot["components"])
-        } else {
-            content.to_owned()
-        },
+        content: with_sticker_line(
+            if content.is_empty() {
+                layout_text(&snapshot["components"])
+            } else {
+                content.to_owned()
+            },
+            &snapshot["sticker_items"],
+        ),
         written_ms: written
             .as_str()
             .and_then(time::parse)

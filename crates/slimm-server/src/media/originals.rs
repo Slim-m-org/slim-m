@@ -9,6 +9,8 @@ use super::memory_budget::MemoryBudget;
 
 /// Appended to an attachment's name for the original kept beside it.
 pub const ORIGINAL_SUFFIX: &str = ".orig";
+/// Appended to an attachment's name for the smaller file that took its place (decision 0180).
+pub const SMALL_SUFFIX: &str = ".small";
 
 impl Media {
     /// Reserves room to compress a file whose peak memory is estimated at `estimate` bytes.

@@ -15,6 +15,8 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/messages/providers/attachment_bytes.dart';
 import 'package:slimm_app/src/features/messages/providers/attachment_preview_bytes.dart';
 import 'package:slimm_app/src/features/messages/widgets/fullscreen_image_viewer.dart';
+import 'package:slimm_app/src/features/voice/providers/popout_window.dart'
+    show popOutFocusProvider;
 import 'package:slimm_design_system/design_system.dart';
 
 final _png = base64Decode(
@@ -82,6 +84,20 @@ Future<FocusNode> _openViewer(
 }
 
 void main() {
+  testWidgets('Escape pressed in a popped-out window leaves it open', (
+    tester,
+  ) async {
+    await _openViewer(tester);
+    ProviderScope.containerOf(
+      tester.element(find.text('2 of 3')),
+    ).read(popOutFocusProvider).add(() => true);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text('2 of 3'), findsOneWidget);
+  });
+
   testWidgets('Escape closes the viewer', (tester) async {
     await _openViewer(tester);
 

@@ -33,6 +33,7 @@ use axum::middleware::Next;
 use axum::response::Response;
 
 use super::capability::Probe;
+use crate::arrange::Arrange as _;
 
 /// Upper bounds of every finite histogram bucket, in seconds. The same
 /// shape the Prometheus client libraries default to, which covers a fast
@@ -116,7 +117,8 @@ impl RouteTimings {
                 count: histogram.count,
             })
             .collect();
-        snapshots.sort_by(|a, b| (a.route.as_str(), a.method).cmp(&(b.route.as_str(), b.method)));
+        snapshots
+            .arrange_by(|a, b| (a.route.as_str(), a.method).cmp(&(b.route.as_str(), b.method)));
         snapshots
     }
 }

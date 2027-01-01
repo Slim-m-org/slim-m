@@ -73,6 +73,8 @@ A Space added later starts from the same old values, which is the closest thing 
 | Which accounts may still take the earlier background over | `slimm.appearance.background_carry_accounts` | Device | noted once for every account on it, see [0167](0167-one-light-and-one-dark-theme.md) |
 | Motion, high contrast | `slimm.appearance.motion`, `.high_contrast` | Device | accessibility needs follow the person's eyes and OS, not the community |
 | Image cache limit, preview quality, message page size | `slimm.performance.*` | Device | memory and bandwidth |
+| Volume and mute of videos in messages | `slimm.media.video_volume`, `slimm.media.video_muted` | Device | how loud this device plays, whichever Space the video is in |
+| Sizes of videos whose message does not say them | `slimm.media.video_shapes` | Device | keyed by what the file contains |
 | Splash on and duration | `slimm.performance.desktop_splash_*` | Device | startup of the app |
 | Start on login, automatic updates, update dismissed | various | Device | the install |
 | App lock | `slimm.security.app_lock` | Device | the machine |

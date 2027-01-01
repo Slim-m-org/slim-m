@@ -42,6 +42,24 @@ void main() {
     expect(profile, isNot(UserProfile.fromJson(_json())));
   });
 
+  test('the tile\'s own picture is read, and its field tells an older server',
+      () {
+    final json = _json({
+      'call_tile': 'picture',
+      'call_tile_picture_updated_at': 7,
+    });
+    final profile = UserProfile.fromJson(json);
+    expect(profile.callTile, CallTileGround.picture);
+    expect(profile.callTilePictureUpdatedAt, 7);
+    expect(
+        profile, isNot(UserProfile.fromJson(_json({'call_tile': 'picture'}))));
+    expect(Me.fromJson(json).callTilePictureUpdatedAt, 7);
+
+    final none = {'call_tile_picture_updated_at': null};
+    expect(Me.fromJson(_json(none)).keepsCallTilePicture, isTrue);
+    expect(Me.fromJson(_json()).keepsCallTilePicture, isFalse);
+  });
+
   test('a choice from a newer server reads as the default', () {
     final profile = UserProfile.fromJson(_json({'call_tile': 'sparkles'}));
     expect(profile.callTile, CallTileGround.banner);

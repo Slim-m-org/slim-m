@@ -21,7 +21,7 @@ impl Store {
     pub(super) fn stream_rows(&self, sql: &'static str, id: Uuid) -> RowStream {
         let pool = self.pool.clone();
         let (tx, rx) = mpsc::channel(ROW_BUFFER);
-        tokio::spawn(async move {
+        crate::blocking::detached(async move {
             use futures_util::StreamExt;
             let mut rows = sqlx::query(sql).bind(id).fetch(&pool);
             while let Some(row) = rows.next().await {

@@ -2,6 +2,7 @@
 //! Whole-object reads that are not a spatial region: some objects by id, and the board's count and extent.
 
 use super::{CanvasObject, Rect, Store, latest_canvas_seq_query};
+use crate::arrange::Arrange as _;
 use crate::ids::{CanvasObjectId, ChannelId, Seq, UserId};
 
 /// How many live objects a board holds and the box around all of them.
@@ -53,7 +54,7 @@ impl Store {
             objects.extend(row);
         }
         tx.commit().await?;
-        objects.sort_by_key(|o| (o.z_index, o.seq.0));
+        objects.arrange_by_key(|o| (o.z_index, o.seq.0));
         Ok((latest_seq, objects))
     }
 

@@ -14,6 +14,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -82,59 +83,60 @@ MockClient _imageCanvasClient() => MockClient((request) async {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets(
-    'closing the canvas disposes the decoded bitmap it was showing, not '
-    'just the widget painting it',
-    (tester) async {
-      final s = setup(httpClient: _imageCanvasClient(), signedIn: true);
-      await MessageStore(s.db).upsertChannels([
-        const api.Channel(
-          id: 'c1',
-          name: 'general',
-          kind: 'text',
-          canvasEnabled: true,
-          createdAt: 0,
-        ),
-      ]);
-      s.container.read(canvasOpenProvider.notifier).state = 'c1';
+  testWidgets('closing the canvas disposes the decoded bitmap it was showing, not '
+      'just the widget painting it', (tester) async {
+    final s = setup(httpClient: _imageCanvasClient(), signedIn: true);
+    await MessageStore(s.db).upsertChannels([
+      const api.Channel(
+        id: 'c1',
+        name: 'general',
+        kind: 'text',
+        canvasEnabled: true,
+        createdAt: 0,
+      ),
+    ]);
+    s.container.read(canvasOpenProvider.notifier).state = 'c1';
 
-      // A real codec decode needs real asynchrony (canvas_pane_test.dart's own note); pumpAndSettle alone never observes it.
-      await tester.runAsync(() async {
-        await pumpAtWidth(tester, s.container, 1400, location: '/channels/c1');
-        await Future<void>.delayed(const Duration(milliseconds: 200));
-      });
-      await tester.pumpAndSettle();
+    // A real codec decode needs real asynchrony (canvas_pane_test.dart's own note); pumpAndSettle alone never observes it.
+    await tester.runAsync(() async {
+      await pumpAtWidth(tester, s.container, 1400, location: '/channels/c1');
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pumpAndSettle();
 
-      final document = surfaceDocument(tester);
-      expect(
-        document.paintOrder,
-        hasLength(1),
-        reason:
-            'the fixture placed exactly one image; if hydration never '
-            'ran this assertion catches that rather than a null crash below',
-      );
-      final image = document.strokeIfAlive(document.paintOrder.single)!.image!;
-      expect(image.debugDisposed, isFalse);
+    final document = surfaceDocument(tester);
+    expect(
+      document.paintOrder,
+      hasLength(1),
+      reason:
+          'the fixture placed exactly one image; if hydration never '
+          'ran this assertion catches that rather than a null crash below',
+    );
+    final image = document.strokeIfAlive(document.paintOrder.single)!.image!;
+    expect(image.debugDisposed, isFalse);
 
-      s.container.read(canvasOpenProvider.notifier).state = null;
-      await tester.pump();
+    s.container.read(canvasOpenProvider.notifier).state = null;
+    await tester.pump();
 
-      expect(
-        find.byType(CanvasSurface),
-        findsNothing,
-        reason: 'the pane must be gone, not merely hidden',
-      );
-      expect(
-        image.debugDisposed,
-        isTrue,
-        reason:
-            'the canvas pane disposes its document on unmount, which '
-            'frees every decoded bitmap it held - a collapse that left this '
-            'resident would spend the 64MB decode budget on a pane nobody '
-            'can see',
-      );
+    expect(
+      find.byType(CanvasSurface),
+      findsNothing,
+      reason: 'the pane must be gone, not merely hidden',
+    );
+    expect(
+      image.debugDisposed,
+      isTrue,
+      reason:
+          'the canvas pane disposes its document on unmount, which '
+          'frees every decoded bitmap it held - a collapse that left this '
+          'resident would spend the 64MB decode budget on a pane nobody '
+          'can see',
+    );
 
-      await teardown(tester, s.container, s.db);
-    },
-  );
+    await tester.pumpWidget(const SizedBox());
+    s.container.dispose();
+    await tester.pump(const Duration(milliseconds: 1));
+    // The shell's first channel query started on the real clock, so only that clock ends it.
+    await tester.runAsync(s.db.close);
+  });
 }

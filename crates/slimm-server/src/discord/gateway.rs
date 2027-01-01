@@ -22,6 +22,7 @@ use super::Discord;
 use super::origin::Origin;
 use crate::http::ws::bridge;
 use crate::ratelimit::Class;
+use crate::serve::MaybeStopping;
 
 mod audit_feed;
 mod encoding;
@@ -62,6 +63,7 @@ struct Wish {
 async fn connect(
     State(discord): State<Discord>,
     Query(wish): Query<Wish>,
+    stopping: MaybeStopping,
     parts: Parts,
     upgrade: WebSocketUpgrade,
 ) -> Response {
@@ -88,5 +90,5 @@ async fn connect(
         .max_message_size(MAX_INCOMING_BYTES)
         .max_frame_size(MAX_INCOMING_BYTES)
         .read_buffer_size(4 * 1024)
-        .on_upgrade(move |socket| socket::serve(socket, discord, opening, pending))
+        .on_upgrade(move |socket| socket::serve(socket, discord, opening, (pending, stopping)))
 }

@@ -114,8 +114,10 @@ async fn the_download_on_the_page_follows_the_visitors_user_agent() {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/141 Safari/537.36",
     )
     .await;
-    assert!(windows.contains("href=\"/get/windows\">Download for Windows</a>"));
-    assert!(!windows.contains("Download for Mac"));
+    assert!(
+        windows.contains("href=\"/get/windows\" class=\"own\" aria-label=\"Download for Windows\"")
+    );
+    assert_eq!(windows.matches("class=\"own\"").count(), 1);
 
     let iphone = page_for(
         &router,

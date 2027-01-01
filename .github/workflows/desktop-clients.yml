@@ -8,12 +8,10 @@
 # fills the gap with unsigned archives good enough to hand a tester, without
 # touching release.yml's carefully gated publish jobs.
 #
-# Unsigned is a stated trade, not an oversight. Windows has no signing
+# Unsigned on Windows is a stated trade, not an oversight. It has no signing
 # certificate anywhere in this project, so SmartScreen shows "unrecognized
-# app" and the tester clicks through. The macOS app is ad-hoc signed by the
-# build itself (the same "Sign to Run Locally" the debug CI build relies on);
-# Gatekeeper quarantines a downloaded copy, so a tester opens it with
-# right-click Open, or `xattr -d com.apple.quarantine` on the .app.
+# app" and the tester clicks through. The macOS app is signed with the
+# Developer ID certificate and notarized by Apple, see the sign-macos-app action.
 #
 # Runs on every client-v* tag push, and by hand via workflow_dispatch with a
 # tag input so an already-cut release can be backfilled.
@@ -47,7 +45,7 @@ jobs:
     uses: ./.github/workflows/verify-release-checks.yml
     with:
       ref: ${{ inputs.tag || github.ref_name }}
-      required_checks: "analyze, format check|test and web build|linux desktop compiles|linux desktop shell smoke (Xvfb)|ios unit tests (callkit invariant)|ios sources are registered in project.pbxproj|hygiene|pub dependency licenses|breaking-change gate (additive-only, push to main)"
+      required_checks: "analyze, format check|test and web build|linux desktop compiles|linux desktop shell smoke (Xvfb)|ios sources are registered in project.pbxproj|hygiene|pub dependency licenses|breaking-change gate (additive-only, push to main)"
 
   windows-client:
     name: windows tester build
@@ -163,10 +161,10 @@ jobs:
       - {if: failure(), uses: ./.github/actions/native-hooks-diagnose}
 
   macos-client:
-    name: macos tester build (ad-hoc signed)
+    name: macos build (Developer ID signed)
     needs: [verify-client-ci]
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 70
     # Named for the same reason release.yml's publish jobs are: this is tag-triggered, so a reviewer gate on `release` should hold it too.
     environment: release
     # write, not read: the last step attaches the zip and setup to the github release.
@@ -200,14 +198,26 @@ jobs:
           SLIMM_SPOTIFY_CLIENT_ID: ${{ vars.SLIMM_SPOTIFY_CLIENT_ID }}
         run: flutter build macos --release --dart-define=SLIMM_SPOTIFY_CLIENT_ID="${SLIMM_SPOTIFY_CLIENT_ID}"
 
+      - name: give the bundle its name
+        # Renamed here and not by PRODUCT_NAME: installed apps refuse a bundle whose executable is not the one they run.
+        run: ditto client/packages/app/build/macos/Build/Products/Release/slimm_app.app "$RUNNER_TEMP/slim-m.app"
+
+      - name: sign with the Developer ID and notarize
+        uses: ./.github/actions/sign-macos-app
+        with:
+          app: ${{ runner.temp }}/slim-m.app
+          certificate_p12: ${{ secrets.MACOS_SIGNING_CERTIFICATE_P12 }}
+          certificate_password: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
+          api_key_id: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          api_issuer_id: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          api_private_key: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+
       - name: archive the app bundle
         # ditto rather than zip: it preserves the bundle's resource forks and symlinks, which a plain zip of a .app can mangle.
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           VERSION="${TAG#client-v}"
-          # Renamed here and not by PRODUCT_NAME: installed apps refuse a bundle whose executable is not the one they run.
-          ditto "client/packages/app/build/macos/Build/Products/Release/slimm_app.app" "$RUNNER_TEMP/slim-m.app"
           codesign --verify --deep --strict "$RUNNER_TEMP/slim-m.app"
           ditto -c -k --keepParent "$RUNNER_TEMP/slim-m.app" "slim-m-client-$VERSION-macos.zip"
 

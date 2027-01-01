@@ -14,7 +14,9 @@ import 'package:slimm_api/api.dart'
 import 'audio_device_switching.dart';
 import 'input_gate.dart';
 import 'mic_failure.dart';
+import 'mic_failure_note.dart';
 import 'mic_port.dart';
+import 'mic_pre_open.dart';
 import 'mic_recovery.dart';
 import 'mic_release.dart';
 import 'muted_mic_restart.dart';
@@ -76,7 +78,7 @@ class VoiceMicRecovery {
     required this.timing,
     required this.watchDevices,
     OsMicBlockProbe? osMicBlocked,
-  }) : _osMicBlocked = osMicBlocked ?? platformMicBlocked {
+  }) : _failure = MicFailureNote(osMicBlocked ?? platformMicBlocked) {
     fallback = MicFallback(
       MicFallbackHost(
         switching: () => switching,
@@ -87,7 +89,7 @@ class VoiceMicRecovery {
         watchdog: () => _watchdog,
         log: _log,
         setStatus: _setStatus,
-        noteFailure: noteFailure,
+        noteFailure: _failure.note,
         restartCapture: restartCapture,
         selectInput: _host.selectInput,
         selectOutput: _host.selectOutput,
@@ -148,7 +150,7 @@ class VoiceMicRecovery {
         );
         unawaited(fallback.logDevices('gave up'));
         _setStatus(MicStatus.unavailable);
-        unawaited(noteFailure(MicFailureReason.stalled));
+        unawaited(_failure.note(MicFailureReason.stalled));
       },
       onRecovered: () {
         if (_status == MicStatus.unavailable) _setStatus(MicStatus.ok);
@@ -172,7 +174,7 @@ class VoiceMicRecovery {
   final MicRelease release;
   final MicRecoveryTiming timing;
   final bool watchDevices;
-  final OsMicBlockProbe _osMicBlocked;
+  final MicFailureNote _failure;
 
   late final MicFallback fallback;
   late final VoiceDeviceFollow _follow;
@@ -187,8 +189,6 @@ class VoiceMicRecovery {
 
   MicStatus _status = MicStatus.ok;
   final _statuses = StreamController<MicStatus>.broadcast();
-  final _failures = StreamController<MicFailureReason?>.broadcast();
-  MicFailureReason? _failure;
   late final StreamSubscription<void> _micLost;
   late final StreamSubscription<InputGateReading> _micLevels;
   Timer? _senderPoll;
@@ -217,31 +217,18 @@ class VoiceMicRecovery {
   Stream<MicStatus> get statuses => _statuses.stream;
 
   /// Why the last attempt to open the microphone failed; null while it works.
-  MicFailureReason? get failure => _failure;
-  Stream<MicFailureReason?> get failures => _failures.stream;
+  MicFailureReason? get failure => _failure.current;
+  Stream<MicFailureReason?> get failures => _failure.changes;
 
   bool _connected() => _host.state() == VoiceSessionState.connected;
 
   void _log(String message, {LogLevel level = LogLevel.info}) =>
       _host.diag(message, level: level);
 
-  /// Records [reason] at once, then upgrades it when the OS says it is blocking us.
-  Future<void> noteFailure(MicFailureReason reason) async {
-    _setFailure(reason);
-    final refined = await refineMicFailure(reason, _osMicBlocked);
-    if (refined != reason && _failure == reason) _setFailure(refined);
-  }
-
-  void _setFailure(MicFailureReason? next) {
-    if (next == _failure) return;
-    _failure = next;
-    if (!_failures.isClosed) _failures.add(next);
-  }
-
   void _setStatus(MicStatus next) {
     if (next == _status) return;
     _status = next;
-    if (next == MicStatus.ok) _setFailure(null);
+    if (next == MicStatus.ok) _failure.clear();
     if (!_statuses.isClosed) _statuses.add(next);
   }
 
@@ -257,10 +244,11 @@ class VoiceMicRecovery {
   /// overtaken before it reached the microphone only says whether it agrees.
   Future<bool> setEnabled(bool enabled) async {
     if (enabled && !_host.mayPublish()) return false;
-    // Nothing can be published before the connect, or before the room exists, so the join applies this once it has.
+    // Nothing can be published before the room answers, or before it exists, so the join applies this once it has.
     if (_host.state() == VoiceSessionState.connecting) {
       _askedWhileConnecting = enabled;
       if (!_host.roomConnected()) {
+        if (mic case final MicPreOpen port when !enabled) port.dropAhead();
         _asks++;
         _wanted = enabled;
         return true;
@@ -271,34 +259,43 @@ class VoiceMicRecovery {
     final intent = _wanted;
     _wanted = enabled;
     // A chosen microphone that came back since the last open is used again, not the default.
-    if (enabled && switching.chosenInput != null) {
+    final joinLooked = _host.state() == VoiceSessionState.connecting;
+    if (enabled && !joinLooked && switching.chosenInput != null) {
       await _host.forgetUnplugged();
       // The later ask already reached the microphone, which applies asks in order.
       if (ask != _asks) return _wanted == enabled;
     }
     final revokes = _revokes;
+    final room = _host.room();
     _setting++;
     try {
       final reopen = enabled && release.onUnmuting();
       final opened = Stopwatch()..start();
       await mic.setEnabled(enabled, _host.openCaptureOptions(reopen: reopen));
+      // A publish can outlive the join it belonged to, and says nothing about the next call.
+      if (!identical(room, _host.room())) return false;
       if (reopen) {
         _log('Reopened the microphone in ${opened.elapsedMilliseconds} ms');
       }
       _noteSet(enabled);
       _host.refresh();
       if (enabled) _host.followPreferred();
-      _setFailure(null);
+      _failure.clear();
       _recovery.reset();
       return !enabled || revokes == _revokes;
     } catch (e, stack) {
+      if (!identical(room, _host.room())) {
+        AppLog.swallowed(
+            LogTag.voice, 'A publish of an earlier call', e, stack);
+        return false;
+      }
       reportFailure(LogTag.voice, 'turn the microphone on or off', e, stack);
       // A later ask stands; putting this one's old intent back would undo it.
       if (ask == _asks) _wanted = intent;
       if (ask == _asks && !enabled) _mutedRestart.muteFailed();
       if (enabled && mic.hasTrack) release.onMuted();
       if (enabled && revokes == _revokes) {
-        unawaited(noteFailure(classifyMicFailure(e)));
+        unawaited(_failure.note(classifyMicFailure(e)));
       }
       _host.noteError(e);
       _host.refresh();
@@ -317,7 +314,7 @@ class VoiceMicRecovery {
     if (_host.state() == VoiceSessionState.connecting) {
       _askedWhileConnecting = false;
     }
-    _setFailure(null);
+    _failure.clear();
     _recovery.reset();
     return _close();
   }
@@ -489,7 +486,7 @@ class VoiceMicRecovery {
     _follow.stop();
     _recovery.reset();
     _watchdog.reset();
-    _setFailure(null);
+    _failure.clear();
   }
 
   /// A mic that would not open at join (permission, a device that was not ready)
@@ -551,7 +548,7 @@ class VoiceMicRecovery {
     await _micLevels.cancel();
     await _follow.dispose();
     await _statuses.close();
-    await _failures.close();
+    await _failure.dispose();
     await fallback.dispose();
   }
 }

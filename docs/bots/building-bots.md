@@ -8,11 +8,13 @@ If you can make an HTTP request and open a WebSocket, you can write a bot.
 
 See `docs/decisions/0028-bot-accounts.md` for why it is built this way.
 
+To run one of ours instead of writing one, see [adding-a-bot.md](adding-a-bot.md).
+
 Not sure whether your idea is a bot or a module? See `docs/decisions/0035-module-or-bot.md`.
 
 ## Getting a token
 
-Space settings -> Bots, as somebody holding MANAGE_SERVER.
+Space settings -> Modules and bots -> Bots, as somebody holding MANAGE_SERVER.
 Give it a username - the same rules a person's follows, so the bot is mentionable the same way - and you get a token starting `slimbot_`.
 
 **The token is shown once.** The server keeps only a hash of it, so it cannot be shown again.
@@ -41,14 +43,15 @@ Authorization: Bearer slimbot_...
 ```
 
 Call `GET /me` first. It returns the bot's own id and its effective base permissions, which is the cheapest way to confirm the token works and to learn the id you will need to avoid answering yourself.
-`GET /me` also lists the bot's roles (`roles`, `role_ids`, `role_colors`), the same fields `GET /users/{userId}` gives for anyone.
+`GET /me` also lists the bot's roles (`roles`, `role_ids`, `role_colors`, `role_colors_rgb`), the same fields `GET /users/{userId}` gives for anyone.
 `GET /members/{userId}` is an alias of `GET /users/{userId}`.
 `GET /me/permissions` returns the bitmask plus `names`, the name of every set bit, so a client needs no bit table; add `?channel_id=` to resolve them in one channel (a channel you cannot view reads as zero).
 `PUT /me/nickname` with `{"nickname": "..."}` sets the bot's own space-local name and `DELETE /me/nickname` clears it; both need the `change_nickname` permission, which `@everyone` holds by default.
 `POST /me/avatar` and `POST /me/banner` take the raw picture bytes (at most 2 MiB and 4096 pixels on a side; an avatar is a still picture, a banner may be a gif), and `DELETE` on the same paths removes it.
+`POST /me/call-tile-picture` takes a picture for the bot's tile in calls under a banner's limits, and `DELETE` removes it.
 `PATCH /me` with `profile_color_rgb` sets the colour behind a card with no banner.
-The same call takes `profile_ring` (the ring around the picture on the card), `call_tile` (`banner`, `color` or `plain`, what the bot's tile stands on in a call) and `call_tile_rgb`.
-Whoever manages the bot can set the same picture and banner in Space settings, and the last upload wins, so upload only when your file has changed rather than at every start.
+The same call takes `profile_ring` (the ring around the picture on the card), `call_tile` (`banner`, `picture`, `color` or `plain`, what the bot's tile stands on in a call) and `call_tile_rgb`.
+Whoever manages the bot can set the same pictures in Space settings, and the last upload wins, so upload only when your file has changed rather than at every start.
 The account's own name stays in `account_display_name`.
 
 **Send a real `User-Agent`.** A deployment behind a CDN may refuse a default library user-agent before the request ever reaches slim-m, and what you get back is that CDN's 403 rather than anything from the API.
@@ -661,7 +664,7 @@ Each one's readme says what it deliberately leaves out, which is usually the mor
 
 ## Where a bot should live
 
-Your own repository, deployed however you like.
+Your own repository, deployed however you like; [adding-a-bot.md](adding-a-bot.md#your-own-program) has a small container image for it.
 A bot is an ordinary program that holds a credential; it does not go in the Space, and slim-m never runs it.
 
 That is the difference between a bot and a **module**.

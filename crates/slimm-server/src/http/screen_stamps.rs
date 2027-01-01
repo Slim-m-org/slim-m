@@ -20,6 +20,7 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, SCREEN_STAMP};
 use super::messages::parse_uuid;
 use super::new_account::{self, Act};
+use crate::arrange::Arrange as _;
 use crate::hub::{
     CanvasEvent, Event, ScreenAnnotationEvent, ScreenAnnotationKind, Stamp, StampContent,
 };
@@ -210,7 +211,7 @@ async fn sharing_call_audience(
         .map(|p| p.user_id)
         .filter(|user| *user != sender)
         .collect();
-    audience.sort_unstable();
+    audience.arrange();
     audience.dedup();
     Ok(audience)
 }

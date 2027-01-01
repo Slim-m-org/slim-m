@@ -75,3 +75,26 @@ PUT /channels/{channelId}/messages/{messageId}/components added the new `success
 GET /search/messages added the new `success` enum value to the `items/components/items/buttons/items/style` response property for the response status `200`
 POST /sync added the new `success` enum value to the `scopes/items/messages/items/components/items/buttons/items/style` response property for the response status `200`
 GET /invite/{code} removed the media type `application/json` for the response with the status `429`
+POST /bots/{botId}/avatar added the new `picture` enum value to the `call_tile` response property for the response status `200`
+POST /bots/{botId}/banner added the new `picture` enum value to the `call_tile` response property for the response status `200`
+GET /dms added the new `picture` enum value to the `items/group/members/items/call_tile` response property for the response status `200`
+GET /dms added the new `picture` enum value to the `items/user/call_tile` response property for the response status `200`
+POST /dms/groups added the new `picture` enum value to the `group/members/items/call_tile` response property for the response status `200`
+POST /dms/groups added the new `picture` enum value to the `group/members/items/call_tile` response property for the response status `201`
+POST /dms/groups added the new `picture` enum value to the `user/call_tile` response property for the response status `200`
+POST /dms/groups added the new `picture` enum value to the `user/call_tile` response property for the response status `201`
+PATCH /dms/groups/{channelId} added the new `picture` enum value to the `group/members/items/call_tile` response property for the response status `200`
+PATCH /dms/groups/{channelId} added the new `picture` enum value to the `user/call_tile` response property for the response status `200`
+POST /dms/groups/{channelId}/members added the new `picture` enum value to the `group/members/items/call_tile` response property for the response status `200`
+POST /dms/groups/{channelId}/members added the new `picture` enum value to the `user/call_tile` response property for the response status `200`
+POST /dms/{userId} added the new `picture` enum value to the `group/members/items/call_tile` response property for the response status `200`
+POST /dms/{userId} added the new `picture` enum value to the `user/call_tile` response property for the response status `200`
+GET /imported-people added the new `picture` enum value to the `items/call_tile` response property for the response status `200`
+GET /me added the new `picture` enum value to the `call_tile` response property for the response status `200`
+PATCH /me added the new `picture` enum value to the `call_tile` response property for the response status `200`
+POST /me/avatar added the new `picture` enum value to the `call_tile` response property for the response status `200`
+POST /me/banner added the new `picture` enum value to the `call_tile` response property for the response status `200`
+GET /members added the new `picture` enum value to the `items/call_tile` response property for the response status `200`
+GET /members/{userId} added the new `picture` enum value to the `call_tile` response property for the response status `200`
+GET /users added the new `picture` enum value to the `items/call_tile` response property for the response status `200`
+GET /users/{userId} added the new `picture` enum value to the `call_tile` response property for the response status `200`

@@ -17,6 +17,7 @@ import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/routing/call_press.dart';
 import 'package:slimm_app/src/features/settings/providers/notification_sound_controller.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
@@ -152,6 +153,8 @@ Future<void> teardown(
 /// the shell exactly as `router.dart` does.
 GoRouter testRouter(String location) => GoRouter(
   initialLocation: location,
+  // Tests start on a call page as after a press on its row; a real app start carries none.
+  initialExtra: CallPress(),
   routes: [
     ShellRoute(
       builder: (context, state, child) => HomeShell(child: child),

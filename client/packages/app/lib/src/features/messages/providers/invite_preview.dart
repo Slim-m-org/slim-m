@@ -8,9 +8,11 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
+import '../../../external_link.dart';
 import '../../../invite_link.dart';
 import '../../../invite_pending.dart';
 import '../../../providers/providers.dart';
@@ -145,3 +147,29 @@ final inviteEmbedActionProvider =
         ), showJoin: showJoinFlow);
       },
     );
+
+/// Opens a link somebody wrote: an invite in this app where it can be, anything else in the browser.
+void openWrittenLink(WidgetRef ref, String url) {
+  if (!_openInviteHere(ref, url)) unawaited(openExternalHttpUrl(url));
+}
+
+/// Opens [url] in this app if it is an invite to a server known to be a Space; false leaves it to the browser.
+///
+/// Other services shape their invites the same way, so the address alone is no proof:
+/// there has to be an account here, or a card that has already shown the Space.
+/// The web client always leaves it, because the invite's page offers the app and the web.
+bool _openInviteHere(WidgetRef ref, String url) {
+  final invite = kIsWeb ? null : parseInviteLink(url);
+  final key = invite == null ? null : inviteEmbedKey(invite);
+  if (key == null) return false;
+  final isSpace =
+      ref.read(inviteEmbedMemberProvider(key.origin)) ||
+      (ref.read(inviteMayLoadProvider(key)) &&
+          ref.read(invitePreviewProvider(key)).valueOrNull
+              is UsableInvitePreview);
+  if (!isSpace) return false;
+  unawaited(
+    ref.read(inviteEmbedActionProvider)(Uri.parse(key.origin), key.code),
+  );
+  return true;
+}

@@ -2,6 +2,7 @@
 //! What a layout hides, and what is said where all of it is hidden or a picture.
 
 use super::{Picture, Piece, in_order};
+use crate::arrange::Arrange as _;
 
 pub(super) fn is_covered(piece: &Piece) -> bool {
     matches!(piece, Piece::Container { spoiler: true, .. })
@@ -21,7 +22,7 @@ pub fn covered_files(layout: &[Piece]) -> Vec<String> {
         .filter(|(id, _)| !shown(id))
         .map(|(id, _)| (*id).to_owned())
         .collect();
-    covered.sort_unstable();
+    covered.arrange();
     covered.dedup();
     covered
 }

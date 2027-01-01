@@ -24,6 +24,7 @@ class CallDiagnostics {
   DateTime? _endedAt;
   String? _minuteLine;
   String? _effectsLine;
+  List<String> _audioFacts = const [];
   TransportStats? _transport;
   final _healthSummary = <String>[];
   final _statsLines = <String, String>{};
@@ -45,6 +46,7 @@ class CallDiagnostics {
     _endedAt = null;
     _minuteLine = null;
     _effectsLine = null;
+    _audioFacts = const [];
     _transport = null;
     _healthSummary.clear();
     _statsLines.clear();
@@ -77,6 +79,9 @@ class CallDiagnostics {
       _healthSummary.add(line);
     }
   }
+
+  /// The latest audio facts block; see `VoiceAudioFacts`.
+  void noteAudioFacts(List<String> lines) => _audioFacts = lines;
 
   /// The Windows effects line read at call start; see [windowsMicEffectsLine].
   void noteEffectsLine(String line) => _effectsLine = line;
@@ -121,6 +126,7 @@ class CallDiagnostics {
       '',
       'Audio',
       if (_effectsLine != null) _effectsLine!,
+      ..._audioFacts,
       _minuteLine ?? 'No once-a-minute audio line yet.',
       ..._healthSummary,
       '',

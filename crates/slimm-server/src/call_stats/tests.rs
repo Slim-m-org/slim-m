@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 use super::*;
+use crate::time_zones::time_zone;
 
 fn ms(stamp: &str) -> i64 {
     stamp.parse::<Timestamp>().unwrap().as_millisecond()
@@ -23,7 +24,7 @@ fn line<'a>(
 }
 
 fn tally(zone: &str, lines: &[StatLine<'_>]) -> Tally {
-    let mut tally = Tally::new(TimeZone::get(zone).unwrap());
+    let mut tally = Tally::new(time_zone(zone).unwrap());
     lines.iter().for_each(|l| tally.add(l));
     tally
 }

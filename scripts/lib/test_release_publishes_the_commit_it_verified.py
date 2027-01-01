@@ -14,6 +14,7 @@ from test_windows_builds_do_not_run_under_bash import jobs, steps
 
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 RELEASE = (WORKFLOWS / "release.yml").read_text()
+SERVER_IMAGE = (WORKFLOWS.parent / "actions" / "release-server-image" / "action.yml").read_text()
 REF = re.compile(r"^\s+ref:\s*\$\{\{\s*needs\.release-please\.outputs\.(server|client)_ref\s*\}\}\s*$", re.M)
 VERIFY_NEEDS = re.compile(r"needs:\s*\[[^\]]*verify-(server|client)-ci")
 REUSABLE_PUBLISH = ("web-image.yml", "server-binaries.yml", "client-web-release.yml")
@@ -60,6 +61,7 @@ class ReleasePublishesTheCommitItVerifiedTest(unittest.TestCase):
 
     def test_release_never_labels_a_build_with_github_sha(self):
         self.assertEqual(sha_uses(RELEASE), [])
+        self.assertEqual(sha_uses(SERVER_IMAGE), [])
 
     def test_the_reusable_workflows_use_their_ref_input(self):
         for name in REUSABLE_PUBLISH:

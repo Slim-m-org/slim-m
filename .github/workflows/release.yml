@@ -96,7 +96,7 @@ jobs:
       ref: ${{ needs.release-please.outputs.server_tag }}
       required_checks: "analyze, format check|test and web build|logic tests compiled to javascript (chrome)|breaking-change gate (additive-only, push to main)"
 
-  # Requires client-ci, client-ios-ci, hygiene and the license gate to have
+  # Requires client-ci, client-ios-ci's registration check, hygiene and the license gate to have
   # passed on this exact commit before any client publish job runs.
   verify-client-ci:
     needs: [release-please]
@@ -108,7 +108,15 @@ jobs:
     uses: ./.github/workflows/verify-release-checks.yml
     with:
       ref: ${{ needs.release-please.outputs.client_tag }}
-      required_checks: "analyze, format check|test and web build|linux desktop compiles|linux desktop shell smoke (Xvfb)|ios unit tests (callkit invariant)|ios sources are registered in project.pbxproj|hygiene|pub dependency licenses|breaking-change gate (additive-only, push to main)"
+      required_checks: "analyze, format check|test and web build|linux desktop compiles|linux desktop shell smoke (Xvfb)|ios sources are registered in project.pbxproj|hygiene|pub dependency licenses|breaking-change gate (additive-only, push to main)"
+
+  # The iOS unit test holds back ios-testflight alone: no other client build contains CallKit, and a Mac runner can be hours late.
+  verify-client-ios:
+    needs: [release-please]
+    if: (needs.release-please.result == 'success' && needs.release-please.outputs.client_released == 'true') || startsWith(github.ref, 'refs/tags/client-v')
+    permissions: {checks: read, contents: read}
+    uses: ./.github/workflows/verify-release-checks.yml
+    with: {ref: "${{ needs.release-please.outputs.client_tag }}", required_checks: "ios unit tests (callkit invariant)|breaking-change gate (additive-only, push to main)"}
 
   # One single-arch image per architecture, built on a NATIVE runner and pushed
   # to GHCR by digest. No QEMU, and no stored key material. See docs/ci.md.
@@ -124,7 +132,7 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     environment: release
     permissions:
       contents: read
@@ -135,33 +143,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.release-please.outputs.server_ref }}
-      - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4
-      - uses: docker/login-action@abd2ef45e78c5afb21d64d4ca52ee8550d9572c7 # v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
-        id: build
-        with:
-          context: .
-          file: docker/server.Dockerfile
-          platforms: linux/${{ matrix.arch }}
-          build-args: SLIMM_BUILD_ID=${{ needs.release-please.outputs.server_ref }}
-          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true # by digest; the merge job tags it
-          sbom: true
-          provenance: mode=max
-
-      - name: export digest
-        run: |
-          mkdir -p /tmp/digests
-          echo "${{ steps.build.outputs.digest }}" > "/tmp/digests/${{ matrix.arch }}"
-
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: server-image-digest-${{ matrix.arch }}
-          path: /tmp/digests/${{ matrix.arch }}
-          if-no-files-found: error
+      - uses: ./.github/actions/release-server-image
+        with: {mode: build, arch: "${{ matrix.arch }}", ref: "${{ needs.release-please.outputs.server_ref }}", github_token: "${{ secrets.GITHUB_TOKEN }}"}
       - uses: ./.github/actions/release-supervisor-image
         with: {mode: build, arch: "${{ matrix.arch }}"}
 
@@ -184,50 +167,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.release-please.outputs.server_ref }}
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          pattern: server-image-digest-*
-          path: /tmp/digests
-          merge-multiple: true
-          if-no-files-found: error
-      - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4
-      - uses: docker/login-action@abd2ef45e78c5afb21d64d4ca52ee8550d9572c7 # v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: decide whether :latest may move
-        id: latest
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        # Both must agree: no newer version on GHCR, and no server change on main past this release (main-builds owns :latest then).
-        run: |
-          newest="$(bash scripts/decide-latest-tag.sh "$IMAGE" "${{ needs.release-please.outputs.server_version }}")"
-          git fetch --no-tags --depth=1 origin main
-          current="$(bash scripts/release-latest-allowed.sh HEAD FETCH_HEAD)"
-          if [ "$newest" = "true" ] && [ "$current" = "true" ]; then move=true; else move=false; fi
-          echo "move=$move" >> "$GITHUB_OUTPUT"
-      - name: create and inspect manifest
-        id: manifest
-        run: |
-          version="${{ needs.release-please.outputs.server_version }}"
-          refs=()
-          for f in /tmp/digests/*; do refs+=("${IMAGE}@$(cat "$f")"); done
-          tags=(-t "${IMAGE}:${version}" -t "${IMAGE}:sha-${{ needs.release-please.outputs.server_ref }}")
-          if [ "${{ steps.latest.outputs.move }}" = "true" ]; then tags+=(-t "${IMAGE}:latest"); fi
-          docker buildx imagetools create "${tags[@]}" "${refs[@]}"
-          digest="$(docker buildx imagetools inspect "${IMAGE}:${version}" --format '{{json .Manifest.Digest}}' | tr -d '"')"
-          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
-
-      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
-
-      # Sign the manifest-list digest, which covers both arch images and every
-      # tag that resolves to it.
-      - name: cosign sign (keyless)
-        run: cosign sign --yes "${IMAGE}@${{ steps.manifest.outputs.digest }}"
+      - uses: ./.github/actions/release-server-image
+        with: {mode: merge, ref: "${{ needs.release-please.outputs.server_ref }}", version: "${{ needs.release-please.outputs.server_version }}", github_token: "${{ secrets.GITHUB_TOKEN }}"}
+        id: image
       - uses: ./.github/actions/release-supervisor-image
-        with: {mode: merge, tags: "${{ needs.release-please.outputs.server_version }}\nsha-${{ needs.release-please.outputs.server_ref }}\n${{ steps.latest.outputs.move == 'true' && 'latest' || '' }}"}
+        with: {mode: merge, tags: "${{ needs.release-please.outputs.server_version }}\nsha-${{ needs.release-please.outputs.server_ref }}\n${{ steps.image.outputs.latest == 'true' && 'latest' || '' }}"}
 
   # The web bundle under the server's version, so SLIMM_VERSION pins both images (decision 0025); never moves latest.
   web-image:
@@ -272,6 +216,16 @@ jobs:
       ref: ${{ needs.release-please.outputs.server_ref }}
       version: ${{ needs.release-please.outputs.server_version }}
 
+  # The optional video transcoder under the server's version, because the two speak one protocol; never moves latest.
+  video-transcoder-image:
+    needs: [release-please, server-image-merge, verify-server-ci]
+    if: needs.server-image-merge.result == 'success' && needs.verify-server-ci.result == 'success'
+    uses: ./.github/workflows/video-transcoder-image.yml
+    permissions: {contents: read, packages: write, id-token: write}
+    with:
+      ref: ${{ needs.release-please.outputs.server_ref }}
+      version: ${{ needs.release-please.outputs.server_version }}
+
   # Static musl binaries for direct download, built per arch into artifacts and
   # aggregated by server-release-assets.
   server-binaries:
@@ -311,7 +265,7 @@ jobs:
 
   # Takes the pre-release mark off once all a self-hoster pulls is up. No `if:` on purpose: one would let a failed build through.
   server-release-ready:
-    needs: [release-please, server-image-merge, web-image, backup-image, voice-bridge-image, server-release-assets]
+    needs: [release-please, server-image-merge, web-image, backup-image, voice-bridge-image, video-transcoder-image, server-release-assets]
     permissions: {contents: write}
     uses: ./.github/workflows/server-release-ready.yml
     with: {tag: "${{ needs.release-please.outputs.server_tag }}"}
@@ -509,8 +463,8 @@ jobs:
   # Signed ipa to TestFlight, reviewer-gated. Inert without its six secrets: it
   # warns and stops rather than faking an upload. See docs/ci.md.
   ios-testflight:
-    needs: [release-please, verify-client-ci]
-    if: needs.verify-client-ci.result == 'success'
+    needs: [release-please, verify-client-ci, verify-client-ios]
+    if: needs.verify-client-ci.result == 'success' && needs.verify-client-ios.result == 'success'
     runs-on: xcode-27
     timeout-minutes: 60
     environment: testflight

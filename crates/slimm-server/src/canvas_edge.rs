@@ -144,7 +144,7 @@ pub fn check_edge_props(props: &Value) -> Result<(), &'static str> {
     if let Some(color) = props.get("color")
         && !color.as_str().is_some_and(crate::canvas_text::is_colour)
     {
-        return Err("props.color is not a colour key or #rrggbb");
+        return Err("props.color is not a color key or #rrggbb");
     }
     if let Some(label) = props.get("label") {
         check_label(label.as_str().ok_or("props.label must be text")?)?;
@@ -221,7 +221,7 @@ mod tests {
             json!({ "from": ok, "to": { "x": 1.0, "y": 1.0, "object_id": B } }),
             json!({ "from": ok, "to": attached(B), "text": "hi" }),
             json!({ "from": ok, "to": attached(B), "arrow": "start" }),
-            json!({ "from": ok, "to": attached(B), "color": "not a colour" }),
+            json!({ "from": ok, "to": attached(B), "color": "not a color" }),
         ] {
             assert!(check_edge_props(&bad).is_err(), "{bad}");
         }

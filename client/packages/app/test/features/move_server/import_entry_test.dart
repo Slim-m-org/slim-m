@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Where "Import a server" is offered: to a new Space by its setup and owner
-/// list, and in Space settings only once an import exists.
+/// list, and to every owner on Import and export, which says there is a copy
+/// once there is one.
 library;
 
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ import 'package:slimm_app/src/features/admin_setup/widgets/owner_checklist.dart'
 import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
 import 'package:slimm_app/src/features/members/providers/member_presence.dart';
 import 'package:slimm_app/src/features/move_server/providers/move_server_news.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/import_export_pane.dart';
 import 'package:slimm_app/src/features/settings/screens/space_settings_screen.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
@@ -26,7 +28,7 @@ import '../admin_setup/admin_setup_harness.dart';
 import 'move_server_harness.dart';
 
 const _name = 'Import a server';
-const _result = ValueKey('settings-result-move-server-$_name');
+const _result = ValueKey('settings-result-import-export-$_name');
 const _sentence = 'Import a server when a Space is new.';
 
 final _owner = roleLadderProvider.overrideWithValue(
@@ -34,7 +36,7 @@ final _owner = roleLadderProvider.overrideWithValue(
 );
 
 final _moveRoute = GoRoute(
-  path: Routes.adminMoveServer,
+  path: Routes.spaceSettings,
   builder: (_, _) => const Scaffold(body: Text('import-page')),
 );
 
@@ -73,7 +75,6 @@ Future<MoveWorld> _pumpSettings(
               path: Routes.spaceSettings,
               builder: (_, _) => const SpaceSettingsScreen(),
             ),
-            _moveRoute,
           ],
         ),
       ),
@@ -81,6 +82,11 @@ Future<MoveWorld> _pumpSettings(
   );
   await settle(tester);
   return world;
+}
+
+Future<void> _openPage(WidgetTester tester) async {
+  await tester.tap(find.text('Import and export'));
+  await settle(tester);
 }
 
 Future<void> _search(WidgetTester tester, String words) async {
@@ -124,28 +130,43 @@ void main() {
     );
   });
 
-  testWidgets('a Space without an import has no row', (tester) async {
-    await _pumpSettings(tester, (_) {});
-    expect(find.text('Customize'), findsOneWidget);
-    expect(find.text(_name), findsNothing);
-  });
+  for (final (what, arrange) in <(String, void Function(MoveWorld))>[
+    ('a Space without an import', (_) {}),
+    ('a server that does not answer', (world) => world.readFault = 500),
+  ]) {
+    testWidgets('$what offers to import one', (tester) async {
+      await _pumpSettings(tester, arrange);
+      await _openPage(tester);
+      expect(find.text(_name), findsOneWidget);
+      expect(find.text(copiedServerTitle), findsNothing);
+    });
+  }
+  for (final state in ['running', 'paused']) {
+    testWidgets('nothing offers to import while a copy is $state', (
+      tester,
+    ) async {
+      await _pumpSettings(tester, (world) => world.import = importJson(state));
+      await _openPage(tester);
+      expect(find.text(_name), findsNothing);
+      expect(find.text(copiedServerTitle), findsOneWidget);
+      await _search(tester, 'import');
+      expect(find.byKey(_result), findsNothing);
+    });
+  }
 
-  testWidgets('a server that does not answer leaves the row out', (
-    tester,
-  ) async {
-    await _pumpSettings(tester, (world) => world.readFault = 500);
-    expect(find.text(_name), findsNothing);
-    expect(find.text('Try again'), findsNothing);
-  });
-
-  testWidgets('a Space with an import has the row', (tester) async {
+  testWidgets('a Space with an import names the copy', (tester) async {
     await _pumpSettings(
       tester,
       (world) => world
         ..import = importJson('done')
         ..copied = copiedJson(),
     );
-    expect(find.text(_name), findsOneWidget);
+    await _openPage(tester);
+    expect(find.text(_name), findsNothing);
+    await tester.tap(find.text(copiedServerTitle));
+    await settle(tester);
+    expect(find.text('Copy again'), findsOneWidget);
+    expect(find.byTooltip('Back to Import and export'), findsOneWidget);
   });
 
   for (final words in ['import', 'discord', 'slack', 'move']) {
@@ -154,47 +175,25 @@ void main() {
       await _search(tester, words);
       await tester.tap(find.byKey(_result));
       await settle(tester);
-      expect(find.text('Your Discord bot'), findsOneWidget);
-      expect(find.text(_name), findsOneWidget, reason: 'the heading, no row');
-    });
-
-    testWidgets('a Space in use finds nothing for "$words"', (tester) async {
-      await _pumpSettings(tester, others: 1, (_) {});
-      await _search(tester, words);
-      expect(find.byKey(_result), findsNothing);
+      expect(find.text(_name), findsOneWidget);
     });
   }
 
-  testWidgets('with an import, search finds it', (tester) async {
-    await _pumpSettings(
-      tester,
-      (world) => world
-        ..import = importJson('done')
-        ..copied = copiedJson(),
-    );
-    await _search(tester, 'import');
-    await tester.tap(find.byKey(_result));
-    await settle(tester);
-    expect(find.text('Copy again'), findsOneWidget);
-  });
-
-  testWidgets('a removal that ends keeps the page and drops the row', (
-    tester,
-  ) async {
+  testWidgets('a removal that ends keeps the page open', (tester) async {
     final world = await _pumpSettings(tester, (world) {
       world
         ..import = importJson('done')
         ..copied = copiedJson()
         ..removal = removalJson();
     });
-    await tester.tap(find.text(_name));
+    await _openPage(tester);
+    await tester.tap(find.text(copiedServerTitle));
     await settle(tester);
     world
       ..copied = null
       ..removal = removalJson(finishedAt: 5);
     await tester.pump(const Duration(seconds: 3));
     await settle(tester);
-    expect(find.text(_name), findsOneWidget, reason: 'the heading, no row');
     expect(find.text('Your Discord bot'), findsNothing);
     expect(find.text('Copy again'), findsOneWidget);
   });

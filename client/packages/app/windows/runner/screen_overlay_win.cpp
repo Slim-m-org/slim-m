@@ -1,9 +1,9 @@
 #include "screen_overlay_win.h"
 
 #include "screen_overlay_win_capture.h"
+#include "screen_overlay_win_marks.h"
 #include "screen_overlay_win_panel.h"
 #include "screen_overlay_win_png.h"
-#include "screen_overlay_win_stamps.h"
 #include "screen_overlay_win_target.h"
 #include "main_window_identity.h"
 
@@ -30,9 +30,6 @@ constexpr wchar_t kClassName[] = L"SlimmScreenOverlayWindow";
 constexpr wchar_t kWindowTitle[] = L"slim-m screen overlay";
 // Documented under ITaskbarList2::MarkFullscreenWindow: set before showing, the shell never treats the window as full screen.
 constexpr wchar_t kNonRudeProp[] = L"NonRudeHWND";
-constexpr double kNoteRadius = 6;
-constexpr double kNotePad = 8;
-constexpr double kNoteMaxWidth = 260;
 // Adding a monitor sends a burst of changes; Dart hears once the burst is over.
 constexpr UINT kDisplaysSettleMs = 250;
 // An application share looks for its windows this often too.
@@ -102,75 +99,6 @@ std::vector<Monitor> Monitors() {
   return monitors;
 }
 
-Gdiplus::Color ColorOf(uint32_t argb, double alpha) {
-  double a = alpha * static_cast<double>((argb >> 24) & 0xFF);
-  return Gdiplus::Color(static_cast<BYTE>(std::clamp(a, 0.0, 255.0)),
-                        static_cast<BYTE>((argb >> 16) & 0xFF),
-                        static_cast<BYTE>((argb >> 8) & 0xFF),
-                        static_cast<BYTE>(argb & 0xFF));
-}
-
-void DrawStroke(Gdiplus::Graphics& g, const Shape& s, double w, double h, double scale) {
-  if (s.points.size() < 4) return;
-  Gdiplus::Pen pen(ColorOf(s.argb, s.alpha), static_cast<Gdiplus::REAL>(s.width * scale));
-  pen.SetLineCap(Gdiplus::LineCapRound, Gdiplus::LineCapRound, Gdiplus::DashCapRound);
-  pen.SetLineJoin(Gdiplus::LineJoinRound);
-  std::vector<Gdiplus::PointF> pts;
-  for (size_t i = 0; i + 1 < s.points.size(); i += 2) {
-    pts.emplace_back(static_cast<Gdiplus::REAL>(s.points[i] * w),
-                     static_cast<Gdiplus::REAL>(s.points[i + 1] * h));
-  }
-  g.DrawLines(&pen, pts.data(), static_cast<INT>(pts.size()));
-}
-
-void DrawEllipse(Gdiplus::Graphics& g, const Shape& s, double w, double h, double scale) {
-  if (s.points.size() != 4) return;
-  double x0 = std::min(s.points[0], s.points[2]) * w;
-  double x1 = std::max(s.points[0], s.points[2]) * w;
-  double y0 = std::min(s.points[1], s.points[3]) * h;
-  double y1 = std::max(s.points[1], s.points[3]) * h;
-  if (x1 - x0 < 1 || y1 - y0 < 1) return;
-  Gdiplus::Pen pen(ColorOf(s.argb, s.alpha), static_cast<Gdiplus::REAL>(s.width * scale));
-  g.DrawEllipse(&pen, static_cast<Gdiplus::REAL>(x0), static_cast<Gdiplus::REAL>(y0),
-                static_cast<Gdiplus::REAL>(x1 - x0), static_cast<Gdiplus::REAL>(y1 - y0));
-}
-
-void AddRoundedRect(Gdiplus::GraphicsPath& path, double x, double y, double w,
-                    double h, double r) {
-  const Gdiplus::REAL d = static_cast<Gdiplus::REAL>(r * 2);
-  const Gdiplus::REAL fx = static_cast<Gdiplus::REAL>(x);
-  const Gdiplus::REAL fy = static_cast<Gdiplus::REAL>(y);
-  const Gdiplus::REAL fw = static_cast<Gdiplus::REAL>(w);
-  const Gdiplus::REAL fh = static_cast<Gdiplus::REAL>(h);
-  path.AddArc(fx, fy, d, d, 180, 90);
-  path.AddArc(fx + fw - d, fy, d, d, 270, 90);
-  path.AddArc(fx + fw - d, fy + fh - d, d, d, 0, 90);
-  path.AddArc(fx, fy + fh - d, d, d, 90, 90);
-  path.CloseFigure();
-}
-
-void DrawNote(Gdiplus::Graphics& g, const Shape& s, double w, double h, double scale) {
-  if (s.points.size() != 2 || s.text.empty()) return;
-  Gdiplus::FontFamily family(L"Segoe UI");
-  Gdiplus::Font font(&family, static_cast<Gdiplus::REAL>(13 * scale), Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
-  Gdiplus::RectF limit(0, 0, static_cast<Gdiplus::REAL>(kNoteMaxWidth * scale), 0);
-  Gdiplus::RectF bounds;
-  g.MeasureString(s.text.c_str(), -1, &font, limit, &bounds);
-  double bw = bounds.Width + 2 * kNotePad * scale;
-  double bh = bounds.Height + 2 * kNotePad * scale;
-  double x = std::max(0.0, std::min(s.points[0] * w, w - bw));
-  double y = std::max(0.0, std::min(s.points[1] * h, h - bh));
-  Gdiplus::GraphicsPath path;
-  AddRoundedRect(path, x, y, bw, bh, kNoteRadius * scale);
-  Gdiplus::SolidBrush fill(ColorOf(s.argb, s.alpha));
-  g.FillPath(&fill, &path);
-  Gdiplus::SolidBrush ink(ColorOf(0xFF1A1A1A, s.alpha));
-  Gdiplus::RectF at(static_cast<Gdiplus::REAL>(x + kNotePad * scale),
-                    static_cast<Gdiplus::REAL>(y + kNotePad * scale),
-                    static_cast<Gdiplus::REAL>(kNoteMaxWidth * scale), 0);
-  g.DrawString(s.text.c_str(), -1, &font, at, nullptr, &ink);
-}
-
 void ReleaseSurface(Layer& layer) {
   if (layer.surface_dc != nullptr) {
     SelectObject(layer.surface_dc, layer.surface_previous);
@@ -237,14 +165,7 @@ void Present(Layer& layer, Content content) {
     const double scale = dpi > 0 ? dpi / 96.0 : 1.0;
     if (content == Content::kShapes) {
       ClipCovered(g);
-      for (const Shape& s : g_shapes) {
-        switch (s.kind) {
-          case Shape::Kind::kStroke: DrawStroke(g, s, layer.width, layer.height, scale); break;
-          case Shape::Kind::kEllipse: DrawEllipse(g, s, layer.width, layer.height, scale); break;
-          case Shape::Kind::kNote: DrawNote(g, s, layer.width, layer.height, scale); break;
-          case Shape::Kind::kStamp: DrawStamp(g, s, layer.width, layer.height); break;
-        }
-      }
+      DrawShapes(g, g_shapes, layer.width, layer.height, scale);
     } else if (g_panel.present) {
       DrawPanel(g, g_panel, layer.width, layer.height, scale);
     }
@@ -541,6 +462,8 @@ int AppMonitor() {
 void SetDisplaysChangedHandler(std::function<void()> handler) {
   g_displays_changed = std::move(handler);
 }
+
+void NoteDisplaysChanged() { ScheduleDisplaysChanged(); }
 
 void Hide() {
   StopFollowing();

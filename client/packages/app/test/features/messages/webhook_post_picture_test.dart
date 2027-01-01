@@ -140,6 +140,33 @@ void main() {
     expect((tester.getRect(leading), tester.getRect(header)), places);
   });
 
+  testWidgets(
+    'a post of a copied webhook never borrows the picture of another',
+    (tester) async {
+      const hook = api.UserProfile(
+        id: 'author-1',
+        username: 'bridge',
+        displayName: 'Bridge',
+        createdAt: 0,
+        avatarUpdatedAt: 7,
+        isImported: true,
+        isWebhook: true,
+      );
+      final ofTheAccount = find.byWidgetPredicate(
+        (w) => w is UserAvatar && w.userId != null,
+      );
+      const bare = MessageExtras(webhookUsername: 'Mia');
+      await _pump(tester, _row(bare), hook);
+      expect(find.text('Mia'), findsOneWidget);
+      expect(find.text('M'), findsOneWidget);
+      expect(ofTheAccount, findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+      await _pump(tester, _row(bare), _author(isWebhook: true));
+      expect(ofTheAccount, findsOneWidget, reason: 'its own webhook has one');
+    },
+  );
+
   testWidgets('a member\'s message never takes a posted name or picture', (
     tester,
   ) async {

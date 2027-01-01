@@ -10,6 +10,18 @@ import 'package:slimm_app/src/features/channels/providers/channel_history.dart';
 import 'package:slimm_app/src/features/messages/providers/message_jump.dart';
 import 'package:slimm_app/src/features/messages/providers/retention_policy.dart';
 
+/// A jump that has just found its message.
+class _Arrived extends MessageJumpController {
+  _Arrived() : super(_NoRef()) {
+    state = const MessageJumpArrived('c1', 'm1', 7);
+  }
+
+  @override
+  MessageJumpState get state => super.state;
+}
+
+class _NoRef extends Fake implements Ref {}
+
 void main() {
   test('only a jump into the same channel counts as seeking', () {
     const seeking = MessageJumpSeeking('c1', 'm1', 1);
@@ -47,6 +59,22 @@ void main() {
       isNull,
     );
     expect(jumpNoticeFor(const MessageJumpIdle(), 'c1'), isNull);
+  });
+
+  test('a row that never turned up can be asked for again', () {
+    final jump = _Arrived();
+    addTearDown(jump.dispose);
+    jump.lose(7);
+    expect(jumpNoticeFor(jump.state, 'c1')?.retryable, isTrue);
+  });
+
+  test('a row hidden by a block cannot', () {
+    final jump = _Arrived();
+    addTearDown(jump.dispose);
+    jump.lose(7, blocked: true);
+    final notice = jumpNoticeFor(jump.state, 'c1')!;
+    expect(notice.text, contains('you blocked'));
+    expect(notice.retryable, isFalse);
   });
 
   test('the window widens to reach a held row, up to the ceiling', () {

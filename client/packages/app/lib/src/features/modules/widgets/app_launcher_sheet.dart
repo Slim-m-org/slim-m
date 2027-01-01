@@ -35,6 +35,7 @@ import '../../messages/providers/send_answer.dart';
 import '../../../providers/providers.dart';
 import '../../../routing/router.dart' show routerProvider;
 import '../../../routing/routes.dart';
+import '../../../routing/space_panes.dart';
 import '../providers/module_actions.dart';
 
 /// Launches [app] into [channelId]: posts the message, then applies it to the
@@ -230,7 +231,7 @@ Widget _emptyApps(
           ),
           onTap: () {
             Navigator.of(sheetContext).pop();
-            context.push(Routes.adminDock);
+            context.push(Routes.spaceSettingsPane(SpacePane.modules));
           },
         ),
     ],

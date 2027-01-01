@@ -56,3 +56,4 @@ export 'src/message_store.dart'
         hasMessageFromIn,
         interruptedSendReason;
 export 'src/rail_channel.dart' show railChannelsUnchanged;
+export 'src/message_store_saved.dart' show MessageStoreSaved;

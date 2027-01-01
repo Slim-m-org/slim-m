@@ -97,6 +97,7 @@ const FIELDS: &[(&str, &str)] = &[
     ("mentionable", "mentionable"),
     ("hoist", "hoist"),
     ("color", "color"),
+    ("color_rgb", "color"),
     ("afk_channel_id", "afk_channel_id"),
 ];
 
@@ -191,9 +192,7 @@ struct Told {
 }
 
 fn options<const N: usize>(all: [(&str, String); N]) -> BTreeMap<String, String> {
-    all.into_iter()
-        .map(|(key, value)| (key.to_owned(), value))
-        .collect()
+    crate::arrange::map_of(all.map(|(key, value)| (key.to_owned(), value)))
 }
 
 impl View {
@@ -434,5 +433,12 @@ fn changed_fields(detail: &Value) -> Vec<Change> {
         ("name", Some(name)) => Change::to("name", name),
         _ => Change::of(key),
     };
-    known.map(change).collect()
+    let mut changes = Vec::new();
+    for change in known.map(change) {
+        // Two fields here can be one there, as a colour and the nearest one beside it.
+        if !changes.contains(&change) {
+            changes.push(change);
+        }
+    }
+    changes
 }

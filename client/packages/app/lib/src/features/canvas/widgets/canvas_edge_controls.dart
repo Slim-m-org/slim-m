@@ -58,7 +58,7 @@ List<ControlOptionEntry> canvasEdgeControls({
   required ValueChanged<EdgeArrow> onArrow,
 }) => [
   ControlSwatchGroup(
-    heading: 'Colour',
+    heading: 'Color',
     swatches: canvasEdgeColourSwatches(
       context: context,
       ref: ref,

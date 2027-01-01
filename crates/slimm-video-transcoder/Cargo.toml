@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+# Its own workspace: nothing it needs may reach the server's build, whose size is a budget (decision 0180).
+[workspace]
+
+[package]
+name = "slimm-video-transcoder"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+license = "LicenseRef-PolyForm-Noncommercial-1.0.0"
+repository = "https://github.com/Slim-m-org/slim-m"
+description = "slim-m video transcoder: gets one video, gives a smaller one back, and keeps nothing"
+publish = false
+
+[dependencies]
+anyhow = "1"
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+futures-util = { version = "0.3", default-features = false }
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-util = { version = "0.7", features = ["io"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["ansi", "env-filter", "fmt"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

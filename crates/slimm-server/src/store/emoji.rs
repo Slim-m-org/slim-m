@@ -80,7 +80,7 @@ impl Store {
             r#"SELECT e.id AS "id!: EmojiId", e.name AS "name!",
                       e.sha256 AS "sha256!", e.uploader_id AS "uploader_id?: UserId",
                       e.created_at AS "created_at!",
-                      a.content_type = 'image/gif' AS "animated!: bool",
+                      (e.is_moving OR a.content_type = 'image/gif') AS "animated!: bool",
                       e.bot_id AS "bot_id?: UserId", e.bot_name
                FROM custom_emoji e JOIN attachments a ON a.sha256 = e.sha256
                ORDER BY e.created_at ASC, e.rowid ASC"#
@@ -96,7 +96,7 @@ impl Store {
             r#"SELECT e.id AS "id!: EmojiId", e.name AS "name!",
                       e.sha256 AS "sha256!", e.uploader_id AS "uploader_id?: UserId",
                       e.created_at AS "created_at!",
-                      a.content_type = 'image/gif' AS "animated!: bool",
+                      (e.is_moving OR a.content_type = 'image/gif') AS "animated!: bool",
                       e.bot_id AS "bot_id?: UserId", e.bot_name
                FROM custom_emoji e JOIN attachments a ON a.sha256 = e.sha256
                WHERE e.id = ?"#,
@@ -355,7 +355,10 @@ impl Store {
 
 /// Whether another emoji has this name, or had it until just now and its reactions still do.
 /// Those of bots are kept from the Space for good.
-async fn is_taken(conn: &mut sqlx::SqliteConnection, name: &str) -> Result<bool, sqlx::Error> {
+pub(super) async fn is_taken(
+    conn: &mut sqlx::SqliteConnection,
+    name: &str,
+) -> Result<bool, sqlx::Error> {
     if is_native_name(name) {
         return Ok(true);
     }

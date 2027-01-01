@@ -12,9 +12,9 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Value, json};
 use slimm_server::hub::{Event, Hub, VoiceRemovalReason};
-use slimm_server::ids::{ChannelId, UserId};
+use slimm_server::ids::{ChannelId, DeviceId, UserId};
 use slimm_server::store::{AfkAction, AfkSettings, Store};
-use slimm_server::voice::VoiceService;
+use slimm_server::voice::{VoiceDevice, VoiceService};
 use tokio::sync::broadcast::Receiver;
 use tower::ServiceExt;
 
@@ -24,6 +24,7 @@ use support::fake_sfu::{RecordingRoomService, spawn_sfu};
 
 mod encrypted;
 mod plan;
+mod stays_out;
 
 struct World {
     store: Store,
@@ -107,6 +108,11 @@ async fn a_silent_member_is_moved_to_the_afk_channel_after_the_timeout() {
     .await;
     let start = Instant::now();
     let user = seat(&w, lounge.id, start).await;
+    let device = VoiceDevice {
+        device_id: DeviceId::generate(),
+        tab: None,
+    };
+    w.store.choose_call(user, lounge.id, &device).await.unwrap();
     let mut events = w.hub.subscribe();
 
     slimm_server::afk_pass_at(&w.store, &w.voice, &w.hub, start + MINUTE).await;
@@ -128,6 +134,12 @@ async fn a_silent_member_is_moved_to_the_afk_channel_after_the_timeout() {
         Event::VoiceMoved { user_id, from_channel_id, to_channel_id, .. }
             if *user_id == user && *from_channel_id == lounge.id && *to_channel_id == afk.id
     )));
+    let choice = w.store.call_choice(user).await.unwrap().unwrap();
+    assert_eq!(
+        (choice.channel_id, choice.device),
+        (afk.id, device),
+        "the device may only follow into, and stay in, the call on record"
+    );
 }
 
 #[tokio::test]

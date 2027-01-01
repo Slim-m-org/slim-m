@@ -10,7 +10,8 @@
 ///
 /// One per account container, started with its other services. Only the
 /// account on screen reports: a Space out of view must neither claim channels
-/// nor keep its server believing the user is active.
+/// nor keep its server believing the user is active. All it says, once, is that
+/// another Space is on screen.
 library;
 
 import 'dart:async';
@@ -40,7 +41,8 @@ abstract interface class InputListener {
 class ViewingReporter implements InputListener {
   ViewingReporter(
     this._ref, {
-    required void Function(Set<String> channels, bool active) send,
+    required void Function(Set<String> channels, bool active, bool elsewhere)
+    send,
     Duration interval = viewingRefreshInterval,
   }) : _send = send,
        _interval = interval,
@@ -50,11 +52,12 @@ class ViewingReporter implements InputListener {
 
   final Ref _ref;
   final MountedChannels _mounted;
-  final void Function(Set<String> channels, bool active) _send;
+  final void Function(Set<String> channels, bool active, bool elsewhere) _send;
   final Duration _interval;
   Timer? _timer;
   DateTime? _lastInput;
   bool _reporting = false;
+  bool _saidElsewhere = false;
 
   /// Read off the notifier: a refresh runs inside a focus listener, before a derived provider has caught up.
   bool get _focused =>
@@ -69,6 +72,11 @@ class ViewingReporter implements InputListener {
 
   bool _active() => _focused && _recentInput();
 
+  /// Whether this Space is told that another one is on screen.
+  bool elsewhere() =>
+      !_ref.read(accountActiveProvider) &&
+      _ref.read(otherSpaceOnScreenProvider);
+
   /// Keyboard or pointer input on this device; marks it active for [activeInputWindow].
   @override
   void noteInput() {
@@ -78,18 +86,26 @@ class ViewingReporter implements InputListener {
   }
 
   /// Reports now and restarts the refresh timer; call on anything that can
-  /// change what is open, focused or active, or that gave the server a new socket.
+  /// change what is open, focused or active, or which Space is on screen.
   void refresh() {
     _timer?.cancel();
     final open = _open();
     final active = _active();
     final reporting = open.isNotEmpty || active;
-    if (!reporting && !_reporting) return;
-    _send(open, active);
+    final isElsewhere = elsewhere();
+    if (!reporting && !_reporting && isElsewhere == _saidElsewhere) return;
+    _send(open, active, isElsewhere);
     _reporting = reporting;
+    _saidElsewhere = isElsewhere;
     if (reporting) {
       _timer = Timer.periodic(_interval, (_) => refresh());
     }
+  }
+
+  /// Reports everything again to a new socket, which starts with no report.
+  void connected() {
+    _saidElsewhere = false;
+    refresh();
   }
 
   void dispose() {
@@ -139,18 +155,24 @@ class ViewingInput {
 final viewingReporterProvider = Provider<ViewingReporter>((ref) {
   final reporter = ViewingReporter(
     ref,
-    send: (channels, active) => ref
+    send: (channels, active, elsewhere) => ref
         .read(syncControllerProvider.notifier)
-        .notifyViewing(channels, active: active),
+        .notifyViewing(channels, active: active, elsewhere: elsewhere),
   );
+  final sync = ref.read(syncControllerProvider.notifier)
+    ..elsewhereAtHello = reporter.elsewhere;
   // At once: a window hidden while focused draws no frame to hear it on.
   ref.listen(appFocusedProvider, (_, _) => reporter.refresh());
   ref.listen(accountActiveProvider, (_, _) => reporter.refresh());
+  ref.listen(otherSpaceOnScreenProvider, (_, _) => reporter.refresh());
   ref.listen(syncControllerProvider, (_, status) {
-    if (status == SyncStatus.live) reporter.refresh();
+    if (status == SyncStatus.live) reporter.connected();
   });
   ViewingInput.instance.add(reporter);
   ref.onDispose(() {
+    if (sync.elsewhereAtHello == reporter.elsewhere) {
+      sync.elsewhereAtHello = null;
+    }
     ViewingInput.instance.remove(reporter);
     reporter.dispose();
   });

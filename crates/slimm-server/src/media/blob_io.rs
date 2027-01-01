@@ -259,7 +259,7 @@ impl AsyncBlob {
             return Ok(());
         };
         let sealed = Arc::clone(&reader.sealed);
-        tokio::task::spawn_blocking(move || sealed.verify())
+        crate::blocking::blocking(move || sealed.verify())
             .await
             .map_err(io::Error::other)?
     }
@@ -269,7 +269,7 @@ impl SealedReader {
     fn poll_chunk(&mut self, cx: &mut Context<'_>, index: u64) -> Poll<io::Result<()>> {
         if self.pending.as_ref().is_none_or(|(at, _)| *at != index) {
             let sealed = Arc::clone(&self.sealed);
-            let read = tokio::task::spawn_blocking(move || sealed.chunk(index));
+            let read = crate::blocking::blocking(move || sealed.chunk(index));
             self.pending = Some((index, read));
         }
         let (_, read) = self.pending.as_mut().expect("set just above");

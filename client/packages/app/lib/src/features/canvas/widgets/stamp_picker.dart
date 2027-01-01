@@ -11,6 +11,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/server_info.dart';
 import '../../../widgets/anchored_popover_or_sheet.dart';
+import '../../channels/providers/channel_permissions.dart';
 import '../../composer/widgets/gif_picker.dart' show GifPickerBody;
 import '../../emoji/providers/emoji_catalog_provider.dart';
 import '../../composer/widgets/composer_emoji_browse.dart'
@@ -94,28 +95,39 @@ class _StampPickerState extends ConsumerState<StampPicker> {
         (info) => info.valueOrNull?.gifSearchEnabled ?? false,
       ),
     );
-    final tabs = [_StampTab.emoji, if (gifs) _StampTab.gifs, _StampTab.picture];
+    // A GIF and a picture are files, so each needs the right to send one here.
+    final files = switch (widget.channelId) {
+      final channel? => ref.watch(mayAttachFilesProvider(channel)),
+      null => true,
+    };
+    final tabs = [
+      _StampTab.emoji,
+      if (files && gifs) _StampTab.gifs,
+      if (files) _StampTab.picture,
+    ];
     final tab = tabs.contains(_tab) ? _tab : _StampTab.emoji;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.s8,
-            AppSpacing.s8,
-            AppSpacing.s8,
-            AppSpacing.s4,
+        // A choice of one is no choice, and the control asks for two.
+        if (tabs.length > 1)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.s8,
+              AppSpacing.s8,
+              AppSpacing.s8,
+              AppSpacing.s4,
+            ),
+            child: AppSegmentedControl.inline(
+              options: [
+                for (final t in tabs) AppSegmentedOption(label: _label(t)),
+              ],
+              selectedIndex: tabs.indexOf(tab),
+              onSegmentSelected: (i) => _select(tabs[i]),
+              semanticLabel: 'What to stamp',
+            ),
           ),
-          child: AppSegmentedControl.inline(
-            options: [
-              for (final t in tabs) AppSegmentedOption(label: _label(t)),
-            ],
-            selectedIndex: tabs.indexOf(tab),
-            onSegmentSelected: (i) => _select(tabs[i]),
-            semanticLabel: 'What to stamp',
-          ),
-        ),
         SizedBox(
           height: _bodyHeight,
           child: KeyedSubtree(

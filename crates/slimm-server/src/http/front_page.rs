@@ -18,7 +18,8 @@ use super::error::ApiError;
 use super::extract::READ;
 use super::get_app::{Visitor, visitor};
 use super::invite_page::{download_section, request_origin, user_agent};
-use super::page_shell::{PageRateLimited, WEB_PROBE, escape, percent_encode, respond, shell};
+use super::open_buttons::{Help, open_buttons, open_script};
+use super::page_shell::{PageRateLimited, escape, percent_encode, respond, shell};
 use crate::store::JoinPolicy;
 
 /// Who the Space is for right now.
@@ -123,32 +124,27 @@ fn front_page(front: &Front) -> String {
         format!("<p class=\"muted\">{line}</p>")
     });
     let (below, script) = match front.door {
-        Door::AwaitsOwnerLink => (String::new(), ""),
-        _ => (ways_in(front), WEB_PROBE),
+        Door::AwaitsOwnerLink => (String::new(), String::new()),
+        _ => (ways_in(front), open_script()),
     };
     let inner = format!("{icon}<h1>{}</h1>{line}{below}", escape(&front.space));
-    shell(&format!("{} - slim-m", front.space), &inner, script)
+    shell(&format!("{} - slim-m", front.space), &inner, &script)
 }
 
-/// The browser first where it is served, then the app and where to get it.
 fn ways_in(front: &Front) -> String {
-    let (open_app, address) = match &front.origin {
-        Some(origin) => (
-            format!(
-                "<a class=\"btn\" id=\"app\" href=\"slimm://join?server={}\">Open in slim-m</a>",
-                percent_encode(origin)
-            ),
-            format!(
-                "<p class=\"muted foot\">Address in the app <strong>{}</strong></p>",
-                escape(origin)
-            ),
-        ),
-        None => (String::new(), String::new()),
-    };
+    let app = front
+        .origin
+        .as_deref()
+        .map(|origin| format!("slimm://join?server={}", percent_encode(origin)));
+    let address = front.origin.as_deref().map_or(String::new(), |origin| {
+        format!(
+            "<p class=\"muted foot\">Address in the app <strong>{}</strong></p>",
+            escape(origin)
+        )
+    });
     format!(
-        "<div class=\"actions\">\
-         <a class=\"btn primary\" id=\"web\" hidden href=\"/app/\">Open in browser</a>{open_app}</div>\
-         {}{address}",
+        "{}{}{address}",
+        open_buttons(app.as_deref(), "/app/", Help::GetApp(front.visitor)),
         download_section(front.visitor)
     )
 }
@@ -177,15 +173,16 @@ mod tests {
     }
 
     #[test]
-    fn the_browser_comes_first_and_the_invite_line_only_when_needed() {
+    fn the_app_comes_first_and_the_invite_line_only_when_needed() {
         let html = front_page(&front(Door::Invite));
-        let browser = html.find("Open in browser</a>").expect("the browser");
-        let app = html.find("Open in slim-m</a>").expect("the app");
-        assert!(browser < app);
+        let app = html.find(">Open in app</a>").expect("the app");
+        let web = html.find(">Open in web</a>").expect("the web");
+        assert!(app < web);
         assert!(html.contains("href=\"/app/\""));
         assert!(html.contains("slimm://join?server=https%3A%2F%2Fchat.example\""));
         assert!(html.contains("You need an invite to join."));
-        assert!(html.contains("No app yet? "));
+        assert!(html.contains("aria-label=\"Get the app\""));
+        assert!(html.contains(&open_script()));
         assert!(!front_page(&front(Door::Open)).contains("invite"));
     }
 

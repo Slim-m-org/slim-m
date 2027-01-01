@@ -10,6 +10,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import 'local_preview_gate.dart';
+import 'own_share_panel.dart';
 import 'video_interest_mount.dart';
 import 'video_state_card.dart';
 
@@ -56,6 +57,9 @@ Widget voiceVideoView({
       screenShare: screenShare,
       child: view,
     );
+    if (screenShare) {
+      view = OwnShareGate(identity: identity, name: name, child: view);
+    }
   }
   return declaresInterest
       ? VideoInterestMount(tileKey: tileKey, child: view)

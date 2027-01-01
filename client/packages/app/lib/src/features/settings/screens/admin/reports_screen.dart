@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The moderation queue (`GET /reports`, `PATCH /reports/{id}`) and, beside
-/// it, the moderation-history feed (`GET /reports/history`, MOD4): who was
-/// removed, timed out, or restored, by whom, and when - see
-/// docs/decisions/0015-moderation-audit-log.md for why that record exists.
-/// The queue requires MANAGE_MESSAGES and the history either that or
-/// VIEW_MODERATION_HISTORY, so a holder of only the second sees history alone;
-/// the server refuses either request regardless.
+/// The moderation queue (`GET /reports`, `PATCH /reports/{id}`), for
+/// MANAGE_MESSAGES. The history beside it (`report_history_pane.dart`) also
+/// opens for VIEW_MODERATION_HISTORY alone.
 library;
 
 import 'package:flutter/material.dart';
@@ -13,93 +9,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../../permissions.dart';
-import '../../../../providers/admin_providers.dart' show myPermissionsProvider;
 import '../../../members/providers/reports_controller.dart';
-import '../../../../routing/routes.dart';
-import '../settings_screen_scaffold.dart';
 import 'paged_first_load.dart';
 import 'report_card.dart';
-import 'report_history_pane.dart';
 import 'paged_load_more_row.dart';
 import '../../widgets/settings_empty.dart';
 import '../../widgets/settings_section_header.dart';
+import '../../widgets/settings_sub_pages.dart';
 
-/// Whether [permissions] reads history but cannot read the open queue.
-bool reportsHistoryOnly(int permissions) =>
-    !permissions.hasPermission(Perm.manageMessages) &&
-    permissions.hasPermission(Perm.viewModerationHistory);
-
-class ReportsScreen extends ConsumerWidget {
-  const ReportsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => SettingsScreenScaffold(
-    title: 'Reports',
-    backTooltip: 'Back to Space settings',
-    backFallback: Routes.spaceSettings,
-    scrollable: false,
-    child: ReportsPane(
-      historyOnly: reportsHistoryOnly(ref.watch(myPermissionsProvider)),
-    ),
-  );
-}
-
-/// The tabbed pane itself, embeddable as a Space settings pane as well as
-/// routed: the open queue and, beside it, its history. Which tab is showing
-/// is local widget state rather than a provider - nothing outside this pane
-/// needs to know, and it is not worth surviving a navigation away and back.
-///
-/// Both tabs stay mounted in an [IndexedStack] rather than swapped
-/// conditionally: each pane's controller is `autoDispose`, so tearing one
-/// down every time its tab loses focus would refetch its whole first page
-/// on every switch back.
-class ReportsPane extends StatefulWidget {
-  const ReportsPane({super.key, this.historyOnly = false});
-
-  /// Shows only the history feed, for a caller who cannot read the open queue.
-  final bool historyOnly;
-
-  @override
-  State<ReportsPane> createState() => _ReportsPaneState();
-}
-
-class _ReportsPaneState extends State<ReportsPane> {
-  int _tab = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    if (widget.historyOnly) return const ReportHistoryPane();
-    return Column(
-      children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: AppSegmentedControl.inline(
-            semanticLabel: 'Reports view',
-            options: const [
-              AppSegmentedOption(label: 'Open'),
-              AppSegmentedOption(label: 'History'),
-            ],
-            selectedIndex: _tab,
-            onSegmentSelected: (i) => setState(() => _tab = i),
-          ),
-        ),
-        Expanded(
-          // See this pane's own class doc for why this is an IndexedStack.
-          child: IndexedStack(
-            index: _tab,
-            children: const [_OpenQueuePane(), ReportHistoryPane()],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// The open queue: unchanged from before the History tab existed, just no
-/// longer the whole of [ReportsPane].
-class _OpenQueuePane extends ConsumerWidget {
-  const _OpenQueuePane();
+/// The open queue, the first tab of Reports; the other one is `ReportHistoryPane`.
+class OpenReportsPane extends ConsumerWidget {
+  const OpenReportsPane({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -113,11 +33,15 @@ class _OpenQueuePane extends ConsumerWidget {
       ),
       errorMessage: 'Could not load reports.',
       onRetry: controller.refresh,
-      center: false,
+      fromTop: 0,
       data: (context, list) => ListView(
+        padding: EdgeInsets.only(
+          bottom: SettingsSubPages.bottomInsetOf(context),
+        ),
         children: [
           if (list.isEmpty)
             const SettingsSectionCard(
+              topGap: 0,
               children: [
                 SettingsEmptyState(
                   icon: AppIcons.report,
@@ -129,8 +53,14 @@ class _OpenQueuePane extends ConsumerWidget {
             )
           else
             // Keyed by id, or a shortened page hands the next report the previous card's busy state.
-            for (final report in list)
-              ReportCard(key: ValueKey(report.id), report: report),
+            for (final (i, report) in list.indexed)
+              ReportCard(
+                key: ValueKey(report.id),
+                report: report,
+                topGap: i == 0
+                    ? kSettingsFirstTitleGap
+                    : kSettingsSectionTopGap,
+              ),
           // One trailing row when the last page came back full; see the controller.
           if (reports.more || reports.error != null)
             PagedLoadMoreRow(

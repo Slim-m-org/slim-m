@@ -14,15 +14,24 @@ final authorIsBotProvider = Provider.family<bool, String?>(
   ),
 );
 
-/// Whether `[words](address)` in what [authorId] wrote is a link: for a bot, a
-/// webhook and what was copied from elsewhere, not for people here (decision
-/// 0138, addition).
-final writesMaskedLinksProvider = Provider.family<bool, String?>(
-  (ref, authorId) => ref.watch(
+/// Who wrote a text and when its latest words were written, null while it is
+/// still being sent.
+typedef Written = ({String? authorId, int? at});
+
+/// Whether `[words](address)` in a text is a link: for a bot, a webhook and
+/// what was copied from elsewhere, not for what people write here (decision
+/// 0138, addition). What is older than its author's account was copied: the
+/// person claimed it, and it was not written here.
+final writesMaskedLinksProvider = Provider.family<bool, Written>(
+  (ref, written) => ref.watch(
     batchProfilesControllerProvider.select((m) {
-      final author = authorResolution(m, authorId ?? '').profile;
+      final author = authorResolution(m, written.authorId ?? '').profile;
+      final at = written.at;
       return author != null &&
-          (author.isBot || author.isWebhook || author.isImported);
+          (author.isBot ||
+              author.isWebhook ||
+              author.isImported ||
+              (at != null && at < author.createdAt));
     }),
   ),
 );

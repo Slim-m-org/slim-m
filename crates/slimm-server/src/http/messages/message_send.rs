@@ -21,7 +21,7 @@ use super::{
 use crate::hub::CreatedLookups;
 use crate::ids::{ChannelId, UserId};
 use crate::message_stored::{Reach, Shown, announce};
-use crate::store::{NewMessage, SendRules, Sent, Wake};
+use crate::store::{NewMessage, SendRules, Sent, ToDiscord, Wake};
 
 mod prepare;
 mod side_rows;
@@ -128,6 +128,9 @@ async fn store(sender: &Sender<'_>, ready: &mut Ready) -> Result<Sent, ApiError>
         slow_mode_window_ms: ready.slow_mode_window_ms,
         read_by_author: true,
         hides_previews: sender.sent_as.hides_previews,
+        to_discord: ready.to_discord.then_some(ToDiscord {
+            pings: ready.mention_reply,
+        }),
         wake: wake.await,
     };
     let message = NewMessage {
@@ -195,5 +198,6 @@ fn answer(sender: &Sender<'_>, sent: Sent, rows: SideRows, ready: &mut Ready) ->
     dto.repost_of_author_id = ready.repost_author.map(|author| author.to_string());
     let layout = rows.layout;
     dto.layout = layout.map(|layout| message_layouts::dtos(previews, layout));
+    dto.synced_as(rows.on_discord);
     dto
 }

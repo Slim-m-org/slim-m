@@ -65,11 +65,10 @@ void main() {
       expect(find.byKey(mutedBadgeKey), findsNothing);
     });
 
-    testWidgets('someone talking and not sharing shows a live mic', (
-      tester,
-    ) async {
+    testWidgets('someone with a live mic has no mic mark', (tester) async {
       await _pumpTile(tester, _who());
-      expect(find.byIcon(AppIcons.mic), findsOneWidget);
+      expect(find.byIcon(AppIcons.mic), findsNothing);
+      expect(find.byKey(mutedBadgeKey), findsNothing);
       expect(find.byKey(sharingBadgeKey), findsNothing);
     });
 
@@ -95,7 +94,7 @@ void main() {
     });
 
     test('the badge count follows deafened, mic and sharing', () {
-      expect(tileBadgeCount(_who()), 1);
+      expect(tileBadgeCount(_who()), 0);
       expect(tileBadgeCount(_who(sharing: true)), 1);
       expect(tileBadgeCount(_who(muted: true, sharing: true)), 2);
       expect(
@@ -105,7 +104,7 @@ void main() {
     });
 
     test('three badges reach the avatar sooner than one', () {
-      final one = _who();
+      final one = _who(muted: true);
       final three = _who(muted: true, sharing: true, deafened: true);
       expect(badgesReachAvatar(160, 56, one), isFalse);
       expect(badgesReachAvatar(160, 56, three), isTrue);

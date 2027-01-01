@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/providers/bounded_image_decode.dart';
 import 'package:slimm_app/src/providers/image_header_size.dart';
 
+import '../support/plain_jpeg.dart';
+
 Uint8List _png(int w, int h) {
   final b = Uint8List(33)
     ..setAll(0, const [0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10]);
@@ -59,6 +61,23 @@ Uint8List _webp(String fourcc, void Function(Uint8List) fill) {
 }
 
 void main() {
+  test('a JPEG that lies on its side is measured upright', () {
+    for (var orientation = 1; orientation <= 8; orientation++) {
+      final size = declaredImageSize(
+        plainJpeg(300, 120, orientation: orientation),
+      );
+      expect(
+        size,
+        orientation < 5 ? (width: 300, height: 120) : (width: 120, height: 300),
+        reason: '$orientation',
+      );
+    }
+    final turned = plainJpeg(300, 120, orientation: 6);
+    for (var n = 0; n < 60; n++) {
+      expect(() => declaredImageSize(turned.sublist(0, n)), returnsNormally);
+    }
+  });
+
   test('reads PNG, GIF and JPEG dimensions', () {
     expect(declaredImageSize(_png(30000, 40000)), (
       width: 30000,

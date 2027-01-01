@@ -10,14 +10,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
-import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
 import 'package:slimm_app/src/features/settings/providers/admin_audit_names.dart';
 import 'package:slimm_app/src/features/settings/providers/admin_audit_wording.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/audit_log_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/space_settings_section.dart';
-import 'package:slimm_app/src/features/settings/widgets/settings_panes.dart';
-import 'package:slimm_app/src/permissions.dart';
-import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -126,43 +121,5 @@ void main() {
     final second = seen.where((u) => u.queryParameters['before'] != null);
     expect(second.single.queryParameters['before'], '51');
     expect(find.text('Load more'), findsNothing);
-  });
-
-  group('pane gating', () {
-    Future<List<String>> panes(WidgetTester tester, int mine) async {
-      late List<SettingsPaneGroup> groups;
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            myPermissionsProvider.overrideWithValue(mine),
-            myVisibleChannelsProvider.overrideWith((ref) async => <Channel>[]),
-          ],
-          child: MaterialApp(
-            home: Consumer(
-              builder: (context, ref, _) {
-                groups = spaceSettingsPaneGroups(context, ref);
-                return const SizedBox.shrink();
-              },
-            ),
-          ),
-        ),
-      );
-      return [
-        for (final g in groups)
-          for (final p in g.panes) p.label,
-      ];
-    }
-
-    testWidgets('MANAGE_SERVER sees Audit log', (tester) async {
-      expect(await panes(tester, Perm.manageServer), contains('Audit log'));
-    });
-
-    testWidgets('without MANAGE_SERVER it is hidden', (tester) async {
-      final labels = await panes(
-        tester,
-        Perm.manageRoles | Perm.createInvite | Perm.manageMessages,
-      );
-      expect(labels, isNot(contains('Audit log')));
-    });
   });
 }

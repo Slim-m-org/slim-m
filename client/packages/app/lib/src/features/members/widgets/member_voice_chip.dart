@@ -4,6 +4,7 @@
 /// says "with you" on it when the viewer is in that call.
 library;
 
+import '../../../routing/call_press.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -88,7 +89,7 @@ class MemberVoiceChip extends ConsumerWidget {
         onTap: () {
           // On a phone the roster is a drawer; leaving it open hides the jump.
           scaffold?.closeEndDrawer();
-          router!.go(Routes.channel(id!));
+          router!.go(Routes.channel(id!), extra: CallPress());
           onOpened?.call();
         },
         builder: (context, focused, hovered) => Container(

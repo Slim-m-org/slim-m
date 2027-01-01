@@ -4,15 +4,25 @@
 /// Thresholds and their basis are in `docs/voice-health.md`.
 library;
 
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
 
 import 'audio_stats.dart';
+import 'call_ping_share.dart';
 import 'call_link.dart';
+import 'own_link_watch.dart';
 import 'voice_reconnect_tracker.dart';
+import 'voice_audio_facts.dart' show PhoneMic;
+import 'voice_cause_note.dart';
+import 'voice_health_intervals.dart';
+import 'voice_health_stream.dart';
 import 'voice_health_summary.dart';
 import 'voice_health_window.dart';
+import 'voice_verdict.dart';
+
+export 'voice_health_stream.dart'
+    show kHealthHistoryCap, kHealthLogEvery, kRecentLossSpan;
+export 'voice_quality_gate.dart';
+export 'voice_verdict.dart' show ConnectionCause, kPoorRttMs;
 
 /// Concealed share of a stream at which it is heard as static.
 const double kPoorConcealmentShare = 0.05;
@@ -24,109 +34,59 @@ const double kRecoveredConcealmentShare = 0.03;
 const double kPoorJitterBufferMs = 160;
 const double kRecoveredJitterBufferMs = 120;
 
-/// Round trip at which conversation breaks down (ITU-T G.114 planning ceiling).
-const double kPoorRttMs = 400;
 const double kRecoveredRttMs = 300;
 
 /// Loss our own audio suffers on the way out, as the far end reports it.
 const double kPoorSendLossShare = 0.05;
 const double kRecoveredSendLossShare = 0.03;
 
-/// How long a stream must stay bad before the hint shows.
-const Duration kPoorSustain = Duration(seconds: 5);
+/// One person's numbers beside the [cause] they belong to: our own when that
+/// cause is ours, else theirs.
+typedef ConnectionReading = ({
+  ConnectionCause cause,
+  int? pingMs,
+  double? lossShare,
+});
 
-/// How long it must stay clearly good before the hint goes.
-const Duration kRecoverSustain = Duration(seconds: 10);
+/// A sampling timer this far behind says the device is not keeping up.
+const Duration kTimerLateBy = Duration(seconds: 1);
 
-/// How far back the once-a-minute line and its window look.
-const Duration kHealthLogEvery = Duration(seconds: 60);
-
-/// The longest history kept per stream for the end-of-call summary.
-const int kHealthHistoryCap = 2880;
-
-/// Samples land a little short of their nominal interval, so a run counts a bit early.
-const double _intervalTolerance = 0.5;
-
-/// Turns a run of good or bad intervals into a hint that does not flicker.
-class QualityGate {
-  bool poor = false;
-  double _badFor = 0;
-  double _goodFor = 0;
-
-  /// Feeds one interval; true when [poor] changed. An interval that is neither
-  /// bad nor clear breaks both runs.
-  bool update({
-    required double seconds,
-    required bool bad,
-    required bool clear,
-  }) {
-    _badFor = bad ? _badFor + seconds : 0;
-    _goodFor = clear ? _goodFor + seconds : 0;
-    if (!poor &&
-        _badFor >= kPoorSustain.inMilliseconds / 1000 - _intervalTolerance) {
-      poor = true;
-      return true;
-    }
-    if (poor &&
-        _goodFor >=
-            kRecoverSustain.inMilliseconds / 1000 - _intervalTolerance) {
-      poor = false;
-      return true;
-    }
-    return false;
-  }
-
-  void reset() {
-    poor = false;
-    _badFor = 0;
-    _goodFor = 0;
-  }
-}
-
-class _Stream {
-  _Stream(this.name);
-
-  String name;
-  AudioReceiveSample? previousReceive;
-  AudioSendSample? previousSend;
-  final window = HealthWindow(kHealthLogEvery);
-  final history = <HealthInterval>[];
-  final gate = QualityGate();
-  bool present = true;
-
-  /// Set when the track went missing, until the next minute line names it once.
-  bool wentMissing = false;
-
-  /// Why the last read gave nothing, until an interval lands; the minute line names it.
-  String? quietReason;
-
-  /// Drops what the live reading and hint were built from, keeping the history.
-  void forget(String reason) {
-    quietReason = reason;
-    previousReceive = null;
-    gate.reset();
-    window.clear();
-  }
-
-  void add(HealthInterval interval) {
-    quietReason = null;
-    window.add(interval);
-    history.add(interval);
-    if (history.length > kHealthHistoryCap) history.removeAt(0);
-  }
-}
+/// A stream without a new interval for this long has no say any more.
+const Duration kStaleAfter = Duration(seconds: 30);
 
 class VoiceHealth {
+  /// The microphone in use when it sounds like a phone call; see `VoiceAudioFacts`.
+  final phoneMic = ValueNotifier<PhoneMic?>(null);
+
+  /// The ids of the microphones now in phone quality, for the picker's mark.
+  Future<Set<String>> Function() phoneQualityInputs = () async => const {};
+
   VoiceHealth({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
 
   final DateTime Function() _clock;
-  final _remote = <String, _Stream>{};
-  _Stream? _local;
-  String? _localId;
+  final _remote = <String, HealthStream>{};
+  HealthStream? _local;
+  final _ownLink = OwnLinkWatch();
   DateTime? _lastLogAt;
 
-  /// Identities whose connection is bad right now; empty while all is well.
+  /// Pings told and heard over the call; see [CallPingShare].
+  late final CallPingShare pings = CallPingShare(clock: _clock);
+
+  /// Moves on every reading, so what shows [readingFor] knows to look again.
+  final ValueNotifier<int> sampled = ValueNotifier(0);
+
+  /// Identities whose tile is marked: theirs for [ConnectionCause.person], and
+  /// blaming nobody for [ConnectionCause.unclear]. Empty for any other [cause].
   final ValueNotifier<Set<String>> poorConnections = ValueNotifier(const {});
+
+  /// Whose trouble it is, null while the audio is fine.
+  final ValueNotifier<ConnectionCause?> cause = ValueNotifier(null);
+
+  DateTime? _tickedAt;
+  DateTime? _lateAt;
+  Duration _lateBy = Duration.zero;
+  bool _inRound = false;
+  final _minuteCauses = <ConnectionCause, String>{};
 
   /// Round trip to the voice server in whole milliseconds, null before the
   /// first sample and once the call ends.
@@ -148,6 +108,25 @@ class VoiceHealth {
   /// The previous call's summary, kept until the next call ends.
   final ValueNotifier<CallHealthSummary?> lastCall = ValueNotifier(null);
 
+  /// What [cause] says about [id], with the numbers that go with it.
+  ConnectionReading readingFor(String id) {
+    final said = cause.value ?? ConnectionCause.person;
+    if (said == ConnectionCause.connection || said == ConnectionCause.device) {
+      return (
+        cause: said,
+        pingMs: _localPing?.round() ?? pingMs.value,
+        lossShare: _local?.recent.lossShare,
+      );
+    }
+    final stream = _remote[id];
+    return (
+      cause: said,
+      pingMs: pings.pingOf(id),
+      lossShare:
+          stream != null && stream.present ? stream.recent.lossShare : null,
+    );
+  }
+
   bool get hasData =>
       _remote.values.any((s) => s.history.isNotEmpty) ||
       (_local?.history.isNotEmpty ?? false);
@@ -161,54 +140,104 @@ class VoiceHealth {
   }) {
     _remotePing = now.rttMs;
     _publishPing();
-    final stream = _remote.putIfAbsent(id, () => _Stream(name))
+    _tick();
+    final stream = _remote.putIfAbsent(id, () => HealthStream(name))
       ..name = name
+      ..gated = gated
       ..present = true;
     final before = stream.previousReceive;
-    if (before == null || _wentBackwards(before, now)) {
+    if (before == null || wentBackwards(before, now)) {
       stream.previousReceive = now;
       return;
     }
-    final interval = _receiveInterval(before, now);
+    final interval = receiveInterval(before, now);
     if (interval == null) return;
     stream.previousReceive = now;
-    stream.add(interval);
+    stream.add(interval, _clock());
     final share = interval.concealShare;
-    final buffer = interval.bufferMs;
     if (!gated) return;
     _gate(
       stream,
       interval.seconds,
-      bad: (share ?? 0) >= kPoorConcealmentShare ||
-          (buffer ?? 0) >= kPoorJitterBufferMs,
-      clear: (share ?? 0) < kRecoveredConcealmentShare &&
-          (buffer ?? 0) < kRecoveredJitterBufferMs,
+      bad: (share ?? 0) >= kPoorConcealmentShare,
+      clear: (share ?? 0) < kRecoveredConcealmentShare,
     );
+    _publish();
   }
 
-  void observeLocal(String id, AudioSendSample now) {
+  void observeLocal(AudioSendSample now) {
     _localPing = now.pingMs;
     _publishPing();
-    final stream = _local ??= _Stream(id);
-    _localId = id;
+    _tick();
+    final stream = _local ??= HealthStream('you');
     final before = stream.previousSend;
-    if (before == null || _sentBackwards(before, now)) {
+    if (before == null || sentBackwards(before, now)) {
       stream.previousSend = now;
       return;
     }
-    final interval = _sendInterval(before, now);
+    final interval = sendInterval(before, now);
     if (interval == null) return;
     stream.previousSend = now;
-    stream.add(interval);
+    stream.add(interval, _clock());
     final loss = interval.lossShare;
-    final rtt = interval.rttMs;
+    // The far end's report stands still while we send nothing, as when muted.
+    final rtt = interval.receivedPackets > 0 ? interval.rttMs : now.pingMs;
+    final bad = (rtt ?? 0) >= kPoorRttMs || (loss ?? 0) >= kPoorSendLossShare;
+    if (bad) _ownLink.noteTrouble(_clock());
+    _ownLink.sent(interval);
     _gate(
       stream,
       interval.seconds,
-      bad: (rtt ?? 0) >= kPoorRttMs || (loss ?? 0) >= kPoorSendLossShare,
+      bad: bad,
       clear:
           (rtt ?? 0) < kRecoveredRttMs && (loss ?? 0) < kRecoveredSendLossShare,
     );
+    _publish();
+  }
+
+  /// Holds the verdict until [endRound], so a half-read call is not judged.
+  void beginRound() => _inRound = true;
+
+  void endRound() {
+    _inRound = false;
+    _dropStale();
+    _publish();
+    _tick();
+  }
+
+  /// A stream that stopped giving numbers must not hold its last verdict.
+  void _dropStale() {
+    final now = _clock();
+    for (final s in [..._remote.values, if (_local case final l?) l]) {
+      final at = s.readAt;
+      if (!s.gated || s.recent.isEmpty || at == null) continue;
+      if (now.difference(at) >= kStaleAfter) s.forget('no fresh stats');
+    }
+  }
+
+  /// Told each time the sampling timer fires; a late one is remembered a while.
+  void noteTimer(Duration interval) {
+    final now = _clock();
+    final before = _tickedAt;
+    _tickedAt = now;
+    if (before == null) return;
+    final over = now.difference(before) - interval;
+    if (over < kTimerLateBy) return;
+    _lateAt = now;
+    _lateBy = over;
+  }
+
+  /// Sampling stopped, for a reconnect or the end: nothing read before it is
+  /// compared with what comes after.
+  void pause() {
+    _ownLink.forgetSending();
+    if (_remote.isNotEmpty) _ownLink.noteTrouble(_clock());
+    _tickedAt = null;
+    _lateAt = null;
+    for (final s in [..._remote.values, if (_local case final l?) l]) {
+      s.forget('reconnecting');
+    }
+    _publish();
   }
 
   /// Forgets what a stream last read, so a gap (muted, resubscribed) is not
@@ -218,6 +247,13 @@ class VoiceHealth {
     final stream = _remote[id];
     if (stream == null) return;
     stream.forget('muted or no stats yet');
+    _publish();
+  }
+
+  /// Our microphone is not being sent, so nothing says how it arrives.
+  void skipLocal() {
+    _local?.forget('not sending');
+    _ownLink.forgetSending();
     _publish();
   }
 
@@ -243,7 +279,12 @@ class VoiceHealth {
     final last = _lastLogAt ??= now;
     if (now.difference(last) < kHealthLogEvery) return null;
     _lastLogAt = now;
-    final line = minuteLine(_windows(), quiet: _quiet());
+    final line = minuteLine(
+      _windows(),
+      quiet: _quiet(),
+      causes: _minuteCauses.values.toList(),
+    );
+    _minuteCauses.clear();
     for (final s in _remote.values) {
       s.wentMissing = false;
     }
@@ -252,7 +293,9 @@ class VoiceHealth {
 
   /// Whether the last minute belongs in the debug log: someone reached a
   /// recovered threshold, so a quiet, healthy minute is left out of it.
-  bool minuteIsNotable() => _windows().any((w) {
+  bool minuteIsNotable() =>
+      _minuteCauses.isNotEmpty ||
+      _windows().any((w) {
         final win = w.window;
         final slow = (win.rttMs ?? 0) >= kRecoveredRttMs;
         if (w.local) {
@@ -305,14 +348,24 @@ class VoiceHealth {
     reconnect.resetStats();
     _remote.clear();
     _local = null;
-    _localId = null;
+    _ownLink.reset();
+    _tickedAt = null;
+    _lateAt = null;
+    _inRound = false;
+    _minuteCauses.clear();
     _lastLogAt = null;
     _localPing = null;
     _remotePing = null;
     _clearLink();
     signalUrl = null;
+    pings.clear();
     _publishPing();
     _publish();
+    _tick();
+  }
+
+  void _tick() {
+    if (!_disposed) sampled.value++;
   }
 
   /// Publishes a reading of the call's legs; a sample landing after dispose is dropped.
@@ -329,9 +382,11 @@ class VoiceHealth {
     _disposed = true;
     reconnect.dispose();
     poorConnections.dispose();
+    cause.dispose();
     pingMs.dispose();
     link.dispose();
     lastCall.dispose();
+    sampled.dispose();
   }
 
   List<NamedWindow> _windows() => [
@@ -349,15 +404,87 @@ class VoiceHealth {
             QuietPerson(s.name, 'no audio track'),
       ];
 
+  void _publish() {
+    if (_inRound || _disposed) return;
+    final late = _lateAt;
+    final timersLate =
+        late != null && _clock().difference(late) <= kRecentLossSpan;
+    final voices = [
+      for (final e in _remote.entries)
+        if (e.value.present && e.value.gated && !e.value.recent.isEmpty)
+          VoiceEvidence(
+            id: e.key,
+            poorSince: e.value.gate.poor ? e.value.poorSince : null,
+            stumbling: e.value.gate.stumbling,
+            gapsOnly: gapsWithoutLoss(
+              e.value.recent,
+              poorBufferMs: kPoorJitterBufferMs,
+            ),
+            lossy: (e.value.recent.lossShare ?? 0) >= kArrivalFaultShare,
+            faulty: lineFault(
+              e.value.last,
+              theirPingMs: pings.pingOf(e.key),
+            ),
+            starved: starved(e.value.last),
+            silent: e.value.last?.receivedPackets == 0,
+            jittery: uneven(e.value.last),
+            held: e.value.held,
+          ),
+    ];
+    if (allCameUpShort(voices)) _ownLink.noteTrouble(_clock());
+    final verdict = judgeCall(
+      voices: voices,
+      ownPoor: _local?.gate.poor ?? false,
+      timersLate: timersLate,
+      sendShort: _ownLink.sendShort,
+      linkTroubled: _ownLink.troubled(_clock()),
+    );
+    final said = verdict.cause;
+    _hold(verdict);
+    if (said != null) {
+      _minuteCauses[said] = causeNote(
+        said,
+        voices: voices,
+        streams: _remote,
+        own: _local?.recent,
+        sendingShort: _ownLink.sendShort,
+        timerLate: timersLate ? _lateBy : Duration.zero,
+      );
+    }
+    if (!setEquals(verdict.marked, poorConnections.value)) {
+      poorConnections.value = verdict.marked;
+    }
+    cause.value = said;
+  }
+
+  /// Keeps [said] with every poor voice until it recovers, so the words do not
+  /// change with each read. One long found to be theirs stays theirs when a
+  /// shared trouble comes and goes.
+  void _hold(Verdict verdict) {
+    final said = verdict.cause;
+    if (said == null || said == ConnectionCause.unclear) return;
+    for (final MapEntry(key: id, value: s) in _remote.entries) {
+      final since = s.poorSince;
+      if (!s.gate.poor || since == null) continue;
+      if (said == ConnectionCause.person && !verdict.marked.contains(id)) {
+        continue;
+      }
+      final settled = s.held == ConnectionCause.person &&
+          _clock().difference(since) > kBadTogether;
+      if (!settled) s.held = said;
+    }
+  }
+
   void _gate(
-    _Stream stream,
+    HealthStream stream,
     double seconds, {
     required bool bad,
     required bool clear,
   }) {
-    final changed =
-        stream.gate.update(seconds: seconds, bad: bad, clear: clear);
-    if (changed) _publish();
+    if (!stream.gate.update(seconds: seconds, bad: bad, clear: clear)) return;
+    stream
+      ..poorSince = stream.gate.poor ? _clock() : null
+      ..held = null;
   }
 
   /// Drops the reading while sampling is paused, so a reconnecting call does
@@ -371,103 +498,8 @@ class VoiceHealth {
 
   void _publishPing() {
     final ping = _localPing ?? _remotePing;
+    pings.noteOwn(ping);
     final rounded = ping?.round();
     if (rounded != pingMs.value) pingMs.value = rounded;
   }
-
-  void _publish() {
-    final poor = <String>{
-      for (final e in _remote.entries)
-        if (e.value.present && e.value.gate.poor) e.key,
-      if (_localId != null && (_local?.gate.poor ?? false)) _localId!,
-    };
-    if (!setEquals(poor, poorConnections.value)) poorConnections.value = poor;
-  }
-}
-
-bool _wentBackwards(AudioReceiveSample before, AudioReceiveSample now) =>
-    (now.samples ?? 0) < (before.samples ?? 0);
-
-bool _sentBackwards(AudioSendSample before, AudioSendSample now) =>
-    (now.packetsSent ?? 0) < (before.packetsSent ?? 0);
-
-HealthInterval? _receiveInterval(
-  AudioReceiveSample before,
-  AudioReceiveSample now,
-) {
-  final a = before.samples;
-  final b = now.samples;
-  if (a == null || b == null) return null;
-  final clock = (now.clockRate ?? kDefaultAudioClockRate).toDouble();
-  final samples = b - a;
-  if (samples / clock < 1) return null;
-  double delta(num? x, num? y) => ((y ?? 0) - (x ?? 0)).toDouble();
-  final delay = delta(before.jitterBufferDelay, now.jitterBufferDelay);
-  final emitted =
-      delta(before.jitterBufferEmittedCount, now.jitterBufferEmittedCount);
-  final per = now.jitterBufferEmittedCount == null ? samples : emitted;
-  final jitter = now.jitterSeconds;
-  double? change(num? x, num? y) =>
-      y == null ? null : delta(x, y).clamp(0, 1e12).toDouble();
-  return HealthInterval(
-    seconds: samples / clock,
-    concealedSamples: heardConcealedSamples(before, now),
-    samples: samples,
-    concealmentEvents: delta(before.concealmentEvents, now.concealmentEvents),
-    lostPackets: delta(before.packetsLost, now.packetsLost).clamp(0, 1e12),
-    receivedPackets: delta(before.packetsReceived, now.packetsReceived),
-    jitterMs: jitter == null ? null : jitter * 1000,
-    bufferMs:
-        now.jitterBufferDelay == null || per <= 0 ? null : delay / per * 1000,
-    audioLevel: now.audioLevel?.toDouble(),
-    rttMs: now.rttMs,
-    discardedPackets: change(before.packetsDiscarded, now.packetsDiscarded),
-    acceleratedSamples: change(
-      before.removedSamplesForAcceleration,
-      now.removedSamplesForAcceleration,
-    ),
-    deceleratedSamples: change(
-      before.insertedSamplesForDeceleration,
-      now.insertedSamplesForDeceleration,
-    ),
-    silentConcealedSamples: change(
-      before.silentConcealedSamples,
-      now.silentConcealedSamples,
-    ),
-  );
-}
-
-HealthInterval? _sendInterval(AudioSendSample before, AudioSendSample now) {
-  final t0 = before.timestampMs;
-  final t1 = now.timestampMs;
-  if (t0 == null || t1 == null) return null;
-  final seconds = (t1 - t0) / 1000;
-  if (seconds < 1) return null;
-  double delta(num? x, num? y) => ((y ?? 0) - (x ?? 0)).toDouble();
-  final jitter = now.jitterSeconds;
-  return HealthInterval(
-    seconds: seconds,
-    receivedPackets: delta(before.packetsSent, now.packetsSent),
-    lostPackets: delta(before.packetsLost, now.packetsLost).clamp(0, 1e12),
-    kbps: delta(before.bytesSent, now.bytesSent) * 8 / seconds / 1000,
-    jitterMs: jitter == null ? null : jitter * 1000,
-    audioLevel: _sentLevel(before, now),
-    rttMs: now.rttMs,
-    echoReturnLossDb: now.echoReturnLoss?.toDouble(),
-    echoEnhancementDb: now.echoReturnLossEnhancement?.toDouble(),
-  );
-}
-
-/// The capture's RMS level over the interval; one instant read every few
-/// seconds lands in a pause between words and reads as silence.
-double? _sentLevel(AudioSendSample before, AudioSendSample now) {
-  final energy = (now.totalAudioEnergy ?? 0) - (before.totalAudioEnergy ?? 0);
-  final seconds =
-      (now.totalSamplesDuration ?? 0) - (before.totalSamplesDuration ?? 0);
-  if (now.totalAudioEnergy == null ||
-      before.totalAudioEnergy == null ||
-      seconds <= 0) {
-    return now.audioLevel?.toDouble();
-  }
-  return math.sqrt((energy / seconds).clamp(0.0, 1.0));
 }

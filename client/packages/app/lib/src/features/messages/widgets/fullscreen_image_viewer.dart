@@ -20,6 +20,7 @@ import 'fullscreen_image_page.dart';
 import 'image_actions_menu.dart';
 import 'message_row_parts.dart';
 import '../../../widgets/short_file_name.dart';
+import '../../voice/providers/popout_window.dart' show popOutFocusProvider;
 
 /// How large the floating viewer is allowed to get on a desktop window.
 const double kViewerMaxWidth = 1100;
@@ -143,6 +144,8 @@ class _FullscreenImageViewerState extends ConsumerState<FullscreenImageViewer> {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return false;
     // A dialog opened over the viewer owns the keyboard until it closes.
     if (ModalRoute.of(context)?.isCurrent != true) return false;
+    // Escape in a full screen pop-out is for that window.
+    if (ref.read(popOutFocusProvider).any((focused) => focused())) return false;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {
       _close();

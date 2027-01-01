@@ -259,8 +259,12 @@ class _UnreadMessage extends ConsumerWidget {
                   if (message.content.trim().isNotEmpty)
                     MessageBody(
                       content: message.content,
+                      copiedMentions: message.copiedMentions,
                       maskedLinks: ref.watch(
-                        writesMaskedLinksProvider(message.authorId),
+                        writesMaskedLinksProvider((
+                          authorId: message.authorId,
+                          at: message.editedAt ?? message.createdAt,
+                        )),
                       ),
                       messageId: message.id,
                       knownUsernames: usernames,

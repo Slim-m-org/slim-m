@@ -11,7 +11,7 @@ import '../../channels/providers/channel_permissions.dart';
 import '../providers/join_gate_providers.dart';
 import '../../../widgets/run_guarded.dart';
 import 'settings_draft_guard.dart';
-import 'settings_field.dart';
+import 'settings_save_bar.dart';
 import 'settings_section_header.dart';
 import 'settings_select_row.dart';
 import 'settings_toggle_row.dart';
@@ -29,7 +29,11 @@ class JoinGateSection extends ConsumerWidget {
     final gate = ref.watch(joinGateProvider);
     return gate.when(
       skipError: true,
-      loading: () => const SizedBox.shrink(),
+      // First on its page, so it is what shows that the page loads.
+      loading: () => const Padding(
+        padding: EdgeInsets.only(top: kSettingsFirstCardGap),
+        child: Center(child: AppSpinner()),
+      ),
       error: (e, _) => SettingsSectionCard(
         title: 'Rules',
         children: [
@@ -64,10 +68,11 @@ class _JoinGateFormState extends ConsumerState<_JoinGateForm>
   bool _saving = false;
   String? _rulesError;
 
-  bool get _dirty =>
-      _enabled != _savedEnabled ||
-      _channel != _savedChannel ||
-      _rules.text.trim() != _savedRules;
+  int get _changeCount => [
+    _enabled != _savedEnabled,
+    _channel != _savedChannel,
+    _rules.text.trim() != _savedRules,
+  ].where((changed) => changed).length;
 
   @override
   void dispose() {
@@ -107,6 +112,16 @@ class _JoinGateFormState extends ConsumerState<_JoinGateForm>
     if (ok) ref.invalidate(joinGateProvider);
   }
 
+  void _discard() {
+    clearActionError();
+    setState(() {
+      _enabled = _savedEnabled;
+      _channel = _savedChannel;
+      _rules.text = _savedRules;
+      _rulesError = null;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final channels =
@@ -118,14 +133,21 @@ class _JoinGateFormState extends ConsumerState<_JoinGateForm>
         SettingsChoice(value: c.id, label: '#${c.name}'),
     ];
     return DraftLeaveScope(
-      dirty: _dirty,
+      dirty: _changeCount > 0,
       saving: _saving,
-      child: _card(choices),
+      child: SettingsDraftColumn(
+        changeCount: _changeCount,
+        saving: _saving,
+        onDiscard: _discard,
+        onSave: _save,
+        error: actionError,
+        onDismissError: clearActionError,
+        child: _card(choices),
+      ),
     );
   }
 
   Widget _card(List<SettingsChoice<String>> choices) {
-    final error = actionError;
     return SettingsSectionCard(
       title: 'Rules',
       children: [
@@ -139,19 +161,16 @@ class _JoinGateFormState extends ConsumerState<_JoinGateForm>
         ),
         SettingsCardBlock(
           children: [
-            SettingsField(
-              label: 'Rules',
-              child: AppInput(
-                controller: _rules,
-                placeholder: 'Be kind. No spam.',
-                minLines: 4,
-                maxLines: 12,
-                counterMax: api.InputLimits.spaceRules,
-                keyboardType: TextInputType.multiline,
-                errorText: _rulesError,
-                onChanged: (_) => setState(() {}),
-                semanticLabel: 'Rules',
-              ),
+            AppInput(
+              controller: _rules,
+              placeholder: 'Be kind. No spam.',
+              minLines: 4,
+              maxLines: 12,
+              counterMax: api.InputLimits.spaceRules,
+              keyboardType: TextInputType.multiline,
+              errorText: _rulesError,
+              onChanged: (_) => setState(() {}),
+              semanticLabel: 'Rules',
             ),
           ],
         ),
@@ -163,21 +182,6 @@ class _JoinGateFormState extends ConsumerState<_JoinGateForm>
           choices: choices,
           sheetTitle: 'Rules channel',
           onChanged: (v) => setState(() => _channel = v),
-        ),
-        SettingsCardBlock(
-          children: [
-            if (error != null)
-              AppErrorState(message: error, onDismiss: clearActionError),
-            Align(
-              alignment: Alignment.centerRight,
-              child: AppButton(
-                label: 'Save',
-                variant: AppButtonVariant.primary,
-                busy: _saving,
-                onPressed: _save,
-              ),
-            ),
-          ],
         ),
       ],
     );

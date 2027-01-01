@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// How the session opens the microphone while Strong noise suppression is
-/// chosen: libwebrtc's own suppression stays on, rnnoise is a native gate
-/// flag, and libwebrtc's auto gain hands over to the chain's leveler, which
-/// is the one reason a Strong switch reopens the capture. The real livekit
-/// track behind [LiveKitMicPort] needs a native audio stack and stays
-/// untested here.
+/// chosen: rnnoise is a native gate flag that takes over from libwebrtc's own
+/// suppression and auto gain, which come back when rnnoise does not run. The
+/// real livekit track behind [LiveKitMicPort] needs a native audio stack and
+/// stays untested here.
 library;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -78,10 +77,15 @@ class _FakeMic implements MicPort {
 
 class _FakeGate {
   bool strongActive = true;
+  bool strongestActive = false;
+  bool answers = true;
+  bool unavailable = false;
+  double levelDb = -40;
   final configured = <bool>[];
   final strongest = <bool>[];
 
   Future<Object?> invoke(String method, [Object? args]) async {
+    if (!answers) throw StateError('no capture chain in this build');
     if (method == 'setInputGate') {
       final map = args! as Map;
       configured.add(map['strongNoiseSuppression'] as bool);
@@ -89,9 +93,11 @@ class _FakeGate {
     }
     if (method == 'getInputGate') {
       return {
-        'levelDb': -40.0,
+        'levelDb': levelDb,
         'voice': false,
         'strongNoiseSuppression': strongActive,
+        'strongestNoiseSuppression': strongestActive,
+        if (unavailable) 'unavailable': true,
       };
     }
     return null;
@@ -129,7 +135,7 @@ Future<void> _quiet() =>
     Future<void>.delayed(const Duration(milliseconds: 120));
 
 void main() {
-  test('Strong active keeps libwebrtc suppression on in the capture options',
+  test('Strong active opens the capture without libwebrtc suppression',
       () async {
     final rig = _Rig();
     addTearDown(rig.session.dispose);
@@ -139,7 +145,7 @@ void main() {
     await _quiet();
     final (enabled, options) = rig.mic.enables.single;
     expect(enabled, isTrue);
-    expect(options!.noiseSuppression, isTrue);
+    expect(options!.noiseSuppression, isFalse);
     expect(options.echoCancellation, isTrue);
     expect(options.autoGainControl, isFalse,
         reason: 'the chain levels after suppression instead of auto gain');
@@ -179,7 +185,7 @@ void main() {
 
   test(
       'switching Strong mid-call flips the gate flag and reopens the capture '
-      'once, with auto gain handed to the chain', () async {
+      'once, with both filters handed to the chain', () async {
     final rig = _Rig();
     addTearDown(rig.session.dispose);
     await rig.join();
@@ -187,8 +193,7 @@ void main() {
     await pollUntil(() => rig.gate.configured.contains(true));
     await pollUntil(() => rig.mic.restarts.isNotEmpty);
     expect(rig.mic.restartOptions.single.autoGainControl, isFalse);
-    expect(rig.mic.restartOptions.single.noiseSuppression, isTrue,
-        reason: "libwebrtc's own suppression stays on");
+    expect(rig.mic.restartOptions.single.noiseSuppression, isFalse);
     await rig.session.setMicrophoneEnabled(false);
     rig.session.setStrongNoiseSuppression(false);
     await pollUntil(() => rig.gate.configured.last == false);
@@ -199,19 +204,132 @@ void main() {
     expect(rig.mic.mutedReopens, isEmpty);
     expect(rig.mic.enables.last.$2!.autoGainControl, isTrue,
         reason: 'Standard gives auto gain back');
-    expect(
-        rig.mic.enables.every((e) => e.$2?.noiseSuppression ?? true), isTrue);
+    expect(rig.mic.enables.last.$2!.noiseSuppression, isTrue,
+        reason: 'and libwebrtc suppression');
   });
 
-  test('inactive Strong leaves the capture and the choice alone', () async {
-    final rig = _Rig();
-    addTearDown(rig.session.dispose);
-    rig.session.setStrongNoiseSuppression(true);
-    await rig.join();
-    rig.gate.strongActive = false;
-    await _quiet();
-    expect(rig.mic.restarts, isEmpty);
-    expect(rig.gate.configured.last, isTrue);
+  group('when the filter does not run', () {
+    Future<_Rig> joined({
+      bool strongest = false,
+      bool mic = true,
+      void Function(_Rig rig)? prepare,
+    }) async {
+      final rig = _Rig();
+      addTearDown(rig.session.dispose);
+      rig.gate.strongActive = false;
+      prepare?.call(rig);
+      rig.session.setStrongNoiseSuppression(true, strongest: strongest);
+      await rig.join(mic: mic);
+      return rig;
+    }
+
+    test('libwebrtc suppression and auto gain come back, once', () async {
+      final rig = await joined();
+      await pollUntil(() => rig.mic.restarts.isNotEmpty);
+      await _quiet();
+      await _quiet();
+      final options = rig.mic.restartOptions.single;
+      expect(options.noiseSuppression, isTrue);
+      expect(options.autoGainControl, isTrue);
+      expect(rig.gate.configured.last, isTrue,
+          reason: 'the choice still stands');
+    });
+
+    test('a gate that never answers counts as not running', () async {
+      final rig = await joined(prepare: (rig) => rig.gate.answers = false);
+      await pollUntil(() => rig.mic.restarts.isNotEmpty);
+      expect(rig.mic.restarts, [true]);
+    });
+
+    test('before any sound reaches the filter there is no verdict', () async {
+      final rig =
+          await joined(prepare: (rig) => rig.gate.levelDb = kInputFloorDb);
+      await _quiet();
+      await _quiet();
+      expect(rig.mic.restarts, isEmpty);
+      rig.gate.levelDb = -40;
+      await pollUntil(() => rig.mic.restarts.isNotEmpty);
+      expect(rig.mic.restarts, [true]);
+    });
+
+    test('a browser chain that failed to load needs no sound to be known',
+        () async {
+      final rig = await joined(prepare: (rig) {
+        rig.gate.unavailable = true;
+        rig.gate.levelDb = kInputFloorDb;
+      });
+      await _quiet();
+      expect(rig.mic.restarts, [true]);
+    });
+
+    test('Strongest without its model still has rnnoise and is left alone',
+        () async {
+      final rig = await joined(
+        strongest: true,
+        prepare: (rig) => rig.gate.strongActive = true,
+      );
+      await _quiet();
+      await _quiet();
+      expect(rig.mic.restarts, isEmpty);
+    });
+
+    test('silence is no reason: a running filter is never fallen back from',
+        () async {
+      final rig = await joined(
+        prepare: (rig) => rig.gate
+          ..strongActive = true
+          ..levelDb = kInputFloorDb,
+      );
+      await _quiet();
+      await _quiet();
+      expect(rig.mic.restarts, isEmpty);
+    });
+
+    test('a member who turned suppression off keeps it off', () async {
+      final rig = await joined(
+        prepare: (rig) => rig.session.setVoiceProcessing(
+          const VoiceProcessing(noiseSuppression: false),
+        ),
+      );
+      await pollUntil(() => rig.mic.restarts.isNotEmpty);
+      expect(rig.mic.restarts, [false], reason: 'only auto gain comes back');
+    });
+
+    test('the next call opens with libwebrtc suppression right away', () async {
+      final rig = await joined();
+      await pollUntil(() => rig.mic.restarts.isNotEmpty);
+      await rig.session.leave();
+      rig.mic.enables.clear();
+      await rig.join();
+      expect(rig.mic.enables.first.$2!.noiseSuppression, isTrue);
+    });
+
+    test('once it ran again, the next call trusts it', () async {
+      final rig = await joined();
+      await pollUntil(() => rig.mic.restarts.isNotEmpty);
+      rig.gate.strongActive = true;
+      await _quiet();
+      expect(rig.mic.restarts, hasLength(1), reason: 'no reopen mid-call');
+      await rig.session.leave();
+      rig.mic.enables.clear();
+      await rig.join();
+      expect(rig.mic.enables.first.$2!.noiseSuppression, isFalse);
+    });
+
+    test('push to talk adds up over short presses', () async {
+      final rig = await joined(mic: false);
+      for (var i = 0; i < 40 && rig.mic.restarts.isEmpty; i++) {
+        await rig.session.setMicrophoneEnabled(true);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await rig.session.setMicrophoneEnabled(false);
+      }
+      await rig.session.setMicrophoneEnabled(true);
+      expect(
+        rig.mic.restarts.contains(true) ||
+            rig.mic.enables.last.$2!.noiseSuppression,
+        isTrue,
+      );
+    });
   });
 
   test('push to talk reopens the ready capture once for Strong, muted',
@@ -224,10 +342,10 @@ void main() {
     expect(rig.mic.mutedReopens, [true]);
     rig.session.setStrongNoiseSuppression(true);
     await _quiet();
-    expect(rig.mic.mutedReopens, [true, true],
-        reason: 'reopened muted so auto gain goes off before the key is held');
+    expect(rig.mic.mutedReopens, [true, false],
+        reason: 'reopened muted so both go off before the key is held');
     await rig.session.setMicrophoneEnabled(true);
-    expect(rig.mic.enables.last.$2!.noiseSuppression, isTrue);
+    expect(rig.mic.enables.last.$2!.noiseSuppression, isFalse);
     expect(rig.mic.enables.last.$2!.autoGainControl, isFalse);
     expect(rig.mic.restarts, isEmpty, reason: 'never restarted while muted');
   });

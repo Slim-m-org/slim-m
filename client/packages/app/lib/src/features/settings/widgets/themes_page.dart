@@ -208,7 +208,6 @@ class _ThemesPageState extends ConsumerState<ThemesPage> {
 
   /// Picking mode's first choice: members start with Light and Dark.
   Widget _none({required bool chosen}) => SettingsSectionCard(
-    topGap: AppSpacing.s8,
     children: [
       AppListRow(
         key: const Key('theme-default-none'),

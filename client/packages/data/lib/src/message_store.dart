@@ -18,6 +18,7 @@ import 'message_store_recent_ops.dart';
 import 'message_store_retention.dart' as retention_impl;
 import 'message_store_recovery.dart' as recovery_impl;
 import 'message_store_rows.dart' as rows_impl;
+import 'message_store_saved.dart';
 import 'message_store_cursors.dart' show CursorAdvance, ReadMarker;
 
 export 'message_store_authorship.dart';
@@ -174,8 +175,8 @@ class MessageStore {
       cursors_impl.setOpCursor(this, channelId, seq);
 
   /// Every message currently marked failed, across every channel - what
-  /// `SyncController` reads to retry each one once on reconnect. Order is
-  /// unspecified: nothing downstream cares which failed row goes first.
+  /// `SyncController` reads to retry each one once on reconnect, in the order
+  /// they were written: the ids sort by time, and so does the index.
   Future<List<Message>> failedMessages() async {
     // A literal, not a bound variable: only a literal lets sqlite use messages_failed.
     final query = db.select(db.messages)
@@ -298,6 +299,7 @@ class MessageStore {
         ids.addAll(await channels_impl.deleteChannelRows(db, threadId));
       }
       ids.addAll(await channels_impl.deleteChannelRows(db, channelId));
+      await dropUnheldSavedCopies(db);
       return ids;
     });
     onMessagesDropped?.call(dropped);
@@ -320,6 +322,7 @@ class MessageStore {
       await db.delete(db.channelDrafts).go();
       await db.delete(db.canvasPersonalLayouts).go();
       await db.delete(db.pendingAttachments).go();
+      await db.delete(db.savedCopies).go();
     });
     recentOps.clear();
     cursorStartedAbove.clear();
@@ -341,7 +344,8 @@ class MessageStore {
   /// Records a message the user just sent, before the server has seen it, so it
   /// appears immediately. Replaced in place by [applyMessage] on acknowledgement
   /// because both are keyed by the same client-generated id. [authorDisplayName]
-  /// names the sender while no profile of theirs has loaded.
+  /// names the sender while no profile of theirs has loaded. [toDiscord] stays
+  /// on the row for every retry.
   Future<void> addPending({
     required String id,
     required String channelId,
@@ -350,6 +354,7 @@ class MessageStore {
     String? authorDisplayName,
     String? replyToId,
     bool mentionReply = true,
+    bool toDiscord = false,
     List<String> attachmentIds = const [],
     List<String> spoilerIds = const [],
     List<api.Attachment> attachmentInfo = const [],
@@ -374,6 +379,7 @@ class MessageStore {
             failed: const Value(false),
             failureReason: const Value(null),
             replyToId: Value(replyToId),
+            sentToDiscord: Value(toDiscord ? api.DiscordReply.waiting : null),
           ),
         );
   }
@@ -384,13 +390,19 @@ class MessageStore {
   ///
   /// Only a row still pending: a request can fail after the server stored the
   /// message, and the copy fan-out already delivered must not read as unsent.
-  Future<void> markFailed(String id, {required String reason}) async {
+  /// With [staysHere] a retry no longer sends it to Discord.
+  Future<void> markFailed(
+    String id, {
+    required String reason,
+    bool staysHere = false,
+  }) async {
     await (db.update(db.messages)
           ..where((m) => m.id.equals(id) & m.pending.equals(true)))
         .write(MessagesCompanion(
       pending: const Value(false),
       failed: const Value(true),
       failureReason: Value(reason),
+      sentToDiscord: staysHere ? const Value(null) : const Value.absent(),
     ));
   }
 
@@ -436,23 +448,42 @@ class MessageStore {
   /// An edit older than the one the row already holds is dropped: a catch-up
   /// op can be written after a newer live edit landed.
   Future<void> applyEdit(
-      String messageId, String content, int? editedAt) async {
-    recentOps.edited(messageId, content, editedAt);
-    await rows_impl.writeEdit(db, messageId, content, editedAt);
+    String messageId,
+    String content,
+    int? editedAt, {
+    List<api.CopiedMention> mentions = const [],
+  }) async {
+    recentOps.edited(messageId, content, editedAt, mentions);
+    await rows_impl.writeEdit(db, messageId, content, editedAt, mentions);
+    await editSavedCopy(db, messageId, content, editedAt, mentions);
   }
 
   /// Applies a live edit: written over a row already held, and only remembered
   /// for one that is not, so the copy that later brings the row carries it.
   /// Inserting instead would leave a lone old row for history to page from.
   Future<void> applyEdited(api.Message message) async {
-    recentOps.edited(message.id, message.content, message.editedAt);
+    recentOps.edited(
+      message.id,
+      message.content,
+      message.editedAt,
+      message.copiedMentions,
+    );
+    await editSavedCopy(
+      db,
+      message.id,
+      message.content,
+      message.editedAt,
+      message.copiedMentions,
+    );
     if (!await rows_impl.hasRow(db, message.id)) return;
     await applyMessage(message);
   }
 
   /// Clears a forward's snapshot once its original was removed; the note stays.
-  Future<void> removeForwardSnapshot(String messageId) =>
-      rows_impl.removeForwardSnapshot(db, messageId);
+  Future<void> removeForwardSnapshot(String messageId) async {
+    await rows_impl.removeForwardSnapshot(db, messageId);
+    await removeSavedForward(db, messageId);
+  }
 
   /// Hides a message's link-preview cards for good; a message not held is skipped.
   Future<void> markLinkPreviewsRemoved(String messageId) =>

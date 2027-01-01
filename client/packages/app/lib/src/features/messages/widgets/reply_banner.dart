@@ -19,6 +19,10 @@ import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../message_preview.dart';
+import '../../../routing/breakpoints.dart' show paneGutterOf;
+import '../../composer/widgets/composer_action_bar.dart';
+import '../../discord_sync/providers/discord_reply.dart';
+import '../../discord_sync/widgets/discord_reply_switch.dart';
 import '../../emoji/providers/emoji_catalog_provider.dart';
 import '../providers/posted_as.dart';
 import '../providers/message_extras.dart';
@@ -33,18 +37,73 @@ import 'reply_target_summary.dart';
 /// Small enough that the banner stays one row at the close control's height.
 const double _thumbnailEdge = AppSpacing.s24;
 
+/// Below this the arrow and the name alone say what is answered.
+const double _tightBelow = 520;
+
+/// How much of the row the part about Discord may take, however large the text is.
+const double _onDiscordShare = 0.55;
+
+/// The same on a narrow bar, whose fixed parts leave the name little else.
+const double _onDiscordTightShare = 0.32;
+
+/// Below this the part about Discord says it in fewer words.
+const double _shortWordsBelow = 440;
+
 final _selfId = Provider<String?>(
   (ref) => ref.watch(sessionProvider.select((s) => s.tokens?.userId)),
 );
 
 class ReplyBanner extends ConsumerWidget {
-  const ReplyBanner({super.key, required this.message, required this.onCancel});
+  const ReplyBanner({
+    super.key,
+    required this.message,
+    required this.onCancel,
+    this.toDiscord = false,
+    this.onToDiscord,
+  });
 
   final Message message;
   final VoidCallback onCancel;
 
+  /// Whether the reply also goes to Discord, where [message] is there too.
+  final bool toDiscord;
+  final ValueChanged<bool>? onToDiscord;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final onToDiscord = this.onToDiscord;
+    final offer = message.onDiscord && onToDiscord != null
+        ? ref.watch(discordReplyOfferProvider(message.channelId))
+        : DiscordReplyOffer.nothing;
+    if (offer == DiscordReplyOffer.nothing) return _bar(context, ref);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isTight = constraints.maxWidth < _tightBelow;
+        final share = isTight ? _onDiscordTightShare : _onDiscordShare;
+        return _bar(
+          context,
+          ref,
+          onDiscord: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth * share),
+            child: DiscordReplySwitch(
+              offer: offer,
+              value: toDiscord,
+              onChanged: onToDiscord!,
+              isTight: constraints.maxWidth < _shortWordsBelow,
+            ),
+          ),
+          isTight: isTight,
+        );
+      },
+    );
+  }
+
+  Widget _bar(
+    BuildContext context,
+    WidgetRef ref, {
+    Widget? onDiscord,
+    bool isTight = false,
+  }) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final author = shownAuthor(
       authorId: message.authorId,
@@ -71,18 +130,23 @@ class ReplyBanner extends ConsumerWidget {
     );
     // A text-less parent is named by what it carried, not left blank.
     final text = plainPreview(message.content);
-    final snippet = watchPreviewLine(
-      ref,
-      messageId: message.id,
-      content: message.content,
-      attachments: attachments,
-    );
+    final snippet = isTight
+        ? ''
+        : watchPreviewLine(
+            ref,
+            messageId: message.id,
+            content: message.content,
+            mentions: message.copiedMentions,
+            attachments: attachments,
+          );
     final showThumb = text.isEmpty && attachments.length == 1;
+    final title = isTight ? author.name : 'Replying to ${author.name}';
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.s8,
+      // The message box's gutter, so the two bars have the same edges.
+      padding: EdgeInsets.fromLTRB(
+        paneGutterOf(context),
         AppSpacing.s4,
-        AppSpacing.s8,
+        paneGutterOf(context),
         0,
       ),
       child: DecoratedBox(
@@ -91,21 +155,37 @@ class ReplyBanner extends ConsumerWidget {
           borderRadius: BorderRadius.circular(AppRadii.control),
         ),
         child: Padding(
-          padding: const EdgeInsets.only(left: AppSpacing.s12),
+          padding: EdgeInsets.only(
+            left: kComposerBarBorder + kComposerBarPadding.left,
+            right: kComposerBarBorder + kComposerBarPadding.right,
+          ),
           child: Row(
             children: [
-              showThumb
-                  ? ReplyAttachmentThumb(
-                      attachments: attachments,
-                      edge: _thumbnailEdge,
-                    )
-                  : Icon(AppIcons.reply, size: 14, color: tokens.textSecondary),
+              // As wide as the box's add button, so the glyph stands over it.
+              SizedBox(
+                width: AppTouchTargets.of(context)
+                    ? AppSizes.rowTouch
+                    : AppSizes.rowPointer,
+                child: Center(
+                  heightFactor: 1,
+                  child: showThumb
+                      ? ReplyAttachmentThumb(
+                          attachments: attachments,
+                          edge: _thumbnailEdge,
+                        )
+                      : Icon(
+                          AppIcons.reply,
+                          size: 14,
+                          color: tokens.textSecondary,
+                        ),
+                ),
+              ),
               const SizedBox(width: AppSpacing.s8),
               Expanded(
                 child: authorBadges(author.profile).isNotEmpty
                     // The badge keeps its width however long the name is.
                     ? AuthorNameLine(
-                        name: 'Replying to ${author.name}',
+                        name: title,
                         profile: author.profile,
                         style: nameStyle,
                         secondary: snippet.isEmpty ? null : snippet,
@@ -118,7 +198,8 @@ class ReplyBanner extends ConsumerWidget {
                         TextSpan(
                           children: [
                             TextSpan(
-                              text: 'Replying to ${author.name}',
+                              text: title,
+                              semanticsLabel: 'Replying to ${author.name}',
                               style: nameStyle,
                             ),
                             if (snippet.isNotEmpty)
@@ -146,6 +227,7 @@ class ReplyBanner extends ConsumerWidget {
               ),
               if (message.authorId != ref.watch(_selfId))
                 const _MentionToggle(),
+              ?onDiscord,
               AppIconButton(
                 icon: AppIcons.dismiss,
                 semanticLabel: 'Cancel reply',
@@ -172,6 +254,7 @@ class _MentionToggle extends ConsumerWidget {
     final color = on ? tokens.accent : tokens.textSecondary;
     return Tooltip(
       message: 'Mention the author',
+      excludeFromSemantics: true,
       child: Semantics(
         button: true,
         toggled: on,

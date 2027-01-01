@@ -11,11 +11,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_app/src/features/settings/screens/admin/retention_section.dart';
-import 'package:slimm_app/src/features/settings/widgets/settings_section_header.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/keep_messages_row.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
+
+import '../../support/settings_select.dart';
 
 const _tokens = api.TokenPair(
   userId: 'admin',
@@ -24,11 +25,9 @@ const _tokens = api.TokenPair(
   accessExpiresAt: 0,
 );
 
-Future<AppSegmentedControl> _pump(
-  WidgetTester tester,
-  int days, {
-  int status = 200,
-}) async {
+const _label = 'Keep messages';
+
+Future<void> _pump(WidgetTester tester, int days, {int status = 200}) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -53,69 +52,53 @@ Future<AppSegmentedControl> _pump(
       child: MaterialApp(
         theme: buildTheme(Brightness.dark, AppTokens.dark),
         home: const Scaffold(
-          body: SingleChildScrollView(child: RetentionSection()),
+          body: SingleChildScrollView(child: KeepMessagesRow()),
         ),
       ),
     ),
   );
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
-  return tester.widget<AppSegmentedControl>(
-    find.byWidgetPredicate(
-      (w) =>
-          w is AppSegmentedControl &&
-          w.semanticLabel == 'Message retention window',
-    ),
-  );
 }
 
 void main() {
-  testWidgets(
-    'a failed load shows an error, not Never, and disables the control',
-    (tester) async {
-      final control = await _pump(tester, 30, status: 500);
-
-      expect(control.selectedIndex, -1);
-      expect(control.options.every((o) => o.disabled), isTrue);
-      expect(find.textContaining('Nothing is pruned'), findsNothing);
-      expect(find.byWidgetPredicate((w) => w is AppErrorState), findsOneWidget);
-    },
-  );
-
-  testWidgets('a window outside the presets gets its own selected segment', (
+  testWidgets('a failed load shows an error with a retry, not Forever', (
     tester,
   ) async {
-    final control = await _pump(tester, 45);
+    await _pump(tester, 30, status: 500);
 
-    expect(control.options[control.selectedIndex].label, '45 days');
+    expect(find.text('Forever'), findsNothing);
+    expect(find.byWidgetPredicate((w) => w is AppErrorState), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+  });
+
+  testWidgets('a window outside the presets is a choice of its own', (
+    tester,
+  ) async {
+    await _pump(tester, 45);
+
+    expect(shownChoice(tester, _label), '45 days');
     expect(
-      control.options.map((o) => o.label),
-      containsAll(['Never', '30 days', '90 days', '365 days']),
+      [for (final c in selectRow(tester, _label).choices) c.label],
+      ['Forever', '1 year', '90 days', '45 days', '30 days'],
     );
   });
 
-  testWidgets('a preset window selects its own segment', (tester) async {
-    final control = await _pump(tester, 90);
+  testWidgets('a preset window is shown as itself', (tester) async {
+    await _pump(tester, 90);
 
-    expect(control.options[control.selectedIndex].label, '90 days');
-    expect(control.options, hasLength(4));
+    expect(shownChoice(tester, _label), '90 days');
+    expect(selectRow(tester, _label).choices, hasLength(4));
+    expect(
+      find.text('Deletes messages from before ${retentionCutoff(90)}.'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('no window selects Never', (tester) async {
-    final control = await _pump(tester, 0);
+  testWidgets('Forever deletes nothing and says no date', (tester) async {
+    await _pump(tester, 0);
 
-    expect(control.options[control.selectedIndex].label, 'Never');
+    expect(shownChoice(tester, _label), 'Forever');
+    expect(find.textContaining('Deletes messages'), findsNothing);
   });
-
-  testWidgets(
-    'the consequence note shares the card edge with the tray above it',
-    (tester) async {
-      await _pump(tester, 90);
-      final card = tester.getRect(
-        find.byWidgetPredicate((w) => w is SettingsSectionCard).first,
-      );
-      final note = tester.getRect(find.textContaining('Prunes anything'));
-      expect(note.left - card.left, closeTo(AppSpacing.s16, 1));
-    },
-  );
 }

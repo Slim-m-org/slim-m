@@ -10,9 +10,11 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 import 'audio_devices.dart';
+import 'audio_publish_options.dart';
 import 'screen_share_audio_options.dart';
 import 'pulse_audio.dart';
 import 'held_capture.dart';
+import 'mic_capture_options.dart';
 import 'replaced_captures.dart';
 import 'voice_log.dart';
 import 'voice_models.dart';
@@ -31,6 +33,12 @@ typedef LiveOutputSwitch = Future<void> Function(
   lk.Room room,
   lk.MediaDevice device,
 );
+
+/// One look at what is plugged in.
+typedef ListedAudioDevices = ({
+  List<AudioDevice> inputs,
+  List<AudioDevice> outputs,
+});
 
 class AudioDeviceSwitching {
   AudioDeviceSwitching(
@@ -53,11 +61,27 @@ class AudioDeviceSwitching {
   /// Which of libwebrtc's filters the next capture opens with.
   VoiceProcessing processing = const VoiceProcessing();
 
-  /// Whether the native chain levels the microphone itself right now, in
-  /// which case libwebrtc's auto gain stays off however [processing] reads:
-  /// it runs before the suppressor and lifts quiet non-speech into the band
-  /// the suppressor keeps.
+  /// Whether one of our own filters cleans and levels the microphone right
+  /// now, in which case libwebrtc's auto gain and noise suppression stay off
+  /// however [processing] reads: both run before our filter and spoil it.
   bool Function() levelsNatively = _never;
+
+  /// Whether the person picked Studio, which opens the capture with every filter off.
+  bool Function() studio = _never;
+
+  /// Whether the answer sets the microphone's rate, so it is published with room up to Studio's.
+  bool soundInAnswer = false;
+
+  /// [processing] as the next capture opens with it.
+  VoiceProcessing get effectiveProcessing {
+    if (studio()) return const VoiceProcessing.none();
+    if (!levelsNatively()) return processing;
+    return processing.copyWith(
+      autoGainControl: false,
+      noiseSuppression:
+          processing.noiseSuppression && !suppressionStandsAlone(_platform()),
+    );
+  }
 
   static bool _never() => false;
 
@@ -103,12 +127,21 @@ class AudioDeviceSwitching {
   Future<List<AudioDevice>> outputs() => _devices.outputs();
   Stream<void> get onChange => _devices.onChange;
 
+  Future<ListedAudioDevices> list() async {
+    final [inputs, outputs] =
+        await Future.wait([this.inputs(), this.outputs()]);
+    return (inputs: inputs, outputs: outputs);
+  }
+
   /// The [lk.RoomOptions] a fresh join should carry, layering whatever is
   /// currently preferred onto [base], so a device chosen before joining
   /// takes effect from the very first published track rather than only
   /// after a live switch; see [selectInput]/[selectOutput] for the mid-call
   /// path.
   lk.RoomOptions roomOptions(lk.RoomOptions base) => base.copyWith(
+        defaultAudioPublishOptions: soundInAnswer
+            ? microphonePublishOptions(upTo: kStudioMicrophoneBitrate)
+            : null,
         defaultAudioCaptureOptions: captureOptions(),
         defaultAudioOutputOptions: lk.AudioOutputOptions(
           deviceId:
@@ -116,30 +149,42 @@ class AudioDeviceSwitching {
         ),
       );
 
-  /// Strong adds rnnoise natively on top of whichever libwebrtc filters are on;
-  /// a browser runs the same chain in a worklet [processor].
-  lk.AudioCaptureOptions captureOptions() {
+  /// Opens with [effectiveProcessing]; a browser runs the same chain in a worklet [processor].
+  MicCaptureOptions captureOptions() {
     // libwebrtc cannot open a sound server node; [applyServerRouting] moves the stream instead.
     final deviceId =
         isPulseDeviceId(_preferredInputId) ? null : _preferredInputId;
-    final leveled = processing.autoGainControl && levelsNatively();
+    final opened = effectiveProcessing;
+    final why = studio()
+        ? ' (studio: unprocessed)'
+        : '${opened.autoGainControl != processing.autoGainControl ? ' (agc off: the chain levels)' : ''}'
+            '${opened.noiseSuppression != processing.noiseSuppression ? ' (ns off: the chain filters)' : ''}';
     final line =
-        'voice-ns: capture options device=${deviceId ?? 'default'} ${processing.summary}'
-        '${leveled ? ' (agc off: the chain levels)' : ''}';
+        'voice-ns: capture options device=${deviceId == null ? 'default' : 'picked'} ${opened.summary}$why';
     if (line != _loggedOptions) {
       _loggedOptions = line;
       log?.call(line);
     }
-    return lk.AudioCaptureOptions(
+    return MicCaptureOptions(
       deviceId: deviceId,
-      echoCancellation: processing.echoCancellation,
-      autoGainControl: processing.autoGainControl && !leveled,
-      noiseSuppression: processing.noiseSuppression,
+      echoCancellation: opened.echoCancellation,
+      autoGainControl: opened.autoGainControl,
+      noiseSuppression: opened.noiseSuppression,
       processor: webCaptureProcessor(),
       // The session releases a muted capture after a grace period; reopening on every unmute flips Bluetooth profiles and clips the first syllable.
       stopAudioCaptureOnMute: false,
     );
   }
+
+  /// Whether both devices are the system's own, so no list can change what is used.
+  bool get nothingChosen =>
+      _chosenInputId == null &&
+      _chosenOutputId == null &&
+      _preferredInputId == null &&
+      _preferredOutputId == null;
+
+  /// Windows lists nothing until something opened audio, so a listing there may; see [HardwareAudioDevices].
+  bool get listingMayOpenMic => _platform() == lk.PlatformType.windows;
 
   /// The microphone the person chose, kept while it is unplugged.
   String? get chosenInput => _chosenInputId;
@@ -199,11 +244,12 @@ class AudioDeviceSwitching {
   }
 
   /// A capture that opens [inputId] without a call, for the level preview.
-  lk.AudioCaptureOptions previewCaptureOptions(String? inputId) =>
-      lk.AudioCaptureOptions(
-        deviceId: isPulseDeviceId(inputId) ? null : inputId,
-        stopAudioCaptureOnMute: false,
-      );
+  lk.AudioCaptureOptions previewCaptureOptions(String? inputId) => studio()
+      ? rawCaptureOptions(inputId)
+      : lk.AudioCaptureOptions(
+          deviceId: isPulseDeviceId(inputId) ? null : inputId,
+          stopAudioCaptureOnMute: false,
+        );
 
   /// A capture with every libwebrtc processing stage off, for a raw sample.
   lk.AudioCaptureOptions rawCaptureOptions(String? inputId) =>
@@ -245,18 +291,19 @@ class AudioDeviceSwitching {
   /// is not plugged in, so the next [roomOptions] does not ask the browser for
   /// a device it would refuse. True when the microphone in use was the one
   /// dropped, so a live capture on it needs reopening.
-  Future<bool> forgetUnpluggedPreferences() async =>
-      (await reconcilePreferences(null)).inputDropped;
+  Future<bool> forgetUnpluggedPreferences({ListedAudioDevices? listed}) async =>
+      (await reconcilePreferences(null, listed: listed)).inputDropped;
 
   /// [forgetUnpluggedPreferences], and the other way too: a chosen device that
   /// is plugged in again is used again, so a headset that blinks off Bluetooth
   /// does not leave the call on the default while Settings still shows it.
-  /// A returned speaker is applied to [room] when one is given.
+  /// A returned speaker is applied to [room] when one is given, and [listed]
+  /// saves a look that was made already.
   Future<({bool inputDropped, bool inputRestored})> reconcilePreferences(
-    lk.Room? room,
-  ) async {
-    final inputs = await this.inputs();
-    final outputs = await this.outputs();
+    lk.Room? room, {
+    ListedAudioDevices? listed,
+  }) async {
+    final (:inputs, :outputs) = listed ?? await list();
     // An empty list is a platform that has not enumerated yet, not an unplugged headset.
     final input = inputs.isEmpty ? _preferredInputId : _inputToUse(inputs);
     final output = outputs.isEmpty

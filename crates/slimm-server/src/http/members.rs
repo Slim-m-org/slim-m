@@ -369,6 +369,9 @@ pub(super) async fn evict_from_rooms(state: &AppState, target: UserId, voice_roo
             Vec::new()
         }
     };
+    if let Err(err) = state.store.remove_from_every_call(target).await {
+        tracing::warn!(%err, "could not write down that a moderated member is off their call");
+    }
     let rooms = voice_rooms.iter().copied().chain(dm_channel_ids);
     stream::iter(rooms)
         .for_each_concurrent(ROOM_EVICT_CONCURRENCY, |channel_id| async move {

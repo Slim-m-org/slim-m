@@ -274,19 +274,26 @@ List<PickerEmoji> _searchUnicode(String q) {
   return [for (final tier in ranked) ...tier];
 }
 
+/// [query] as the name of a custom emoji has it: lower case, without colons,
+/// and `_` where a name from elsewhere had a space or a hyphen.
+String _asEmojiName(String query) => query
+    .replaceAll(':', '')
+    .trim()
+    .toLowerCase()
+    .replaceAll(RegExp('[ -]'), '_');
+
 /// Whether a custom emoji named [name] belongs in a list filtered by
-/// [query]: a case-insensitive substring match with any typed colons
-/// stripped, so `:parrot:` and `Parrot` find the same thing. An empty query
-/// matches everything.
+/// [query]: a substring match, in which `:parrot:` and `Parrot` find the same
+/// thing. An empty query matches everything.
 bool emojiNameMatches(String name, String query) {
-  final needle = query.replaceAll(':', '').trim().toLowerCase();
+  final needle = _asEmojiName(query);
   return needle.isEmpty || name.contains(needle);
 }
 
 /// The picker's own search, exact names first and prefixes next, so the one meant is among the
 /// first few however many there are. Nothing for an empty needle.
 List<PickerEmoji> _searchCustom(String q, List<CustomEmoji> custom) {
-  final needle = q.replaceAll(':', '').trim();
+  final needle = _asEmojiName(q);
   if (needle.isEmpty) return const [];
   final ranked = <List<PickerEmoji>>[[], [], []];
   for (final emoji in custom) {

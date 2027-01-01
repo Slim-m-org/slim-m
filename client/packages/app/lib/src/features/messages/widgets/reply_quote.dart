@@ -26,9 +26,11 @@ import '../providers/reply_parent.dart';
 import '../providers/repost_blocks.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../members/providers/user_profiles.dart';
+import '../../members/widgets/name_ground.dart';
 import '../../members/widgets/role_color.dart';
 import 'author_avatar.dart';
 import 'author_label.dart';
+import 'copied_mention_names.dart';
 import 'message_inline.dart' show rewriteMentions;
 import 'reply_target_summary.dart';
 
@@ -63,6 +65,7 @@ class ReplyQuote extends ConsumerWidget {
     required this.resolved,
     required this.onTap,
     this.pinged = false,
+    this.ground = NameGround.message,
     this.channelId,
     this.parentId,
   });
@@ -71,6 +74,9 @@ class ReplyQuote extends ConsumerWidget {
   /// not loaded can be read by id; without them it reads as unavailable.
   final String? channelId;
   final String? parentId;
+
+  /// The row the quote lies on.
+  final NameGround ground;
 
   /// The reply mentioned this viewer, so the author is shown as "@Name".
   final bool pinged;
@@ -145,6 +151,7 @@ class ReplyQuote extends ConsumerWidget {
               height: lineHeightOf(context),
               child: _quoteRow(
                 tokens,
+                ground.of(context),
                 resolved: resolved,
                 label: author == null ? null : '$at${author.name}',
                 author: author,
@@ -192,7 +199,10 @@ class ReplyQuote extends ConsumerWidget {
     final question = _extra(ref, message, (extras) => extras?.poll?.question);
     return previewSnippet(
       hasText
-          ? rewriteMentions(message.content, ref.watch(mentionNamesProvider))
+          ? rewriteMentions(
+              watchWithPeople(ref, message.content, message.copiedMentions),
+              ref.watch(mentionNamesProvider),
+            )
           : question ?? '',
       maxRunes: _quoteMaxRunes,
       channelNames: watchChannelNames(ref, message.content),
@@ -220,7 +230,8 @@ class ReplyQuote extends ConsumerWidget {
   }
 
   Widget _quoteRow(
-    AppTokens tokens, {
+    AppTokens tokens,
+    List<Color> grounds, {
     required Message? resolved,
     required String? label,
     required ShownAuthor? author,
@@ -261,7 +272,7 @@ class ReplyQuote extends ConsumerWidget {
               style: snippetStyle.copyWith(
                 color: pinged
                     ? tokens.accent
-                    : memberNameColor(author?.profile, tokens.surfaceBase) ??
+                    : memberNameColor(author?.profile, grounds) ??
                           tokens.textPrimary,
                 fontWeight: AppWeights.semi,
               ),

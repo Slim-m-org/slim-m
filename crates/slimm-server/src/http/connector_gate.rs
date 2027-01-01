@@ -81,6 +81,7 @@ fn rule(method: &str, segments: &[&str]) -> Rule {
                 | "invite"
                 | "links"
                 | "read-states"
+                | "threads"
                 | "presence",
                 ..,
             ],
@@ -109,7 +110,7 @@ fn rule(method: &str, segments: &[&str]) -> Rule {
                 ..,
             ],
         )
-        | ("GET", ["channels"])
+        | ("GET", ["channels" | "discord-link"])
         | (
             "GET",
             [

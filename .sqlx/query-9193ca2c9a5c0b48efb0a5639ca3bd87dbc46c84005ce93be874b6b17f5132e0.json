@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT name, description, usage, permission, options, dm AS \"dm: bool\"\n             FROM bot_commands WHERE bot_user_id = ? ORDER BY position ASC",
+  "describe": {
+    "columns": [
+      {
+        "name": "name",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bot_commands",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "description",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bot_commands",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "name": "usage",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bot_commands",
+            "name": "usage"
+          }
+        }
+      },
+      {
+        "name": "permission",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bot_commands",
+            "name": "permission"
+          }
+        }
+      },
+      {
+        "name": "options",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bot_commands",
+            "name": "options"
+          }
+        }
+      },
+      {
+        "name": "dm: bool",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bot_commands",
+            "name": "dm"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "9193ca2c9a5c0b48efb0a5639ca3bd87dbc46c84005ce93be874b6b17f5132e0"
+}

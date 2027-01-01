@@ -45,6 +45,7 @@ impl Imports {
                 "a copy is not finished, or it is being removed already",
             ));
         }
+        super::tell::open_apps(state);
         spawn(state.clone());
         Ok(())
     }
@@ -73,6 +74,7 @@ async fn run(state: &AppState) -> anyhow::Result<()> {
     if removal.finished_at.is_some() {
         return Ok(());
     }
+    state.discord_links.stop_for_removal(state).await?;
     // First, or words that somebody claimed would still pass for nobody's.
     super::sweep(state).await?;
     let mut done = removal.done.clone();
@@ -104,14 +106,18 @@ async fn run(state: &AppState) -> anyhow::Result<()> {
     }
     spaces_and_roles(state, removal.guild, &mut done).await?;
     emoji(state, removal.guild, &mut done).await?;
+    store.remove_copied_sounds(removal.guild).await?;
     store.note_discord_removal(&done).await?;
     people(state, removal.guild, &mut done).await?;
+    store.count_copied_emoji().await?;
     crate::profile_sweep::drop_unused_post_pictures(store, &state.media).await?;
     store.note_discord_removal(&done).await?;
+    super::banner::take_out(state, removal.guild).await?;
     store.end_discord_removal(removal.guild).await?;
     store.forget_discord_numbers();
-    // Members' apps ask again whether there is still an old account to claim.
+    // Members' apps ask again whether there is still an old account to claim, and for the banner.
     state.hub.publish(Event::SpaceSettingsChanged);
+    super::tell::open_apps(state);
     Ok(())
 }
 

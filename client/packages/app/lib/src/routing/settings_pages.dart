@@ -12,13 +12,7 @@ import '../features/settings/screens/space_settings_screen.dart';
 import '../link_query.dart';
 import 'modal_page.dart';
 import 'routes.dart';
-
-/// Space pane ids that were renamed, so a saved link to the old one still opens.
-const _spacePaneAliases = {'performance': 'retention'};
-
-/// The Space pane a `?pane=` value names, after [_spacePaneAliases].
-@visibleForTesting
-String? resolveSpacePaneId(String? id) => _spacePaneAliases[id] ?? id;
+import 'space_panes.dart';
 
 /// `replace` rather than `go`: it keeps the page, so picking a pane neither
 /// replays the transition nor drops the shell the modal sits over.
@@ -42,17 +36,23 @@ Page<void> personalSettingsPage(
   ),
 );
 
-Page<void> spaceSettingsPage(BuildContext context, GoRouterState state) =>
-    modalPage(
-      context,
-      SpaceSettingsScreen(
-        initialPaneId: resolveSpacePaneId(
-          queryParam(state.uri, settingsPaneQuery),
-        ),
-        onPaneChanged: (id) => context.replace(
-          id == null ? Routes.spaceSettings : Routes.spaceSettingsPane(id),
-        ),
+Page<void> spaceSettingsPage(BuildContext context, GoRouterState state) {
+  final (pane, page) = resolveSpacePane(
+    queryParam(state.uri, settingsPaneQuery),
+    queryParam(state.uri, settingsPageQuery),
+  );
+  return modalPage(
+    context,
+    SpaceSettingsScreen(
+      initialPaneId: pane,
+      initialPageId: page,
+      onPaneChanged: (id) => context.replace(
+        id == null ? Routes.spaceSettings : Routes.spaceSettingsPane(id),
       ),
-      maxWidth: kSpaceSettingsModalMaxWidth,
-      maxHeight: kSpaceSettingsModalMaxHeight,
-    );
+      onPageChanged: (pane, page) =>
+          context.replace(Routes.spaceSettingsPane(pane, page: page)),
+    ),
+    maxWidth: kSpaceSettingsModalMaxWidth,
+    maxHeight: kSpaceSettingsModalMaxHeight,
+  );
+}

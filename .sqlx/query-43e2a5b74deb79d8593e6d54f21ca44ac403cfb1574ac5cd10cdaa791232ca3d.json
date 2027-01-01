@@ -1,0 +1,110 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT a.sha256 AS \"sha256!: Vec<u8>\", a.filename AS \"filename!\",\n                      a.content_type AS \"content_type!\", a.size AS \"size!\",\n                      a.original_size AS \"original_size!\",\n                      a.original_filename AS \"original_filename!\",\n                      v.width AS \"video_width?: i64\", v.height AS \"video_height?: i64\"\n               FROM attachments a LEFT JOIN attachment_video_sizes v ON v.sha256 = a.sha256\n               WHERE a.sha256 = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "sha256!: Vec<u8>",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "attachments",
+            "name": "sha256"
+          }
+        }
+      },
+      {
+        "name": "filename!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "attachments",
+            "name": "filename"
+          }
+        }
+      },
+      {
+        "name": "content_type!",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "attachments",
+            "name": "content_type"
+          }
+        }
+      },
+      {
+        "name": "size!",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "attachments",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "name": "original_size!",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "attachments",
+            "name": "original_size"
+          }
+        }
+      },
+      {
+        "name": "original_filename!",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "attachments",
+            "name": "original_filename"
+          }
+        }
+      },
+      {
+        "name": "video_width?: i64",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "attachment_video_sizes",
+            "name": "width"
+          }
+        }
+      },
+      {
+        "name": "video_height?: i64",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "attachment_video_sizes",
+            "name": "height"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "43e2a5b74deb79d8593e6d54f21ca44ac403cfb1574ac5cd10cdaa791232ca3d"
+}

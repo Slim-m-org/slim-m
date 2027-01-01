@@ -106,6 +106,10 @@ bool isDeviceEvent(String line) => RegExp(
       r"^Event '(new|remove)' on (source|sink) #\d+$|^Event 'change' on server$",
     ).hasMatch(line.trim());
 
+/// Whether a `pactl subscribe` line is a card changing, its profile included.
+bool isCardChange(String line) =>
+    RegExp(r"^Event 'change' on card #\d+$").hasMatch(line.trim());
+
 /// The index of the playback stream a `pactl subscribe` line announces, or null
 /// for any other event; every app's sounds produce these, so ownership is checked after.
 int? newSinkInputIndex(String line) {

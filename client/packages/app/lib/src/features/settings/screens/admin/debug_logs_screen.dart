@@ -11,30 +11,16 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../../permissions.dart';
 import '../../../../providers/admin_providers.dart';
-import '../../../../routing/routes.dart';
 import '../../providers/debug_logs_controller.dart';
 import '../../widgets/settings_empty.dart';
 import '../../widgets/settings_section_header.dart';
-import '../settings_screen_scaffold.dart';
+import '../../widgets/settings_sub_pages.dart';
 import 'paged_first_load.dart';
 import 'debug_log_row.dart';
 import 'paged_load_more_row.dart';
 import 'server_logging_section.dart';
 
-class DebugLogsScreen extends StatelessWidget {
-  const DebugLogsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) => const SettingsScreenScaffold(
-    title: 'Debug logs',
-    backTooltip: 'Back to Space settings',
-    backFallback: Routes.spaceSettings,
-    scrollable: false,
-    child: DebugLogsPane(),
-  );
-}
-
-/// The received logs, embeddable as a Space settings pane as well as routed.
+/// The Logs page of Server health, and all of that page for who may only read logs.
 class DebugLogsPane extends ConsumerWidget {
   const DebugLogsPane({super.key});
 
@@ -48,6 +34,7 @@ class DebugLogsPane extends ConsumerWidget {
         .hasPermission(Perm.manageServer);
 
     return ListView(
+      padding: EdgeInsets.only(bottom: SettingsSubPages.bottomInsetOf(context)),
       children: [
         if (canManage) const ServerLoggingSection(),
         AppAsyncView<List<api.DebugLogEntry>>(
@@ -56,7 +43,7 @@ class DebugLogsPane extends ConsumerWidget {
             loading: logs.loading,
             failure: logs.failure,
           ),
-          center: false,
+          fromTop: kSettingsSectionTopGap,
           errorMessage: 'Could not load the debug logs.',
           onRetry: controller.refresh,
           data: (context, list) => Column(

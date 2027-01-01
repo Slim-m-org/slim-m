@@ -14,6 +14,7 @@ use slimm_discord::message::{Message, MessageBody};
 use uuid::Uuid;
 
 use super::caller::{Ask, At, Caller};
+use crate::arrange::Arrange as _;
 use crate::discord::Discord;
 use crate::discord::compose::{change, draft, read, read_json};
 use crate::discord::fault::{Answer, OrUnknown};
@@ -187,7 +188,7 @@ async fn delete_many(
 ) -> Answer<StatusCode> {
     let channel = caller.channel(channel).await?.id;
     let Many { mut messages } = read_json(request).await?;
-    messages.sort_unstable();
+    messages.arrange();
     messages.dedup();
     if !(2..=BULK_MAX).contains(&messages.len()) {
         return Err(error::BULK_DELETE_COUNT.into());

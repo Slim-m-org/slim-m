@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:slimm_app/src/routing/call_press.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_text_tab.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_screen.dart';
@@ -17,10 +18,12 @@ import 'package:slimm_app/src/features/voice/widgets/transcription_notice.dart';
 import 'package:slimm_app/src/providers/app_lifecycle.dart';
 import 'package:slimm_app/src/providers/chrome_cover.dart';
 import 'package:slimm_app/src/providers/overlay_cover.dart';
+import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../../support/fake_sync.dart';
 import 'voice_controller_harness.dart';
 
 final _shut = StateProvider<bool>((ref) => false);
@@ -63,6 +66,7 @@ http.Client _slow(
 GoRouter _router(ProviderContainer container, Widget page) {
   final router = GoRouter(
     initialLocation: Routes.channel('channel-1'),
+    initialExtra: CallPress(),
     observers: [
       OverlayCoverObserver(
         (stack) => container.read(overlayCoverProvider.notifier).state = stack,
@@ -130,6 +134,8 @@ void main() {
       extraOverrides: [
         mobileLifecycleHostProvider.overrideWithValue(mobile),
         gateCoversPageProvider.overrideWith((ref) => ref.watch(_shut)),
+        // The ordinary case: a join with sync down asks the server once more.
+        syncControllerProvider.overrideWith(StubSyncController.new),
       ],
     );
     if (inCall != null) {

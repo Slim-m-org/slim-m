@@ -118,6 +118,8 @@ struct BotDto {
     discord_rights: Vec<DiscordRight>,
     /// The bot has a live WebSocket right now; a hidden bot still counts.
     online: bool,
+    /// Its call tile picture's version, also one its profile does not name for being out of use.
+    call_tile_picture_updated_at: Option<i64>,
 }
 
 impl BotDto {
@@ -134,6 +136,7 @@ impl BotDto {
             permissions: bot.permissions.bits(),
             prefix: bot.prefix,
             discord_rights: bot.discord_rights.list(),
+            call_tile_picture_updated_at: bot.call_tile_picture_updated_at,
         }
     }
 }

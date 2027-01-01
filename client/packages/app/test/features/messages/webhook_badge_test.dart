@@ -9,6 +9,7 @@
 /// place this ever has to be true.
 library;
 
+import 'package:flutter/widgets.dart' show SizedBox;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/messages/providers/message_extras.dart'
@@ -185,14 +186,49 @@ void main() {
     });
 
     for (final from in ['Discord', 'Slack']) {
-      testWidgets('somebody copied from $from is badged as that', (
+      final username = 'ada@${from.toLowerCase()}';
+      final words = 'Copied from $from';
+      Finder mark() => find.bySemanticsLabel(words);
+
+      testWidgets('somebody copied from $from carries its mark, not words', (
         tester,
       ) async {
-        final username = 'ada@${from.toLowerCase()}';
         await pumpRow(tester, _profile(isImported: true, username: username));
 
-        expect(find.text('FROM ${from.toUpperCase()}'), findsOneWidget);
-        expect(find.text('CI Bot'), findsOneWidget);
+        expect(mark(), findsOneWidget);
+        expect(find.byTooltip(words), findsOneWidget);
+        expect(find.textContaining('FROM'), findsNothing);
+      });
+
+      testWidgets('the $from mark sits on the name line at any text size', (
+        tester,
+      ) async {
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final sizes = <double>[];
+        for (final scale in [1.0, 2.0]) {
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          await tester.pumpWidget(const SizedBox());
+          await pumpRow(tester, _profile(isImported: true, username: username));
+          final name = tester.getRect(find.text('CI Bot'));
+          final box = tester.getRect(mark());
+          expect(box.left, greaterThan(name.right));
+          expect(box.center.dy, closeTo(name.center.dy, 2 * scale));
+          sizes.add(box.height);
+        }
+        expect(sizes.last, greaterThan(sizes.first));
+      });
+
+      testWidgets('a bot copied from $from has one chip and the quiet mark', (
+        tester,
+      ) async {
+        await pumpRow(
+          tester,
+          _profile(isImported: true, isBot: true, username: username),
+        );
+
+        expect(find.text('BOT'), findsOneWidget);
+        expect(find.textContaining('FROM'), findsNothing);
+        expect(mark(), findsOneWidget);
       });
     }
 

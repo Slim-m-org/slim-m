@@ -109,6 +109,10 @@ String? _systemAct(api.AuditLogAction action, String subject) =>
       api.AuditLogAction.ownerHandoff => 'Ownership passed to $subject',
       api.AuditLogAction.ownerTimeoutEnded =>
         'Timeout ended because $subject became the owner',
+      api.AuditLogAction.voiceAccessLost =>
+        '$subject was disconnected after losing access to the channel',
+      api.AuditLogAction.hostResetCode ||
+      api.AuditLogAction.hostSecondStepOff => 'The host of this Space',
       _ => null,
     };
 
@@ -184,6 +188,20 @@ String? _systemAct(api.AuditLogAction action, String subject) =>
   api.AuditLogAction.claimRequestDecline => (
     AppBadgeVariant.tag,
     'Old account declined',
+  ),
+  api.AuditLogAction.voiceAccessLost => (
+    AppBadgeVariant.warn,
+    'Lost call access',
+  ),
+  api.AuditLogAction.joinAccept => (AppBadgeVariant.tag, 'Let in'),
+  api.AuditLogAction.joinDecline => (AppBadgeVariant.warn, 'Turned down'),
+  api.AuditLogAction.hostResetCode => (
+    AppBadgeVariant.warn,
+    'New password for the owner',
+  ),
+  api.AuditLogAction.hostSecondStepOff => (
+    AppBadgeVariant.warn,
+    'Two-factor cleared',
   ),
   api.AuditLogAction.unknown => (AppBadgeVariant.tag, 'Other action'),
 };

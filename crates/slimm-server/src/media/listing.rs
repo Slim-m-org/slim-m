@@ -7,7 +7,7 @@ use std::time::SystemTime;
 
 /// Every plain file of `dir` with when it was last written.
 pub(super) async fn list_files(dir: PathBuf) -> io::Result<Vec<(String, SystemTime)>> {
-    tokio::task::spawn_blocking(move || plain_files(std::fs::read_dir(dir)?))
+    crate::blocking::blocking(move || plain_files(std::fs::read_dir(dir)?))
         .await
         .unwrap_or_else(|e| Err(io::Error::other(e)))
 }

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The Space analytics screen: the toggle's two shapes (a full explanation
-/// off, a collapsed row on), the off-state ghost preview, and that the
-/// headline numbers are visible text rather than only pixels in a chart.
+/// The Space analytics screen when its numbers cannot be loaded.
 ///
 /// Retention, the canvas object cap and the screen-share resolution ceiling
 /// used to live on this same screen and so used to be exercised here; they
@@ -21,9 +19,11 @@ import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/analytics_ghost.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/analytics_screen.dart';
+import 'package:slimm_app/src/features/settings/widgets/settings_section_header.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
+
+import '../../support/space_screens.dart';
 
 const _tokens = api.TokenPair(
   userId: 'admin',
@@ -127,6 +127,20 @@ void main() {
       expect(find.text('Could not load analytics.'), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
       expect(find.byType(AnalyticsGhostPreview), findsNothing);
+      final card = find.ancestor(
+        of: find.text('Record analytics'),
+        matching: find.byWidgetPredicate(
+          (w) => w is SettingsSectionCard && w.topGap == kSettingsFirstCardGap,
+        ),
+      );
+      final error = find.byWidgetPredicate(
+        (w) => w is AppErrorState && w.onRetry != null,
+      );
+      expect(
+        tester.getTopLeft(error).dy - tester.getBottomLeft(card).dy,
+        kSettingsSectionTopGap,
+        reason: 'it stands as far below as the next card would',
+      );
     });
 
     testWidgets('leaves the toggle off limits until there is an answer', (

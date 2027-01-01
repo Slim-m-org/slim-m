@@ -3,6 +3,7 @@
 
 use super::groups::GROUPS;
 use super::{PAGE_DEFAULT, PAGE_MAX};
+use crate::arrange::Arrange as _;
 use crate::http::error::ApiError;
 use crate::ids::UserId;
 use crate::store::AdminAuditFilter;
@@ -78,7 +79,7 @@ pub(super) fn parse(pairs: &[(String, String)]) -> Result<LogQuery, ApiError> {
             _ => {}
         }
     }
-    actions.sort_unstable();
+    actions.arrange();
     actions.dedup();
     if actions.len().max(query.text_actions.len()) > MAX_ACTIONS {
         return Err(ApiError::BadRequest("too many actions"));

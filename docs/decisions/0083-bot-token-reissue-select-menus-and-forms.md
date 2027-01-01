@@ -17,7 +17,7 @@ It is audited as `bot_token_reissue` in the moderation history, written in the s
 No migration: 0118 already dropped the audit action CHECK.
 0028 said the token does not rotate, and that still holds for the bot itself.
 This is an administrator's act, not a rotation the bot performs, so a dropped response costs one more click rather than a dead bot.
-The Bots screen gets a "Re-issue token" action behind a confirmation, and shows the result in the same one-time reveal with "Copy env block".
+The Bots screen gets a "Re-issue token" action behind a confirmation, and shows the result in the same one-time reveal with a row for the ".env" lines.
 
 ## Select menus
 

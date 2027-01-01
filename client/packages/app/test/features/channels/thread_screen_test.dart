@@ -92,6 +92,7 @@ Future<ProviderContainer> _pumpThread(
   Size size, {
   bool seedChannelRow = true,
   http.Response? threadParentResponse,
+  bool Function()? isAway,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -128,6 +129,7 @@ Future<ProviderContainer> _pumpThread(
         }
         if (request.method == 'GET' &&
             request.url.path == '/channels/c1/thread-parent') {
+          if (isAway?.call() ?? false) return http.Response('', 503);
           return threadParentResponse ?? _threadParentJson();
         }
         return _emptyJsonList();
@@ -483,6 +485,37 @@ void main() {
             'pruning rule mistake this thread for one that dropped off the '
             "server's list",
       );
+
+      await _settle(tester);
+    },
+  );
+
+  testWidgets(
+    'a thread opened cold while the server was away gets its row once '
+    'a connection is up',
+    (tester) async {
+      var away = true;
+      final container = await _pumpThread(
+        tester,
+        const Size(1400, 900),
+        seedChannelRow: false,
+        isAway: () => away,
+        threadParentResponse: _threadParentJson(
+          parentChannelId: 'parent-channel',
+          parentMessageId: 'parent-1',
+        ),
+      );
+      final store = await container.read(storeProvider.future);
+      expect(await store.channelRow('c1'), isNull, reason: 'the control');
+
+      away = false;
+      container.read(syncResyncProvider.notifier).state++;
+      Channel? row;
+      for (var i = 0; i < 10 && row == null; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+        row = await store.channelRow('c1');
+      }
+      expect(row?.parentMessageId, 'parent-1');
 
       await _settle(tester);
     },

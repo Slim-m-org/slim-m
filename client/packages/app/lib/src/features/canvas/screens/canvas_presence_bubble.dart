@@ -43,7 +43,7 @@ class CanvasScreenShareBubble extends StatelessWidget {
   );
 }
 
-/// The name and mic state over a camera tile's corner.
+/// The name over a camera tile's corner, with a glyph only when there is something to tell.
 class CanvasCameraBadge extends StatelessWidget {
   const CanvasCameraBadge({super.key, required this.participant});
 
@@ -60,10 +60,8 @@ class CanvasCameraBadge extends StatelessWidget {
     return _BadgeCorner(
       child: MediaLabelChip(
         label: away == null ? name : '$name, ${away.toLowerCase()}',
-        icon: glyph ?? AppIcons.mic,
-        iconColor: glyph == null && away == null
-            ? tokens.accent
-            : tokens.textSecondary,
+        icon: glyph,
+        iconColor: tokens.textSecondary,
       ),
     );
   }

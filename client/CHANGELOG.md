@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.178.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.177.0...client-v0.178.0) (2027-01-01)
+
+
+### Features
+
+* read messages offline, Studio microphone, phone quality notice ([#2774](https://github.com/Slim-m-org/slim-m/issues/2774)) ([410d1e3](https://github.com/Slim-m-org/slim-m/commit/410d1e35958ad78e96a8d035107f4ac30248d8bd))
+
+## [0.177.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.176.0...client-v0.177.0) (2026-12-31)
+
+
+### Features
+
+* unread threads in the channel list, clearer call connection info and calls that stay ended ([#2770](https://github.com/Slim-m-org/slim-m/issues/2770)) ([d17d7eb](https://github.com/Slim-m-org/slim-m/commit/d17d7ebb934b7626380be0637b576d80f41d9f72))
+
+## [0.176.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.175.0...client-v0.176.0) (2026-12-31)
+
+
+### Features
+
+* copy a Discord server from the app, Discord sync, and calls that stay ended ([#2766](https://github.com/Slim-m-org/slim-m/issues/2766)) ([5acb591](https://github.com/Slim-m-org/slim-m/commit/5acb591cd4a403cdb33eeaf834efa27229fe1aad))
+
 ## [0.175.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.174.0...client-v0.175.0) (2026-12-30)
 
 

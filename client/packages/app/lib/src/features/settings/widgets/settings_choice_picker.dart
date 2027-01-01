@@ -102,7 +102,7 @@ class _SearchableChoiceListState<T> extends State<SearchableChoiceList<T>> {
     if (q.isEmpty) return widget.choices;
     return [
       for (final c in widget.choices)
-        if (api.nameMatches(q, [c.label])) c,
+        if (api.nameMatches(q, [c.label, c.detail])) c,
     ];
   }
 
@@ -148,6 +148,7 @@ class _SearchableChoiceListState<T> extends State<SearchableChoiceList<T>> {
                     for (final c in matches)
                       AppMenuItem(
                         label: c.label,
+                        detail: c.detail,
                         leadingWidget: c.leading,
                         isDefault: c.isDefault,
                         selected: c.value == widget.value,
@@ -194,10 +195,12 @@ class SettingsDropdownItem extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.isDefault,
+    this.detail,
     this.leading,
   });
 
   final String label;
+  final String? detail;
   final Widget? leading;
   final bool selected;
   final bool isDefault;
@@ -205,6 +208,14 @@ class SettingsDropdownItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final name = Text(
+      label,
+      // Material's own menu style would make it bold, unlike a phone's list.
+      style: AppText.body.copyWith(
+        color: tokens.textPrimary,
+        fontWeight: AppWeights.regular,
+      ),
+    );
     return Row(
       children: [
         SizedBox(
@@ -224,17 +235,18 @@ class SettingsDropdownItem extends StatelessWidget {
         Expanded(
           child: Semantics(
             label: defaultChoiceSemantics(label, isDefault: isDefault),
+            hint: detail,
             excludeSemantics: true,
             child: AppDefaultMarked(
               isDefault: isDefault,
-              name: Text(
-                label,
-                // Material's own menu style would make it bold, unlike a phone's list.
-                style: AppText.body.copyWith(
-                  color: tokens.textPrimary,
-                  fontWeight: AppWeights.regular,
-                ),
-              ),
+              name: detail == null
+                  ? name
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.s8,
+                      ),
+                      child: AppNameAndDetail(name: name, detail: detail!),
+                    ),
             ),
           ),
         ),

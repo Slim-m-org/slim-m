@@ -28,6 +28,18 @@ pub(crate) struct WantedFile {
     pub size: i64,
     pub spoiler: bool,
     pub voice: Option<(i64, Vec<u8>)>,
+    pub gif: Option<WantedGif>,
+    /// The message only links to it.
+    pub is_link: bool,
+}
+
+/// What a file that is the gif of a link has beside the rest.
+#[derive(Debug, Clone)]
+pub(crate) struct WantedGif {
+    pub link: String,
+    /// Another address of the same video.
+    pub elsewhere: Option<String>,
+    pub size: Option<(i64, i64)>,
 }
 
 #[derive(Debug, Clone)]
@@ -36,6 +48,15 @@ pub(crate) struct WantedForward {
     pub channel: Snowflake,
     pub content: String,
     pub written_ms: i64,
+}
+
+/// A reaction whose emoji had no name here when its message was read.
+#[derive(Debug, Clone)]
+pub(crate) struct Nameless {
+    /// So many of the message's other reactions stand before it.
+    pub before: usize,
+    pub emoji: Snowflake,
+    pub count: i64,
 }
 
 /// A message in slim-m's terms, ready to be written.
@@ -57,6 +78,7 @@ pub(crate) struct PlacedMessage {
     pub cards: Vec<Card>,
     pub components: Option<String>,
     pub reactions: Vec<(String, i64)>,
+    pub nameless: Vec<Nameless>,
     pub poll: Option<Poll>,
     pub forward: Option<WantedForward>,
     pub without_previews: bool,
@@ -101,7 +123,7 @@ pub(crate) struct Written {
 }
 
 /// What a batch of inserts needs to know about where it goes.
-pub(super) struct Target<'a> {
+pub(in crate::store) struct Target<'a> {
     pub key: &'a [u8; 32],
     pub channel: Snowflake,
     pub channel_id: ChannelId,
@@ -191,7 +213,7 @@ async fn write_page(
 }
 
 /// Oldest first, so that a reply finds its original when both are in one batch.
-pub(super) async fn insert_messages(
+pub(in crate::store) async fn insert_messages(
     conn: &mut SqliteConnection,
     target: &Target<'_>,
     placed: &[(i64, &PlacedMessage, Option<UserId>)],

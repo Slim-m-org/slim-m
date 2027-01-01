@@ -60,6 +60,9 @@ class SetupFacts {
     this.others = 0,
     this.capabilities = const [],
     this.soundboardEnabled,
+    this.host,
+    this.import,
+    this.hostMove,
   });
 
   bool claimedByMe;
@@ -79,8 +82,19 @@ class SetupFacts {
   int others;
   List<String> capabilities;
 
+  /// What the host says, or null where nobody hosts the Space.
+  Map<String, dynamic>? host;
+
+  /// The copy into the Space, whose owner then is signed in.
+  Map<String, Object?>? import;
+
+  /// The move on the host's page, whose owner then is signed in as well.
+  Map<String, Object?>? hostMove;
+
   /// Null as from a server older than the switch.
   bool? soundboardEnabled;
+
+  bool get isOwner => import != null || hostMove != null;
 
   Map<String, Object?> json() => {
     'claimed_by_me': claimedByMe,
@@ -131,6 +145,11 @@ http.Response _handle(
   Map<String, Object?> state,
 ) {
   final path = request.url.path;
+  if (path == '/host') {
+    return facts.host == null
+        ? _json({'error': 'nobody hosts this server'}, 404)
+        : _json(facts.host!);
+  }
   if (path == '/space/setup') return _json(facts.json());
   if (path == '/members') {
     return _json([
@@ -142,6 +161,15 @@ http.Response _handle(
           'created_at': 0,
         },
     ]);
+  }
+  if (path == '/discord-import') {
+    final isDone = facts.import?['state'] == 'done';
+    return _json({
+      'names_shown': true,
+      'import': facts.import,
+      'last_copy': isDone ? facts.import : null,
+      'host_move': facts.hostMove,
+    });
   }
   if (path == '/space/setup/complete') {
     if (facts.failComplete) return _json({'error': 'unavailable'}, 500);
@@ -156,7 +184,7 @@ http.Response _handle(
       'space_name': facts.spaceName,
       'voice_enabled': facts.voice,
       if (facts.icon) 'icon_updated_at': 1,
-      'managed': facts.managed,
+      'managed': facts.managed || facts.host != null,
       'capabilities': facts.capabilities,
       'read_only': facts.readOnly,
       'soundboard_enabled': ?facts.soundboardEnabled,
@@ -271,6 +299,7 @@ Future<AdminSetupRig> pumpAdminSetup(
           displayName: 'Ada',
           createdAt: harnessNow.subtract(accountAge).millisecondsSinceEpoch,
           permissions: permissions,
+          isOwner: facts.isOwner,
         ),
       ),
       storeProvider.overrideWith((ref) => store),

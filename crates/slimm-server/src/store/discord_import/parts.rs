@@ -4,8 +4,9 @@
 
 use sqlx::query_builder::Separated;
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection};
+use uuid::Uuid;
 
-use super::pages::{PlacedMessage, Target};
+use super::pages::{PlacedMessage, Target, WantedFile};
 use super::{forwards, to_column};
 use crate::store::now_ms;
 
@@ -104,7 +105,7 @@ pub(super) async fn insert_reactions(
     .await
 }
 
-pub(super) async fn insert_cards(
+pub(in crate::store) async fn insert_cards(
     conn: &mut SqliteConnection,
     messages: &[&PlacedMessage],
 ) -> anyhow::Result<()> {
@@ -217,24 +218,40 @@ pub(super) async fn insert_files(
 ) -> anyhow::Result<()> {
     let rows: Vec<_> = messages
         .iter()
-        .flat_map(|m| m.files.iter().enumerate().map(|(n, file)| (m.id, n, file)))
+        .flat_map(|m| (0..).zip(&m.files).map(|(n, file)| (m.id, n, file)))
         .collect();
+    insert_wanted(conn, channel, &rows).await
+}
+
+/// Files to be fetched, each with its message and its place there.
+pub(super) async fn insert_wanted(
+    conn: &mut SqliteConnection,
+    channel: i64,
+    rows: &[(Uuid, i64, &WantedFile)],
+) -> anyhow::Result<()> {
     let sql = (
         "INSERT INTO discord_import_files
-             (message_id, channel, position, snowflake, address, filename, size, spoiler, duration_ms, waveform) ",
+             (message_id, channel, position, snowflake, address, filename, size, spoiler, duration_ms, waveform,
+              gif_link, gif_width, gif_height, gif_elsewhere, is_link) ",
         " ON CONFLICT DO NOTHING",
     );
-    insert(conn, sql, &rows, |row, (id, position, file)| {
+    insert(conn, sql, rows, |row, (id, position, file)| {
+        let gif = file.gif.as_ref();
         row.push_bind(*id)
             .push_bind(channel)
-            .push_bind(*position as i64)
+            .push_bind(*position)
             .push_bind(to_column(file.snowflake))
             .push_bind(&file.address)
             .push_bind(&file.filename)
             .push_bind(file.size)
             .push_bind(file.spoiler)
             .push_bind(file.voice.as_ref().map(|v| v.0))
-            .push_bind(file.voice.as_ref().map(|v| v.1.as_slice()));
+            .push_bind(file.voice.as_ref().map(|v| v.1.as_slice()))
+            .push_bind(gif.map(|g| &g.link))
+            .push_bind(gif.and_then(|g| g.size).map(|(width, _)| width))
+            .push_bind(gif.and_then(|g| g.size).map(|(_, height)| height))
+            .push_bind(gif.and_then(|g| g.elsewhere.as_ref()))
+            .push_bind(file.is_link);
     })
     .await
 }

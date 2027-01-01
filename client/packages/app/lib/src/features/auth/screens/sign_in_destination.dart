@@ -24,6 +24,7 @@ class SignInDestination extends StatelessWidget {
     this.error,
     this.errorAction,
     this.invitedTo,
+    this.line,
   });
 
   final String title;
@@ -41,6 +42,9 @@ class SignInDestination extends StatelessWidget {
 
   /// The Space an invite is for, drawn above the title in the chip's place.
   final Widget? invitedTo;
+
+  /// One short line under the title.
+  final String? line;
 
   @override
   Widget build(BuildContext context) {
@@ -61,6 +65,10 @@ class SignInDestination extends StatelessWidget {
             fontWeight: AppWeights.semi,
           ),
         ),
+        if (line case final line?) ...[
+          const SizedBox(height: AppSpacing.s4),
+          Text(line, style: AppText.ui.copyWith(color: tokens.textSecondary)),
+        ],
         const SizedBox(height: AppSpacing.s8),
         if (invitedTo != null)
           const SizedBox.shrink()

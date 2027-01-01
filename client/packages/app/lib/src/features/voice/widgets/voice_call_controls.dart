@@ -41,7 +41,7 @@ import '../providers/shortcut_overrides.dart' show shortcutOverridesProvider;
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
 import '../providers/voice_settings_controller.dart'
-    show voiceSettingsControllerProvider;
+    show dockHandId, voiceSettingsControllerProvider;
 import 'camera_source_sheet.dart';
 import '../../../widgets/control_options_menu.dart';
 import '../../../widgets/control_swatch_row.dart' show ControlOptionEntry;
@@ -52,9 +52,6 @@ import 'call_dock_hint.dart';
 import '../providers/call_dock_hint.dart' show DockHintTarget;
 import 'call_dock_button.dart';
 import 'share_options_menu.dart';
-import 'screen_stamps_received_sheet.dart';
-import '../../canvas/providers/armed_stamp.dart'
-    show canvasStampsSupportedProvider;
 import 'dock_item.dart';
 import 'dock_items.dart';
 import 'dock_more_button.dart';
@@ -92,6 +89,7 @@ class CallControls extends ConsumerStatefulWidget {
     this.fit = DockFit.pinned,
     this.pinRoom = true,
     this.hand = HandSlot.more,
+    this.handId = dockHandId,
     this.hints = true,
     this.ownsShortcuts = true,
   });
@@ -109,6 +107,9 @@ class CallControls extends ConsumerStatefulWidget {
 
   /// Where the row carries the raised hand.
   final HandSlot hand;
+
+  /// The id its pin goes by in this bar.
+  final String handId;
 
   /// False in a dock with tools directly above, which a hint bubble would cover.
   final bool hints;
@@ -215,6 +216,7 @@ class _CallControlsState extends ConsumerState<CallControls> {
             : const SizedBox.shrink(),
         switchCamera: () => unawaited(_switchCamera(context)),
         hand: widget.hand,
+        handId: widget.handId,
       ),
       pinned: ref.watch(
         voiceSettingsControllerProvider.select((s) => s.dockPinned),
@@ -389,8 +391,6 @@ class _CallControlsState extends ConsumerState<CallControls> {
 
   bool get _canSwitchSource => widget.controller.video.screenShareNeedsSource;
 
-  bool get _stampsKept => ref.read(canvasStampsSupportedProvider);
-
   List<ControlOptionEntry> _shareOptions(BuildContext context) =>
       shareMenuEntries(
         ref,
@@ -401,14 +401,6 @@ class _CallControlsState extends ConsumerState<CallControls> {
           onStop: () => _share.toggle(context),
           onChangeSource: () => _share.changeSource(context),
           onPickSource: (source) => _share.pick(context, source),
-          onPicturesOnScreen: _stampsKept
-              ? () => unawaited(
-                  showScreenStampsReceived(
-                    _share.buttonKey.currentContext ?? context,
-                    above: true,
-                  ),
-                )
-              : null,
         ),
       );
 

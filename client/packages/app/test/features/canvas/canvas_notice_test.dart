@@ -11,8 +11,11 @@ import 'package:slimm_app/src/features/canvas/screens/canvas_engine.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_forbidden_message.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_zoom_indicator.dart';
 import 'package:slimm_app/src/features/canvas/widgets/canvas_pill_surface.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_flags.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_health.dart';
 import 'package:slimm_app/src/widgets/status_pill.dart';
 import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_rtc/rtc.dart' show ConnectionCause;
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import '../../support/async_wait.dart';
@@ -20,12 +23,15 @@ import 'canvas_pane_harness.dart';
 
 const _failure = 'That could not be redone.';
 
-Future<CanvasEngine> _pane(WidgetTester tester) async {
+Future<CanvasEngine> _pane(
+  WidgetTester tester, {
+  List<Override> overrides = const [],
+}) async {
   tester.view.physicalSize = const Size(1280, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final fixture = CanvasPaneFixture();
-  final container = fixture.container();
+  final container = fixture.container(extraOverrides: overrides);
   addTearDown(container.dispose);
   addTearDown(fixture.events.close);
   await pumpCanvasPane(tester, container, board: true, tool: null);
@@ -45,6 +51,40 @@ double _opacityOf(WidgetTester tester, Finder text) {
 }
 
 void main() {
+  for (final (callChannel, said) in const [('c1', true), ('c2', false)]) {
+    testWidgets('our own bad connection in the call of $callChannel is '
+        '${said ? '' : 'not '}said on this board, until closed', (
+      tester,
+    ) async {
+      final cause = ValueNotifier<ConnectionCause?>(null);
+      await _pane(
+        tester,
+        overrides: [
+          voiceFlagsProvider.overrideWithValue(
+            VoiceFlags(channelId: callChannel),
+          ),
+          connectionCauseProvider.overrideWith((ref) => ListenableState(cause)),
+        ],
+      );
+      final notice = find.text('Your connection is unstable.');
+      expect(notice, findsNothing);
+      cause.value = ConnectionCause.connection;
+      await pumpFrames(tester, frames: 20);
+      expect(notice, said ? findsOneWidget : findsNothing);
+      if (!said) return;
+
+      await tester.tap(find.byKey(StatusPill.dismissKey));
+      await pumpFrames(tester, frames: 20);
+      expect(notice, findsNothing);
+
+      cause.value = null;
+      await pumpFrames(tester);
+      cause.value = ConnectionCause.connection;
+      await pumpFrames(tester, frames: 20);
+      expect(notice, findsOneWidget);
+    });
+  }
+
   testWidgets('two notices never stack: ink still saving outranks a '
       'failure that can be dismissed', (tester) async {
     final engine = await _pane(tester);

@@ -109,12 +109,6 @@ void main() {
         final box = tester.getRect(_inTile(bot, find.byKey(callTileAvatarKey)));
         final tag = tester.getRect(_inTile(bot, find.text('BOT')));
         expect(box.overlaps(tag), isFalse, reason: 'the tag of bot $bot');
-        for (final badge in tester.widgetList(
-          _inTile(bot, find.byIcon(AppIcons.mic)),
-        )) {
-          final mark = tester.getRect(find.byWidget(badge)).inflate(5);
-          expect(mark.overlaps(tag), isFalse, reason: 'a badge on bot $bot');
-        }
       }
       await checkDarkThenLight(tester, (theme) => _page(theme, tile), (
         theme,

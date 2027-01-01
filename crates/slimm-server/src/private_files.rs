@@ -60,7 +60,7 @@ pub(crate) async fn given_in_form(
 }
 
 pub(crate) fn spawn_release(state: AppState) {
-    tokio::spawn(async move {
+    crate::blocking::detached(async move {
         let held = state.hub.private_messages();
         loop {
             let _ = tokio::time::timeout(EVERY, held.file_ended()).await;

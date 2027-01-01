@@ -84,7 +84,9 @@ class MessageTranscript extends StatefulWidget {
     required this.onJumpToReply,
     this.jumpTargetId,
     this.jumpToken,
+    this.onJumpLanded,
     this.onJumpArrived,
+    this.onJumpLost,
     this.privateAnswers = const [],
     this.onDismissPrivate,
     this.onReportPrivate,
@@ -122,7 +124,7 @@ class MessageTranscript extends StatefulWidget {
 
   /// Whether this is a voice channel's chat, and who a DM is between; each picks its empty-state copy.
   final bool channelIsVoice;
-  final DmAudience dmAudience;
+  final DmAudience? dmAudience;
 
   /// Whether this transcript is a thread's own, which takes its own start
   /// copy rather than a channel welcome with an empty name in it.
@@ -178,8 +180,8 @@ class MessageTranscript extends StatefulWidget {
   /// row's own compact quote managed to resolve a preview for it locally.
   final void Function(String replyToId) onJumpToReply;
 
-  /// A jump ([messageJumpProvider]) has landed on this message id: scroll to
-  /// it and flash it. Null the rest of the time.
+  /// A jump ([messageJumpProvider]) has landed on this message id: bring it
+  /// to the middle and flash it. Null the rest of the time.
   final String? jumpTargetId;
 
   /// Identifies which arrival [jumpTargetId] is, so a fresh jump to the same
@@ -187,10 +189,15 @@ class MessageTranscript extends StatefulWidget {
   /// already fading out.
   final int? jumpToken;
 
-  /// Called once the jump has actually scrolled to and started flashing the
-  /// target, so the caller can tell the jump controller this arrival is
-  /// handled.
+  /// Called once the target's row has been put in the middle of the list.
+  final VoidCallback? onJumpLanded;
+
+  /// Called once the target's flash is over, so the caller can tell the jump
+  /// controller this arrival is handled.
   final VoidCallback? onJumpArrived;
+
+  /// Called when the target never turned up among [messages].
+  final VoidCallback? onJumpLost;
 
   @override
   State<MessageTranscript> createState() => _MessageTranscriptState();
@@ -208,67 +215,44 @@ class _MessageTranscriptState extends State<MessageTranscript> {
   /// starts before the reader hits a hard stop.
   static const double _loadOlderSlop = 240;
 
-  /// The last jump token already given a rough scroll, so a rebuild carrying
-  /// the same token (a new message arriving elsewhere, say) does not keep
-  /// re-jumping a reader who has since scrolled away on their own.
-  int? _estimatedJumpToken;
+  /// The last jump, kept after its flash because the list holds the row until the reader scrolls.
+  TranscriptLanding? _landing;
 
-  /// How many rounds [_refineJumpScroll] jumps and re-reads the estimate for.
-  /// A [ListView.builder] only knows the true extent of what it has actually
-  /// laid out, and rows here vary sharply - a grouped continuation is far
-  /// shorter than a headed one - so `maxScrollExtent` measured from whatever
-  /// handful of rows sat at the bottom before the jump routinely undershoots
-  /// the real total several times over. Jumping once, letting a frame
-  /// settle, and re-reading it again converges on the right spot as more of
-  /// the list gets measured, which a single jump cannot; a fixed round count
-  /// bounds it rather than looping until some notion of "close enough".
-  static const int _jumpRefineRounds = 6;
+  /// How long a jump's row may take to arrive from the store before the reader is told it did not.
+  static const Duration _lostAfter = Duration(seconds: 5);
+  Timer? _lost;
 
-  /// [ListView.builder] only builds what is near the viewport, so a target
-  /// row far from wherever the reader currently is has no context yet for
-  /// [MessageJumpHighlight] to call `Scrollable.ensureVisible` on. This gets
-  /// the reader close by proportion of position in the loaded list - an
-  /// estimate, not exact, since rows vary in height - which is what puts the
-  /// real target within the list's cache extent so it actually gets built
-  /// and can then correct itself precisely.
-  void _estimateJumpScroll() {
+  void _takeJump() {
     final token = widget.jumpToken;
-    final targetId = widget.jumpTargetId;
-    if (token == null || targetId == null || token == _estimatedJumpToken) {
+    final target = widget.jumpTargetId;
+    if (token == null || target == null) {
+      _lost?.cancel();
       return;
     }
-    if (widget.messages.indexWhere((m) => m.id == targetId) == -1) return;
-    _estimatedJumpToken = token;
-    unawaited(_refineJumpScroll(token, targetId));
+    if (token != _landing?.token) {
+      _landing = TranscriptLanding(
+        token: token,
+        messageId: target,
+        onPlaced: () => mounted ? widget.onJumpLanded?.call() : null,
+      );
+      _lost?.cancel();
+      _lost = Timer(_lostAfter, () => widget.onJumpLost?.call());
+      WidgetsBinding.instance.addPostFrameCallback((_) => _stopScrolling());
+    }
+    if (widget.messages.any((m) => m.id == target)) _lost?.cancel();
   }
 
-  /// [ScrollController.jumpTo] fires its listeners synchronously, and doing
-  /// that straight out of [build] reaches a sibling `ValueListenableBuilder`
-  /// mid-build, which Flutter refuses; every round below awaits a frame
-  /// first, including the first, for that reason alone.
-  Future<void> _refineJumpScroll(int token, String targetId) async {
-    for (var round = 0; round < _jumpRefineRounds; round++) {
-      await WidgetsBinding.instance.endOfFrame;
-      if (!mounted || widget.jumpToken != token) return;
-      if (!widget.scrollController.hasClients) return;
-      final position = widget.scrollController.position;
-      // Read each round: older rows paging in mid-jump change both the index and the span the estimate is a fraction of.
-      final index = widget.messages.indexWhere((m) => m.id == targetId);
-      final span = widget.messages.length - 1;
-      if (index == -1 || span <= 0) return;
-      // Reversed: the newest sits at the minimum extent, the oldest at the maximum, so distance from the newest end is the fraction below.
-      final fromNewest = widget.messages.length - 1 - index;
-      final estimate = position.maxScrollExtent * fromNewest / span;
-      widget.scrollController.jumpTo(
-        estimate.clamp(position.minScrollExtent, position.maxScrollExtent),
-      );
-    }
+  /// A fling still running when a jump lands would carry the list on past it.
+  void _stopScrolling() {
+    if (!mounted || !widget.scrollController.hasClients) return;
+    widget.scrollController.jumpTo(widget.scrollController.offset);
   }
 
   @override
   void initState() {
     super.initState();
     widget.scrollController.addListener(_onScroll);
+    _takeJump();
   }
 
   @override
@@ -278,7 +262,9 @@ class _MessageTranscriptState extends State<MessageTranscript> {
     if (oldWidget.channelId != widget.channelId) {
       _extent.reset();
       _entrance.reset();
+      _landing = null;
     }
+    _takeJump();
     if (oldWidget.scrollController == widget.scrollController) return;
     oldWidget.scrollController.removeListener(_onScroll);
     widget.scrollController.addListener(_onScroll);
@@ -286,6 +272,7 @@ class _MessageTranscriptState extends State<MessageTranscript> {
 
   @override
   void dispose() {
+    _lost?.cancel();
     widget.scrollController.removeListener(_onScroll);
     super.dispose();
   }
@@ -323,7 +310,7 @@ class _MessageTranscriptState extends State<MessageTranscript> {
     });
   }
 
-  /// A short thread reads from the top (parent, replies, free space below); a channel stays bottom-anchored against its composer.
+  /// A short thread beside the chat reads from the top (parent, replies, free space below); at phone width it sits on the composer, as a channel does.
   @override
   Widget build(BuildContext context) => widget.channelIsThread
       ? Align(alignment: Alignment.topCenter, child: _transcript(context))
@@ -342,10 +329,13 @@ class _MessageTranscriptState extends State<MessageTranscript> {
       channelIsVoice: widget.channelIsVoice,
       dmAudience: widget.dmAudience,
       threadParent: widget.threadParent,
+      holdsFirst: messages.any((m) => m.seq == 1),
     );
     // Shrink-wrapped, a thread lays out every row: affordable only while it is short.
     final shrinkWrap =
-        (widget.channelIsThread || widget.fitContent) &&
+        (widget.fitContent ||
+            (widget.channelIsThread &&
+                MediaQuery.sizeOf(context).width >= kCompactWidth)) &&
         items.length <= _shrinkWrapThreadMax;
     if (items.isEmpty) {
       return EmptyTranscript(
@@ -359,7 +349,6 @@ class _MessageTranscriptState extends State<MessageTranscript> {
     }
 
     _checkAfterLayout();
-    _estimateJumpScroll();
     final animateNewest = _entrance.admit(items, atLatest: widget.atLatest);
 
     final frame = _Frame(
@@ -385,6 +374,8 @@ class _MessageTranscriptState extends State<MessageTranscript> {
           bottom: AppSpacing.s8 + FloatingClearance.bottomOf(context),
         ),
         semanticChildCount: items.length + 1,
+        landing: _landing,
+        landingIndex: frame.slotById[_landing?.messageId],
         childrenDelegate: TranscriptChildDelegate(
           (context, i) => _itemAt(context, frame, i),
           childCount: items.length + 1,

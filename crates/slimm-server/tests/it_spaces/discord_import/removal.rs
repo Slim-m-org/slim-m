@@ -19,7 +19,7 @@ fn small() -> Spec {
     }
 }
 
-async fn say(side: &Side, who: UserId, channel: ChannelId, text: &str) -> MessageId {
+pub async fn say(side: &Side, who: UserId, channel: ChannelId, text: &str) -> MessageId {
     let id = MessageId(Uuid::now_v7());
     let message = NewMessage::plain(channel, who, id, text);
     side.state.store.send_message(message).await.unwrap();
@@ -40,7 +40,7 @@ pub async fn removed(side: &Side) {
     }
 }
 
-async fn name(side: &Side) -> String {
+pub async fn name(side: &Side) -> String {
     side.status().await.guild.unwrap().1
 }
 

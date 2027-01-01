@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT raised_hands_enabled AS \"v!: bool\" FROM space_settings WHERE id = 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "v!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "space_settings",
+            "name": "raised_hands_enabled"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ed0567291df849a811235d18fcd7ad4bf60205ae6db6ebeec4fdaa880c56182e"
+}

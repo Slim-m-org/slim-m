@@ -137,6 +137,7 @@ fn by_hand() -> SendRules {
         slow_mode_window_ms: None,
         read_by_author: true,
         hides_previews: false,
+        to_discord: None,
         wake: None,
     }
 }

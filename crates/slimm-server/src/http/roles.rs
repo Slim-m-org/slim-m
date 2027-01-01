@@ -46,11 +46,12 @@ use super::messages::parse_uuid;
 use super::names::validate_name;
 use super::role_list::list;
 use super::space::present;
+use super::user_status::validate_rgb;
 use crate::hub::{Event, RoleChange};
 use crate::ids::{RoleId, UserId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
-use crate::store::{ROLE_COLOR_COUNT, Role, RoleChanges, RoleGuardError, RoleWithCount};
+use crate::store::{Role, RoleChanges, RoleColor, RoleGuardError, RoleWithCount};
 pub(super) use role_names::ROLE_NAME_TAKEN;
 use role_names::require_distinct_role_name;
 
@@ -97,6 +98,8 @@ pub(super) struct RoleDto {
     hoist: bool,
     /// An index into the client's role palette, or null for no colour.
     color: Option<i64>,
+    /// The exact colour, with the nearest index in `color`; see [`Role::color_rgb`].
+    color_rgb: Option<i64>,
     created_at: i64,
     /// See [`Role::managed_bot_id`].
     managed_bot_id: Option<String>,
@@ -122,6 +125,7 @@ impl RoleDto {
             mentionable: role.mentionable,
             hoist: role.hoist,
             color: role.color,
+            color_rgb: role.color_rgb,
             created_at: role.created_at,
             managed_bot_id: role.managed_bot_id.map(|id| id.to_string()),
             is_bots_role: role.is_bots_role,
@@ -165,6 +169,24 @@ struct UpdateRoleRequest {
     /// Absent leaves it alone; null clears it.
     #[serde(default, deserialize_with = "present")]
     color: Option<Option<i64>>,
+    /// Any colour as 0xRRGGBB, which wins over `color`. A `color` sent without it drops back to
+    /// that index or none, which is also what an app older than this field asks for.
+    color_rgb: Option<i64>,
+}
+
+impl UpdateRoleRequest {
+    fn color(&self) -> Result<Option<RoleColor>, ApiError> {
+        if let Some(rgb) = self.color_rgb {
+            let rgb = validate_rgb(rgb, "color_rgb must be from 0 to 16777215")?;
+            return Ok(Some(RoleColor::exact(rgb)));
+        }
+        let refusal = ApiError::BadRequest("color must be a palette index from 0 to 10");
+        match self.color {
+            None => Ok(None),
+            Some(None) => Ok(Some(RoleColor::default())),
+            Some(Some(index)) => RoleColor::of_palette(index).map(Some).ok_or(refusal),
+        }
+    }
 }
 
 // --- Handlers: role CRUD ---
@@ -249,7 +271,7 @@ async fn update(
         .permissions
         .map(|bits| grantable(caller_permissions, bits))
         .transpose()?;
-    let color = req.color.map(validate_role_color).transpose()?;
+    let color = req.color()?;
     let changes = RoleChanges {
         name,
         permissions,
@@ -380,17 +402,6 @@ fn role_guard_error(err: RoleGuardError) -> ApiError {
         }
         RoleGuardError::NameTaken => ApiError::Conflict(ROLE_NAME_TAKEN),
         RoleGuardError::Internal(e) => e.into(),
-    }
-}
-
-/// `None` is no colour, which is always valid.
-fn validate_role_color(color: Option<i64>) -> Result<Option<i64>, ApiError> {
-    if color.is_none_or(|c| usize::try_from(c).is_ok_and(|index| index < ROLE_COLOR_COUNT)) {
-        Ok(color)
-    } else {
-        Err(ApiError::BadRequest(
-            "color must be a palette index from 0 to 9",
-        ))
     }
 }
 

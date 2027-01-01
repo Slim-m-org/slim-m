@@ -5,6 +5,8 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +26,8 @@ import 'message_row_harness.dart';
 
 const _name = 'party_z0123456789';
 const _token = ':$_name:';
+const _pixel =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const _here = api.CustomEmoji(
   id: 'e1',
   name: _name,
@@ -72,20 +76,29 @@ Widget _row() => MessageRow(
 
 Future<void> _pump(
   WidgetTester tester,
-  FutureOr<List<api.CustomEmoji>> emoji,
-) async {
+  FutureOr<List<api.CustomEmoji>> emoji, {
+  Uint8List? picture,
+}) async {
   await tester.pumpWidget(
     harness(
       Column(
         children: [
           _row(),
-          const MessagePreviewText(messageId: 'm2', content: 'see $_token'),
+          const MessagePreviewText(
+            messageId: 'm2',
+            content: 'see $_token',
+            mentions: [],
+          ),
         ],
       ),
       overrides: [
         customEmojiProvider.overrideWith((ref) => emoji),
         customEmojiImageProvider.overrideWith(
-          (ref, id) => Completer<Never>().future,
+          (ref, id) => switch (id) {
+            _name when picture != null => picture,
+            _name => throw const api.NotFoundException('emoji not found'),
+            _ => Completer<Never>().future,
+          },
         ),
       ],
     ),
@@ -109,6 +122,18 @@ void main() {
     // The message with its reaction is one node; then the button and the preview.
     expect(_spoken('removed emoji'), findsAtLeast(3));
     expect(find.text('Join'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('one that is not listed shows the picture kept under its name', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await _pump(tester, const [], picture: base64Decode(_pixel));
+    expect(_signs(), findsNothing);
+    expect(_spoken('removed emoji'), findsNothing);
+    expect(_spoken('_z0123'), findsNothing);
+    expect(_spoken(':party:'), findsAtLeast(2));
     semantics.dispose();
   });
 

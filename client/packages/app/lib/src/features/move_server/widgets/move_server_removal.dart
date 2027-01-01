@@ -46,7 +46,7 @@ class MoveServerRemoval extends StatelessWidget {
 const _goes = [
   'Copied messages, with files, reactions and threads',
   'Channels nobody here used',
-  'Roles nobody here has, and copied emoji',
+  'Roles nobody here has, copied emoji and sounds',
   'People who did not claim their account',
 ];
 
@@ -225,7 +225,7 @@ class MoveServerRemoving extends StatelessWidget {
       SettingsValueRow(label: 'Emoji', value: formatCount(removal.emoji)),
       SettingsValueRow(label: 'People', value: formatCount(removal.people)),
       const SettingsInfoLine(
-        'It goes on by itself. A new copy can begin afterwards.',
+        'It finishes automatically. You can start a new copy afterwards.',
       ),
     ],
   );

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO moderation_audit_log (subject_id, action, reason, created_at)\n             SELECT u.id, ?3, ?5, ?4 FROM users u JOIN channels c ON c.id = ?2\n              WHERE u.id = ?1 AND u.deleted_at IS NULL\n                AND c.deleted_at IS NULL AND c.kind != 'dm'\n                AND NOT EXISTS (SELECT 1 FROM space_removals WHERE user_id = ?1)\n                AND NOT EXISTS (SELECT 1 FROM member_timeouts WHERE user_id = ?1 AND until > ?4)\n                AND NOT EXISTS (SELECT 1 FROM moderation_audit_log\n                                 WHERE subject_id = ?1 AND action = ?3 AND created_at > ?4 - 60000)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "dd5071f01e55d84b5d3a233076c82857acaa8e5e325b9fe1ea428b93f3a61742"
+}

@@ -35,8 +35,12 @@ class SmallTextBlock extends MarkdownBlock {
 }
 
 class QuoteBlock extends MarkdownBlock {
-  const QuoteBlock(this.text);
+  const QuoteBlock(this.text, [this.blocks]);
   final String text;
+
+  /// What a `>>> ` quote holds, which may be headings and lists; null for a
+  /// quote of running text.
+  final List<MarkdownBlock>? blocks;
 }
 
 /// How many list levels render: depth 0, 1 and 2. The composer's Tab stops at
@@ -86,15 +90,19 @@ final RegExp _task = RegExp(r'^\[([ xX])\][ \t]+(.*)$');
 final RegExp _small = RegExp(r'^-#[ \t]+(.*)$');
 final RegExp _heading = RegExp(r'^(#{1,3})[ \t]+(.*)$');
 
-/// `(?:>[ \t]?)+` rather than one `>`: quotes nest, and stripping only the
-/// outermost marker left every deeper one sitting in the rendered text as a
-/// literal `>` character. Consuming every leading marker in one match
-/// flattens the whole chain into a single quote box instead. This began as a
-/// forwarding bug, back when a forward was a client-composed quote block
-/// that a second forward would requote; forwards are modelled now
-/// (`forwarded_message_card.dart`) and no longer produce these, but ordinary
-/// hand-typed nested quotes still do.
-final RegExp _quoteMarker = RegExp(r'^(?:>[ \t]?)+(.*)$');
+/// A quote needs a space after its mark, as on Discord, so `>:(` and `>word`
+/// stay as typed. Quotes nest, and every mark goes in one match: the whole
+/// chain is one quote box instead of a box with `>` signs in it.
+final RegExp _quoteMarker = RegExp(r'^(?:>[ \t]?)*>[ \t](.*)$');
+
+/// `>>> ` quotes everything from there to the end.
+final RegExp _quoteRestMarker = RegExp(r'^>>>[ \t](.*)$');
+
+/// A note is a markdown document, where the space is not needed.
+final RegExp _noteQuoteMarker = RegExp(r'^(?:>[ \t]?)+(.*)$');
+
+/// An empty line of a quote, which only continues one.
+final RegExp _bareMarks = RegExp(r'^(?:>[ \t]?)+$');
 final RegExp _bullet = RegExp(r'^( {0,5})[-*][ \t]+(.*)$');
 // A phone number or `007.` opens no list, so it stays as it was typed.
 final RegExp _ordered = RegExp(r'^( {0,5})(0|[1-9]\d{0,8})\.[ \t]+(.*)$');
@@ -149,9 +157,14 @@ class _BlockSplitter {
   final List<String> _smallText = [];
   final List<ListItem> _listItems = [];
   bool _listOrdered = false;
+  bool _quotingRest = false;
 
   void addLine(String line) {
     _line++;
+    if (_quotingRest) {
+      // One box only, so a further mark inside it is dropped.
+      return _quote.add(_quoteMarker.firstMatch(line)?.group(1) ?? line);
+    }
     if (notes && _takeFence(line)) return;
     if (!notes && _takeSmallText(line)) return;
     _flushSmallText();
@@ -223,12 +236,23 @@ class _BlockSplitter {
   }
 
   bool _takeQuote(String line) {
-    final match = _quoteMarker.firstMatch(line);
-    if (match == null) return false;
+    final text = _quoted(line);
+    if (text == null) return false;
     _flushParagraph();
     _flushList();
-    _quote.add(match.group(1)!);
+    _quote.add(text);
     return true;
+  }
+
+  /// What [line] puts into a quote, or null when it is none.
+  String? _quoted(String line) {
+    if (notes) return _noteQuoteMarker.firstMatch(line)?.group(1);
+    if (_quoteRestMarker.firstMatch(line) case final rest?) {
+      _quotingRest = true;
+      return rest.group(1);
+    }
+    if (_quote.isNotEmpty && _bareMarks.hasMatch(line)) return '';
+    return _quoteMarker.firstMatch(line)?.group(1);
   }
 
   bool _takeListItem(String line) {
@@ -269,7 +293,10 @@ class _BlockSplitter {
 
   void _flushQuote() {
     if (_quote.isEmpty) return;
-    _blocks.add(QuoteBlock(tidyBlankLines(_quote).join('\n')));
+    final text = tidyBlankLines(_quote).join('\n');
+    _blocks.add(
+      QuoteBlock(text, _quotingRest ? splitMarkdownBlocks(text) : null),
+    );
     _quote.clear();
   }
 

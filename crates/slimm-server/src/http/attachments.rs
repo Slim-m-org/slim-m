@@ -14,6 +14,8 @@
 //! belongs to - an unguessable hex id is not access control on its own, and
 //! this never treats it as such.
 
+use std::sync::Arc;
+
 use axum::Router;
 use axum::body::Body;
 use axum::extract::{Path, State};
@@ -29,9 +31,12 @@ use super::extract::{ASSET, AuthedLimited, Json, Query, UPLOAD, user_limit_key};
 use super::message_dto::AttachmentDto;
 use super::storage_room::{Incoming, reserve_room, room_for};
 use super::upload_errors::storage_error;
-use crate::media::{self, StreamError};
+use crate::hub::{Event, MessageEvent};
+use crate::ids::MessageId;
+use crate::media::{self, AsyncBlob, StreamError};
 use crate::private_files;
 use crate::store::AttachmentSummary;
+use crate::video_sizes;
 
 /// The attachment routes, mounted by [`super::router`] right after
 /// `users::routes()`.
@@ -52,6 +57,22 @@ pub fn upload_routes() -> Router<AppState> {
     Router::new()
         .route("/attachments", post(upload))
         .merge(super::attachment_uploads::routes())
+}
+
+/// Tells everybody which files a message has now.
+pub(crate) async fn announce_attachments(state: &AppState, id: MessageId) -> anyhow::Result<()> {
+    let Some(message) = state.store.message(id).await? else {
+        return Ok(());
+    };
+    let files = state.store.attachments_for_messages(&[id]).await?;
+    let files = files.into_iter().next().map(|(_, files)| files);
+    let event = MessageEvent::AttachmentsChanged {
+        channel_id: message.channel_id,
+        message_id: id,
+        attachments: Arc::new(files.unwrap_or_default()),
+    };
+    state.hub.publish(Event::Message(event));
+    Ok(())
 }
 
 // --- Wire types ---
@@ -189,18 +210,23 @@ async fn upload(
     drop(placing);
     drop(reservation);
     state.media.prewarm_preview(&hex_id, content_type);
+    let stored = state.store.smaller_file(&sha256).await?;
+    let (size, content_type) = stored.unwrap_or_else(|| (size, content_type.to_owned()));
+    let video = video_sizes::of_new(&state.store, &state.media, &sha256, &content_type).await;
 
     Ok((
         StatusCode::CREATED,
         Json(AttachmentDto::from(AttachmentSummary {
             id: hex_id,
             filename,
-            content_type: content_type.to_owned(),
+            content_type,
             size,
             spoiler: false,
             original: None,
             voice,
             transcript: None,
+            video,
+            gif: None,
         })),
     ))
 }
@@ -380,22 +406,26 @@ pub(super) async fn serve_for(
             Served::Fallback => fallback = true,
         }
     }
-    let (file, total_len) = state
-        .media
-        .open_attachment(&attachment_id)
-        .await
-        .map_err(|err| {
-            if err.kind() == std::io::ErrorKind::NotFound {
-                tracing::warn!(attachment = %attachment_id, "a stored attachment has no file");
-                return ApiError::NotFound("attachment file is missing");
-            }
-            tracing::error!(error = %err, attachment = %attachment_id, "failed to open a stored attachment");
-            ApiError::Internal
-        })?;
-
-    if i64::try_from(total_len).ok() != Some(meta.size) {
+    let is_named = |total_len: u64, size| i64::try_from(total_len).ok() == Some(size);
+    let opened = open(state, &attachment_id).await;
+    let (file, total_len) = if let Ok((file, len)) = opened
+        && is_named(len, meta.size)
+    {
+        (file, len)
+    } else {
+        // A smaller file can have taken its place, or the row is from another time than the files.
+        crate::smaller::mend(&state.store, &state.media, &sha256).await;
+        let now = state.store.attachment_summary(&sha256).await?;
+        let now = now.ok_or(ApiError::NotFound("attachment not found"))?;
+        (meta.size, meta.content_type) = (now.size, now.content_type);
+        open(state, &attachment_id).await?
+    };
+    if !is_named(total_len, meta.size) {
         tracing::error!(attachment = %attachment_id, stored = total_len, recorded = meta.size, "a stored attachment is not the size its row records; not served");
         return Err(ApiError::Internal);
+    }
+    if state.store.is_stored_small(&sha256).await? {
+        meta.filename = media::name_for_type(&meta.filename, &meta.content_type);
     }
     let range_header = headers.get(header::RANGE).and_then(|v| v.to_str().ok());
     let mut response = super::attachment_range::serve_ranged(
@@ -411,6 +441,18 @@ pub(super) async fn serve_for(
         super::asset_response::forbid_caching(response.headers_mut());
     }
     Ok(response)
+}
+
+async fn open(state: &AppState, attachment_id: &str) -> Result<(AsyncBlob, u64), ApiError> {
+    let opened = state.media.open_attachment(attachment_id).await;
+    opened.map_err(|err| {
+        if err.kind() == std::io::ErrorKind::NotFound {
+            tracing::warn!(attachment = %attachment_id, "a stored attachment has no file");
+            return ApiError::NotFound("attachment file is missing");
+        }
+        tracing::error!(error = %err, attachment = %attachment_id, "failed to open a stored attachment");
+        ApiError::Internal
+    })
 }
 
 /// The operator's ceiling, lowered by the admin's Space setting when one is set.

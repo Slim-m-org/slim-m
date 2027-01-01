@@ -35,7 +35,8 @@ import '../providers/voice_controller.dart';
 import 'menu_volume_row.dart';
 import 'title_over_slider.dart';
 
-/// Names the stream's slider, and sizes the column both sliders start on.
+/// Names the two sliders of one person, and sizes the column both start on.
+const voiceVolumeLabel = 'Voice volume';
 const streamVolumeLabel = 'Stream volume';
 
 /// Both halves together, in the shape the full member card wants them: the
@@ -67,7 +68,7 @@ class _MemberLocalAudioSectionState extends State<MemberLocalAudioSection> {
       textScaler: MediaQuery.textScalerOf(context),
     );
     var widest = 0.0;
-    for (final label in const ['Volume for you', streamVolumeLabel]) {
+    for (final label in const [voiceVolumeLabel, streamVolumeLabel]) {
       painter.text = TextSpan(
         text: label,
         style: DefaultTextStyle.of(context).style.merge(AppText.caption),
@@ -194,7 +195,7 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
   bool get _screen => widget.channel == LocalAudioChannel.screen;
 
   String get _label =>
-      widget.label ?? (_screen ? streamVolumeLabel : 'Volume for you');
+      widget.label ?? (_screen ? streamVolumeLabel : voiceVolumeLabel);
 
   /// The slider owns its position while it is being dragged. Reading it back
   /// from the session on every frame would make the drag depend on a round

@@ -32,14 +32,14 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
     headline: 'You choose which streams to watch',
     points: [
       WhatsNewPoint(
-        'A screen share now starts as a grey box with a Watch stream '
+        'A screen share now starts as a gray box with a Watch stream '
         'button, and you hear its sound once you press it. To go back to watching every stream at once, turn on '
         'Watch screen shares automatically in Voice settings.',
         warn: true,
       ),
       WhatsNewPoint(
         'Stop watching is now Hide stream. It is remembered for that person, '
-        'and their next stream shows the grey box. If somebody could not see '
+        'and their next stream shows the gray box. If somebody could not see '
         'your screen before, they can press Watch stream on your box.',
       ),
       WhatsNewPoint(
@@ -107,7 +107,7 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
       ),
       WhatsNewPoint(
         'Downloads show how much has arrived, the speed and the time left, '
-        'can be cancelled, and are listed on screen from any channel.',
+        'can be canceled, and are listed on screen from any channel.',
       ),
       WhatsNewPoint(
         'A voice channel page keeps every call from the last 30 days in a box '

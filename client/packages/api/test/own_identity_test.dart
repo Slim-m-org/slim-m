@@ -35,10 +35,12 @@ void main() {
       'roles': ['mod'],
       'role_ids': ['r1'],
       'role_colors': [3, null],
+      'role_colors_rgb': [0x123456, null],
     });
     expect(me.roles, ['mod']);
     expect(me.roleIds, ['r1']);
     expect(me.roleColors, [3, null]);
+    expect(me.roleColorsRgb, [0x123456, null]);
     expect(Me.fromJson(base).roles, isEmpty);
   });
 

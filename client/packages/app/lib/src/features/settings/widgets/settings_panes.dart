@@ -20,19 +20,20 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show Consumer;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../routing/breakpoints.dart';
 import '../../../routing/close_screen.dart';
-import 'settings_search.dart';
 import '../providers/settings_index.dart';
-
 import 'settings_pane.dart';
 import 'settings_pane_body.dart';
-import 'settings_panes_chrome.dart';
+import 'settings_pane_names.dart';
+import 'settings_pane_opener.dart';
 import 'settings_panes_nav.dart';
+import 'settings_search.dart';
 import 'settings_sub_pages.dart';
+import 'settings_wide_frame.dart';
 
 export 'settings_pane.dart';
 export 'settings_sub_pages.dart';
@@ -50,7 +51,12 @@ class SettingsPanesScaffold extends StatefulWidget {
     this.onPaneChanged,
     this.onPageChanged,
     this.searchEntries = const [],
+    this.returnsFromLink = false,
   });
+
+  /// Back from a pane a link opened leaves settings while the nav was never
+  /// shown (compact only), so an alert's "View" returns to where it was pressed.
+  final bool returnsFromLink;
 
   final String title;
 
@@ -95,8 +101,12 @@ class _SettingsPanesScaffoldState extends State<SettingsPanesScaffold> {
   Timer? _highlightExpiry;
   // Held here: the two widths build the nav in different places.
   final _searchText = TextEditingController();
+  final _navKey = GlobalKey();
   final _stacks = <String, SettingsSubPageStack>{};
   final _pageKeys = Expando<GlobalKey>();
+
+  /// Whether a link opened the pane on screen, with nothing picked since.
+  late bool _onLinkedPane = widget.initialPaneId != null;
 
   /// The page last told to the route, so its own answer is not replayed.
   String? _toldPage;
@@ -126,7 +136,10 @@ class _SettingsPanesScaffoldState extends State<SettingsPanesScaffold> {
         widget.initialPaneId != oldWidget.initialPaneId &&
         widget.initialPaneId != _selectedId;
     if (linkMoved && _stacks.values.any((s) => s.blocking)) {
-      unawaited(_followLink());
+      // The question is a route, which cannot be pushed while this builds.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_followLink());
+      });
       return;
     }
     if (widget.initialPaneId != oldWidget.initialPaneId) {
@@ -161,7 +174,7 @@ class _SettingsPanesScaffoldState extends State<SettingsPanesScaffold> {
 
   /// Opens the pages a link names, without telling the route what it said.
   void _openPages(String? paneId, String? pageId) {
-    final pane = _allPanes.where((p) => p.id == paneId).firstOrNull;
+    final pane = _pageOf(paneId)?.content(paneId);
     _toldPage = pageId;
     if (pane == null) return;
     final pages = pageId == null ? null : pane.subPages[pageId];
@@ -234,10 +247,7 @@ class _SettingsPanesScaffoldState extends State<SettingsPanesScaffold> {
       _highlight.value = null;
       return;
     }
-    final page = _allPanes
-        .where((p) => p.id == entry.pane)
-        .firstOrNull
-        ?.subPages[entry.page];
+    final page = _pageOf(entry.pane)?.content(entry.pane).subPages[entry.page];
     if (page != null) _stackFor(entry.pane).replace(page());
     // A target that never mounted would otherwise light up whenever it is first built.
     _highlightExpiry = Timer(_highlightExpiryDelay, () {
@@ -249,32 +259,46 @@ class _SettingsPanesScaffoldState extends State<SettingsPanesScaffold> {
       unawaited(_leave(() => closeScreen(context, widget.backFallback)));
 
   void _select(String? id) {
+    _onLinkedPane = false;
     setState(() => _selectedId = id);
     widget.onPaneChanged?.call(id);
   }
 
-  List<SettingsPane> get _allPanes => [
+  List<SettingsPane> get _pages => [
     for (final group in widget.groups) ...group.panes,
   ];
 
-  SettingsPane? _lastShown;
+  SettingsPane? _pageOf(String? id) =>
+      _pages.where((page) => page.holds(id)).firstOrNull;
 
-  SettingsPane? get _selected {
-    final found = _allPanes.where((p) => p.id == _selectedId).firstOrNull;
-    if (found != null) return _lastShown = found;
-    final last = _lastShown;
-    return last != null && last.keptWhileOpen && last.id == _selectedId
-        ? last
-        : null;
-  }
+  bool get _backLeaves =>
+      widget.returnsFromLink && _onLinkedPane && Navigator.of(context).canPop();
+
+  /// Compact back from a pane: to the nav, as its back arrow does.
+  void _backToNav() =>
+      _backLeaves ? _close() : unawaited(_leave(() => _select(null)));
 
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= kSettingsTwoPaneWidth;
-    final panes = _allPanes;
     // Wide always shows something: an empty pane beside a nav is a hole.
-    final selected = wide ? (_selected ?? panes.firstOrNull) : _selected;
-    final stack = selected == null ? null : _stackFor(selected.id);
+    final page = _pageOf(_selectedId) ?? (wide ? _pages.firstOrNull : null);
+    final pane = page?.content(_selectedId);
+    // Around every pane, or the nav would lose its scroll on the way to one with an inner page.
+    return Consumer(
+      builder: (context, ref, _) =>
+          _frame(context, wide, page, pane, pane?.innerPage?.call(ref)),
+    );
+  }
+
+  Widget _frame(
+    BuildContext context,
+    bool wide,
+    SettingsPane? page,
+    SettingsPane? pane,
+    SettingsInnerPage? inner,
+  ) {
+    final stack = pane == null ? null : _stackFor(pane.id);
     final blocking = stack?.blocking ?? false;
     return PopScope(
       canPop: (wide || stack == null) && !blocking,
@@ -282,86 +306,136 @@ class _SettingsPanesScaffoldState extends State<SettingsPanesScaffold> {
         if (didPop || stack == null) return;
         if (!wide && !stack.isEmpty) {
           unawaited(stack.pop());
-          return;
+        } else if (!wide && inner != null) {
+          unawaited(_leaveInner(stack, inner));
+        } else if (!wide) {
+          _backToNav();
+        } else {
+          _close();
         }
-        // Compact back from a pane goes to the nav, as its back arrow does.
-        if (!wide) {
-          unawaited(_leave(() => _select(null)));
-          return;
-        }
-        _close();
       },
-      child: SettingsHighlight(
-        notifier: _highlight,
-        child: _layout(context, wide, selected, stack),
+      child: SettingsPaneOpener(
+        open: _openPane,
+        child: SettingsHighlight(
+          notifier: _highlight,
+          child: !wide && page != null && pane != null
+              ? _compactPane(page, pane, stack!, inner)
+              : _withNav(context, wide, page, pane, stack, inner),
+        ),
       ),
     );
   }
 
-  Widget _compactPane(SettingsPane pane, SettingsSubPageStack stack) {
+  Future<void> _leaveInner(
+    SettingsSubPageStack stack,
+    SettingsInnerPage inner,
+  ) async {
+    if (await stack.canLeave() && mounted) inner.onBack();
+  }
+
+  Widget _paneBody(
+    SettingsPane page,
+    SettingsPane pane,
+    SettingsSubPageStack stack,
+    SettingsInnerPage? inner, {
+    VoidCallback? onClose,
+    bool showHeading = false,
+  }) => SettingsPaneBody(
+    page: page,
+    pane: pane,
+    contentKey: _contentKey(pane),
+    stack: stack,
+    pageKey: _pageKey,
+    onTab: (id) => unawaited(_pickTab(pane, id)),
+    inner: inner,
+    onInnerBack: inner == null
+        ? null
+        : () => unawaited(_leaveInner(stack, inner)),
+    showHeading: showHeading,
+    onClose: onClose,
+  );
+
+  Future<void> _pickTab(SettingsPane open, String id) async {
+    if (id != open.id) await _openPane(id);
+  }
+
+  /// Back from there still leads out to where a link came from.
+  Future<bool> _openPane(String id) async {
+    final linked = _onLinkedPane;
+    final opened = await _leave(() => _select(id));
+    _onLinkedPane = linked;
+    return opened;
+  }
+
+  Widget _compactPane(
+    SettingsPane pane,
+    SettingsPane content,
+    SettingsSubPageStack stack,
+    SettingsInnerPage? inner,
+  ) {
     final page = stack.top;
     final body = SafeArea(
       top: false,
       bottom: false,
-      child: SettingsPaneBody(
-        pane: pane,
-        contentKey: _contentKey(pane),
-        stack: stack,
-        pageKey: _pageKey,
-      ),
+      child: _paneBody(pane, content, stack, inner),
     );
     if (page != null && page.ownsHeader) return Scaffold(body: body);
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
-        title: Text(page?.title ?? pane.label),
-        leading: IconButton(
-          icon: const Icon(AppIcons.back),
-          tooltip: page?.backLabel ?? 'Back to ${widget.title.toLowerCase()}',
-          onPressed: page != null
+        title: Text(page?.title ?? inner?.title ?? pane.label),
+        leading: BackToButton(
+          fallback: widget.backFallback,
+          tooltip:
+              page?.backLabel ??
+              inner?.backLabel ??
+              (_backLeaves ? 'Back' : 'Back to ${widget.title.toLowerCase()}'),
+          onBack: page != null
               ? () => unawaited(stack.pop())
-              : () => unawaited(_leave(() => _select(null))),
+              : inner != null
+              ? () => unawaited(_leaveInner(stack, inner))
+              : _backToNav,
         ),
-        actions: page == null ? pane.actions : page.actions?.call(context),
+        actions: page != null
+            ? page.actions?.call(context)
+            : inner != null
+            ? null
+            : _compactActions(pane, content),
       ),
       body: body,
     );
   }
 
-  Widget _layout(
+  /// The last button's word ends where the content does.
+  List<Widget>? _compactActions(SettingsPane pane, SettingsPane content) {
+    final actions = settingsPaneActions(pane, content);
+    if (actions == null || actions.isEmpty) return null;
+    return [...actions, const SizedBox(width: AppSpacing.s8)];
+  }
+
+  /// The nav, beside the open pane on a wide window and alone on a compact one.
+  Widget _withNav(
     BuildContext context,
     bool wide,
-    SettingsPane? selected,
+    SettingsPane? page,
+    SettingsPane? pane,
     SettingsSubPageStack? stack,
+    SettingsInnerPage? inner,
   ) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final panes = _allPanes;
-
-    if (!wide && selected != null) return _compactPane(selected, stack!);
-
-    Future<bool> select(String id) => _leave(() {
-      final pane = panes.where((p) => p.id == id).firstOrNull;
-      final route = pane?.compactRoute;
-      if (!wide && route != null) {
-        context.push(route);
-        return;
-      }
-      _select(id);
-    });
+    Future<bool> select(String id) => _leave(() => _select(id));
 
     void onSelect(String id) => unawaited(select(id));
 
     final nav = SettingsPanesNav(
+      key: _navKey,
       groups: widget.groups,
       rail: wide,
-      selectedId: selected?.id,
+      selectedId: page?.id,
       // Wide only: on compact no lit row is ever visible beside its pane.
       showSelection: wide,
       footer: widget.footer,
       searchText: _searchText,
-      searchEntries: settingsEntriesFor(widget.searchEntries, {
-        for (final pane in panes) pane.id,
-      }),
+      searchEntries: settingsSearchEntries(widget.groups, widget.searchEntries),
       onSelect: onSelect,
       onSearchOpen: (entry) => unawaited(_openFromSearch(entry, select)),
     );
@@ -380,56 +454,22 @@ class _SettingsPanesScaffoldState extends State<SettingsPanesScaffold> {
       );
     }
 
-    // No app bar beside a nav: the nav carries the title and the way back, the pane its own heading and close.
-    return Scaffold(
-      body: SafeArea(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              width: 240,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: tokens.surfaceSunken,
-                  border: Border(right: BorderSide(color: tokens.borderSubtle)),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.s12,
-                    AppSpacing.s16,
-                    AppSpacing.s12,
-                    AppSpacing.s16,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      NavHeader(
-                        title: widget.title,
-                        backTooltip: widget.backTooltip,
-                        backFallback: widget.backFallback,
-                        onBack: _close,
-                      ),
-                      Expanded(child: nav),
-                    ],
-                  ),
-                ),
-              ),
+    return SettingsWideFrame(
+      title: widget.title,
+      backTooltip: widget.backTooltip,
+      backFallback: widget.backFallback,
+      onBack: _close,
+      nav: nav,
+      page: page == null || pane == null
+          ? const SizedBox.shrink()
+          : _paneBody(
+              page,
+              pane,
+              stack!,
+              inner,
+              showHeading: true,
+              onClose: _close,
             ),
-            Expanded(
-              child: selected == null
-                  ? const SizedBox.shrink()
-                  : SettingsPaneBody(
-                      pane: selected,
-                      contentKey: _contentKey(selected),
-                      stack: stack!,
-                      pageKey: _pageKey,
-                      showHeading: true,
-                      onClose: _close,
-                    ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

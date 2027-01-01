@@ -5,6 +5,7 @@ import 'dart:async';
 import 'models.dart';
 import 'client.dart';
 import 'client_transport.dart';
+import 'exceptions.dart';
 
 /// Opening a thread: the one call `openThread` needs, split out of
 /// `client_messages.dart` to keep that file under the review budget, the
@@ -49,6 +50,19 @@ extension SlimmApiThreads on SlimmApi {
     return (json as List<dynamic>)
         .map((row) => ThreadListItem.fromJson(row as Map<String, dynamic>))
         .toList(growable: false);
+  }
+
+  /// The threads with replies this account has not read, across every channel
+  /// it sees, newest first. Empty from a server without the route.
+  Future<List<UnreadThread>> listUnreadThreads() async {
+    try {
+      final json = await send('GET', '/threads/unread');
+      return (json as List<dynamic>)
+          .map((row) => UnreadThread.fromJson(row as Map<String, dynamic>))
+          .toList(growable: false);
+    } on NotFoundException {
+      return const [];
+    }
   }
 
   /// Starts a private thread under the text channel [channelId]: a channel

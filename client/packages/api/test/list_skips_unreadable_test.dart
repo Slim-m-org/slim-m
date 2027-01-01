@@ -51,7 +51,10 @@ void main() {
       {..._message(), 'saved_at': 7},
     ]);
 
-    final saved = await api.listSavedMessages();
+    final saved = readEach(
+      await api.savedMessagesJson(),
+      SavedMessage.fromJson,
+    );
 
     expect(saved.map((s) => s.message.id), ['m']);
   });

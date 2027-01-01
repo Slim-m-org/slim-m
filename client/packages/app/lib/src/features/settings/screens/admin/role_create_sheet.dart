@@ -19,6 +19,7 @@ import '../../../../providers/admin_providers.dart';
 import '../../../../providers/providers.dart';
 import '../../../../action_labels.dart';
 import '../../../../ids.dart';
+import '../../widgets/settings_create_button.dart';
 
 Future<void> showCreateRoleSheet(BuildContext context) {
   return showAppSheet<void>(
@@ -39,9 +40,8 @@ class RoleCreateButton extends ConsumerWidget {
     if (!ref.watch(roleLadderProvider).reachesPosition(0)) {
       return const SizedBox.shrink();
     }
-    return AppButton(
+    return SettingsCreateButton(
       label: ActionLabels.createRole,
-      icon: AppIcons.add,
       onPressed: () => unawaited(showCreateRoleSheet(context)),
     );
   }

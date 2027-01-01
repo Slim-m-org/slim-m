@@ -12,44 +12,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart'
-    show AppSpinner, AppSpinnerSize, HiddenKeyboardObserver;
+    show HiddenKeyboardObserver;
 
 import '../discord_link_callback.dart';
 import '../invite_pending.dart';
 import '../link_query.dart';
+import '../providers/admin_providers.dart' show myPermissionsProvider;
 import '../providers/overlay_cover.dart';
 import '../providers/providers.dart';
 import '../diagnostics/debug_log.dart';
 import '../features/channels/screens/all_messages_screen.dart';
-import '../features/channels/providers/threads.dart';
 import '../screens/not_found_screen.dart';
-import '../features/settings/screens/admin/account_recovery_screen.dart';
-import '../features/settings/screens/admin/analytics_screen.dart';
-import '../features/settings/screens/admin/bots_screen.dart';
 
-import 'package:slimm_data/data.dart' show Channel;
-
-import '../features/settings/screens/admin/channel_permissions_screen.dart';
+import '../features/settings/providers/space_settings_access.dart';
 import '../features/settings/screens/admin/dock_module_screen.dart';
-import '../features/settings/screens/admin/dock_screen.dart';
-import '../features/settings/screens/admin/emoji_screen.dart';
-import '../features/settings/screens/admin/soundboard_screen.dart';
 import '../features/settings/screens/admin/invites_screen.dart';
-import '../features/settings/screens/admin/joining_screen.dart';
-import '../features/settings/screens/admin/performance_screen.dart';
-import '../features/settings/screens/admin/space_voice_screen.dart';
-import '../features/settings/screens/admin/reports_screen.dart';
-import '../features/settings/screens/admin/last_online_pane.dart';
-import '../features/settings/screens/admin/removed_members_screen.dart';
 import '../features/settings/screens/admin/role_detail_screen.dart';
-import '../features/settings/screens/admin/roles_screen.dart';
-import '../features/settings/screens/admin/server_metrics_screen.dart';
 import '../features/settings/screens/admin/audit_log_screen.dart';
-import '../features/settings/screens/admin/debug_logs_screen.dart';
-import '../features/move_server/screens/move_server_screen.dart';
-import '../features/settings/screens/admin/export_screen.dart';
-import '../features/settings/screens/admin/storage_screen.dart';
-import '../features/settings/screens/admin/webhooks_screen.dart';
 import '../features/share/providers/incoming_share.dart';
 import '../features/share/screens/share_to_screen.dart';
 import '../features/messages/screens/unreads_screen.dart';
@@ -59,31 +38,28 @@ import '../features/messages/screens/message_deep_link.dart';
 import '../features/settings/screens/debug_log_screen.dart';
 import '../features/voice/screens/call_stats_screen.dart';
 import '../features/auth/screens/onboarding_screen.dart';
+import '../features/auth/screens/reset_link_host.dart';
 import '../features/auth/screens/sign_in_screen.dart';
 import '../features/join_wait/providers/join_wait_controller.dart';
 import '../features/join_wait/screens/join_wait_screen.dart';
-import '../features/messages/screens/thread_screen.dart';
 import '../features/modules/screens/module_panel_screen.dart';
 import '../features/modules/screens/web_app_screen.dart';
-import 'breakpoints.dart';
 import 'screen_step.dart';
 import 'chat_arrival_tracker.dart';
 import 'cold_modal_launch.dart';
 import 'forced_move_tracker.dart';
-import 'launch_route.dart';
 import 'modal_page.dart';
 import 'page_transitions.dart';
 import 'redirects.dart';
 import 'routes.dart';
 import 'settings_pages.dart';
+import 'space_panes.dart';
+import 'thread_pages.dart';
 
 /// Where Themes and the theme editor lived before they became pages of the
 /// Appearance pane; kept out of [Routes] because nothing navigates to them.
 const _oldThemesPath = '/settings/themes';
 const _oldThemeEditorPath = '/settings/themes/edit';
-
-/// Where Customize lived before it became a pane at every width.
-const _oldCustomizePath = '/settings/customize';
 
 /// The app's router.
 ///
@@ -158,7 +134,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.signIn,
         pageBuilder: (context, state) => fadeThroughPage(
           context,
-          const SignInScreen(),
+          const ResetLinkHost(child: SignInScreen()),
           key: const ValueKey('sign-in'),
         ),
       ),
@@ -188,72 +164,19 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.personalSettings, pageBuilder: personalSettingsPage),
       GoRoute(path: Routes.spaceSettings, pageBuilder: spaceSettingsPage),
       GoRoute(
-        path: Routes.adminReports,
-        pageBuilder: (context, state) =>
-            modalPage(context, const ReportsScreen()),
-      ),
-      GoRoute(
-        path: Routes.adminJoining,
-        pageBuilder: (context, state) =>
-            modalPage(context, const JoiningScreen()),
-      ),
-      GoRoute(
-        path: Routes.adminInvites,
+        path: Routes.myInvites,
+        redirect: (_, _) =>
+            spaceSettingsReachable(ref.read(myPermissionsProvider))
+            ? Routes.spaceSettingsPane(SpacePane.invites)
+            : null,
         pageBuilder: (context, state) =>
             modalPage(context, const InvitesScreen()),
       ),
       GoRoute(
-        path: Routes.adminRoles,
-        pageBuilder: (context, state) =>
-            modalPage(context, const RolesScreen()),
-      ),
-      GoRoute(
-        path: '${Routes.adminRoles}/:roleId',
+        path: Routes.adminRolePattern,
         pageBuilder: (context, state) => modalPage(
           context,
           RoleDetailScreen(roleId: state.pathParameters['roleId']!),
-        ),
-      ),
-      GoRoute(
-        path: Routes.adminBots,
-        pageBuilder: (context, state) => modalPage(context, const BotsScreen()),
-      ),
-      GoRoute(
-        path: Routes.adminWebhooks,
-        pageBuilder: (context, state) =>
-            modalPage(context, const WebhooksScreen()),
-      ),
-      GoRoute(
-        path: Routes.adminExport,
-        pageBuilder: (context, state) =>
-            modalPage(context, const ExportScreen()),
-      ),
-      GoRoute(
-        path: Routes.adminMoveServer,
-        pageBuilder: (context, state) =>
-            modalPage(context, const MoveServerScreen()),
-      ),
-      GoRoute(
-        path: Routes.adminAccountRecovery,
-        pageBuilder: (context, state) =>
-            modalPage(context, const AccountRecoveryScreen()),
-      ),
-      GoRoute(
-        path: Routes.adminRemovedMembers,
-        pageBuilder: (context, state) =>
-            modalPage(context, const RemovedMembersScreen()),
-      ),
-      GoRoute(
-        path: Routes.adminLastOnline,
-        pageBuilder: (context, state) =>
-            modalPage(context, const LastOnlineScreen()),
-      ),
-      GoRoute(
-        path: Routes.adminOverwrites,
-        // `extra` pre-selects a channel when opened from its own menu; absent from Space settings, where the picker leads.
-        pageBuilder: (context, state) => modalPage(
-          context,
-          ChannelPermissionsScreen(initialChannel: state.extra as Channel?),
         ),
       ),
       GoRoute(
@@ -265,60 +188,17 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
-        path: Routes.adminEmoji,
-        pageBuilder: (context, state) =>
-            modalPage(context, const EmojiScreen()),
-      ),
-      GoRoute(
-        path: Routes.adminSoundboard,
-        pageBuilder: (context, state) =>
-            modalPage(context, const SoundboardScreen()),
-      ),
-      GoRoute(
-        path: Routes.adminAnalytics,
-        pageBuilder: (context, state) =>
-            modalPage(context, const AnalyticsScreen()),
-      ),
-      GoRoute(
-        path: Routes.adminPerformance,
-        pageBuilder: (context, state) =>
-            modalPage(context, const PerformanceScreen()),
-      ),
-      GoRoute(
-        path: Routes.adminSpaceVoice,
-        pageBuilder: (context, state) =>
-            modalPage(context, const SpaceVoiceScreen()),
-      ),
-      GoRoute(
-        path: Routes.adminStorage,
-        pageBuilder: (context, state) =>
-            modalPage(context, const StorageScreen()),
-      ),
-      GoRoute(
-        path: Routes.adminAuditLog,
+        path: Routes.adminAuditLogPattern,
+        redirect: (_, state) => queryParam(state.uri, auditTargetQuery) == null
+            ? Routes.spaceSettingsPane(SpacePane.auditLog)
+            : null,
         pageBuilder: (context, state) => modalPage(
           context,
-          AuditLogScreen(
-            targetId: state.uri.queryParameters[Routes.auditTargetQuery],
-          ),
+          AuditLogScreen(targetId: queryParam(state.uri, auditTargetQuery)),
         ),
       ),
       GoRoute(
-        path: Routes.adminDebugLogs,
-        pageBuilder: (context, state) =>
-            modalPage(context, const DebugLogsScreen()),
-      ),
-      GoRoute(
-        path: Routes.adminServerMetrics,
-        pageBuilder: (context, state) =>
-            modalPage(context, const ServerMetricsScreen()),
-      ),
-      GoRoute(
-        path: Routes.adminDock,
-        pageBuilder: (context, state) => modalPage(context, const DockScreen()),
-      ),
-      GoRoute(
-        path: '${Routes.adminDock}/:moduleId',
+        path: Routes.adminDockModulePattern,
         pageBuilder: (context, state) => modalPage(
           context,
           DockModuleScreen(
@@ -327,14 +207,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ),
       ),
+      ...oldSpaceRoutes(),
       GoRoute(
         path: Routes.callStats,
         pageBuilder: (context, state) =>
             modalPage(context, const CallStatsScreen()),
-      ),
-      GoRoute(
-        path: _oldCustomizePath,
-        redirect: (_, _) => Routes.spaceSettingsPane('customize'),
       ),
       GoRoute(
         path: _oldThemesPath,
@@ -365,7 +242,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           );
         },
       ),
-      GoRoute(path: Routes.threadPattern, pageBuilder: _threadPage),
+      GoRoute(path: Routes.threadPattern, pageBuilder: threadPage),
       GoRoute(
         path: Routes.modulePanelPattern,
         pageBuilder: (context, state) => modalPage(
@@ -403,10 +280,6 @@ final routerProvider = Provider<GoRouter>((ref) {
     router,
     launch: WidgetsBinding.instance.platformDispatcher.defaultRouteName,
   );
-  final launch = ref.read(launchRouteProvider);
-  router.routerDelegate.addListener(
-    () => launch.showed(router.routerDelegate.currentConfiguration.uri.path),
-  );
   final stopChatArrivals = trackChatArrivals(router, ref.container);
   ref.onDispose(stopChatArrivals);
   ref.onDispose(trackForcedMoves(router, ref.container));
@@ -423,23 +296,6 @@ final routerProvider = Provider<GoRouter>((ref) {
 /// Hands the join flow to the account that now holds a tapped invite.
 void showJoinFlow(ProviderContainer container) =>
     container.read(routerProvider).go(Routes.onboarding);
-
-/// A thread as a page of its own, with the theme's picture behind it as in the
-/// chat it came from.
-Page<void> threadModalPage(BuildContext context, String threadId) =>
-    modalPage(context, ThreadScreen(channelId: threadId), showsPicture: true);
-
-Page<void> _threadPage(BuildContext context, GoRouterState state) {
-  final threadId = state.pathParameters['channelId']!;
-  final width = MediaQuery.sizeOf(context).width;
-  // A cold-opened thread - deep link, reload, notification - docks beside its parent at widths that fit the pane, the same as an in-app open (UX1); below that it stays the modal.
-  if (LayoutClass.fromWidth(width).fitsThreadPane(width)) {
-    return NoTransitionPage<void>(
-      child: _ThreadDockRedirect(threadId: threadId),
-    );
-  }
-  return threadModalPage(context, threadId);
-}
 
 Page<void> _noChannelPage(BuildContext context) => fadeThroughPage(
   context,
@@ -474,64 +330,5 @@ Page<void> _messagePage(BuildContext context, GoRouterState state) {
     context,
     MessageDeepLink(channelId: channelId, messageId: messageId),
     key: ValueKey('channel-$channelId'),
-  );
-}
-
-/// The wide-width landing for a cold-opened `/thread/:id`: resolve its parent
-/// channel, then hand off to the shell with the thread docked rather than
-/// showing the modal (UX1). A spinner covers the one-frame resolve; if the
-/// parent cannot be resolved (offline, or a thread whose parent is gone) it
-/// falls back to the thread on its own, exactly what the modal route showed.
-class _ThreadDockRedirect extends ConsumerWidget {
-  const _ThreadDockRedirect({required this.threadId});
-
-  final String threadId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return ref
-        .watch(threadParentProvider(threadId))
-        .when(
-          skipError: true,
-          loading: () => const _RedirectSpinner(),
-          error: (_, _) => ThreadScreen(channelId: threadId),
-          data: (parent) {
-            final parentChannelId = parent.parentChannelId;
-            if (parentChannelId == null) {
-              return ThreadScreen(channelId: threadId);
-            }
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (!context.mounted) return;
-              final container = ProviderScope.containerOf(
-                context,
-                listen: false,
-              );
-              // Replaces the thread's entry, or browser back lands on it and this redirect pushes forward again.
-              Router.neglect(
-                context,
-                () => context.go(Routes.channel(parentChannelId)),
-              );
-              // Docked a frame after landing: mounted mid-navigation, the web composer focused an input the outgoing page owned and dropped every keystroke.
-              WidgetsBinding.instance.addPostFrameCallback(
-                (_) => dockThread(
-                  container,
-                  threadId,
-                  besideChannelId: parentChannelId,
-                  fromPage: true,
-                ),
-              );
-            });
-            return const _RedirectSpinner();
-          },
-        );
-  }
-}
-
-class _RedirectSpinner extends StatelessWidget {
-  const _RedirectSpinner();
-
-  @override
-  Widget build(BuildContext context) => const Scaffold(
-    body: Center(child: AppSpinner(size: AppSpinnerSize.lg)),
   );
 }

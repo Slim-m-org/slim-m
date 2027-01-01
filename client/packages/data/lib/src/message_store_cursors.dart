@@ -122,7 +122,11 @@ Future<void> discardRowHelper(
         .getSingleOrNull();
     await (db.delete(db.messages)..where((m) => m.id.equals(id))).go();
     // Also a row still pending: its send can answer after the delete arrives.
-    if (serverDeleted) store.recentOps.removed(id);
+    if (serverDeleted) {
+      store.recentOps.removed(id);
+      await (db.delete(db.savedCopies)..where((s) => s.messageId.equals(id)))
+          .go();
+    }
     if (gone == null || gone.seq <= 0) return;
     final row = await channelRow(store, gone.channelId);
     if (row == null) return;

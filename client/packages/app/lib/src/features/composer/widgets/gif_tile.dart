@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../providers/bounded_image_decode.dart';
 import '../../../widgets/animation_gate.dart';
 import '../../../widgets/image_decode.dart';
 import '../providers/gif_preview_bytes.dart';
@@ -84,10 +85,12 @@ class GifTileState extends ConsumerState<GifTile> {
                   children: [
                     switch (preview) {
                       AsyncData(value: final Uint8List bytes) => AnimationGate(
-                        child: Image.memory(
-                          bytes,
+                        child: Image(
+                          image: SizedPicture(
+                            bytes,
+                            width: decodeEdge(context, 160),
+                          ),
                           fit: BoxFit.cover,
-                          cacheWidth: decodeEdge(context, 160),
                           errorBuilder: (_, _, _) => const SizedBox.shrink(),
                         ),
                       ),

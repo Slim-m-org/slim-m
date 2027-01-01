@@ -42,6 +42,7 @@ const _meSharing = VoiceParticipant(
   isSpeaking: false,
   isMuted: false,
   isScreenSharing: true,
+  shareSurface: ShareSurface.window,
 );
 
 const _aliceSharingWithCameraOn = VoiceParticipant(

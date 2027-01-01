@@ -141,14 +141,26 @@ class ChannelHistoryController extends StateNotifier<ChannelHistory> {
     return _loadPage(isAskedAgain: true);
   }
 
+  /// Which page request counts; an older one that answers late changes nothing.
+  var _pageAsk = 0;
+
+  /// Sends the page request in flight anew, for one that may never be answered.
+  Future<void> askAgain() async {
+    if (!state.loading) return;
+    _pageAsk++;
+    state = state.copyWith(loading: false);
+    await loadOlder();
+  }
+
   Future<bool> _loadPage({bool isAskedAgain = false}) async {
     if (state.loading || state.window >= channelWindowCeiling) return false;
     final oldest = _oldest;
     final pageSize = _ref.read(messagePageSizeControllerProvider).rows;
     state = state.copyWith(loading: true, failed: false);
+    final ask = _pageAsk;
     try {
       final older = await _fetchPage(before: oldest, limit: pageSize);
-      if (older == null) return false;
+      if (older == null || ask != _pageAsk) return false;
       // Newest first is the server's own contract, so the last entry is oldest.
       _oldest = older.minRawSeq ?? _oldest;
       final reach = await _windowReaching(
@@ -165,7 +177,7 @@ class ChannelHistoryController extends StateNotifier<ChannelHistory> {
     } catch (error, stack) {
       api.reportFailure(api.LogTag.data, 'load older messages', error, stack);
       // Not only ApiException: the store write above can fail too, and either must not wedge loading.
-      if (!mounted) return false;
+      if (!mounted || ask != _pageAsk) return false;
       state = state.copyWith(loading: false, failed: !isAskedAgain);
       return false;
     }

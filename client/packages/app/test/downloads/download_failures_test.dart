@@ -10,12 +10,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_app/src/downloads/download_failures.dart';
 import 'package:slimm_app/src/downloads/downloads_controller.dart';
 import 'package:slimm_app/src/downloads/download_target_io.dart';
 import 'package:slimm_app/src/providers/toasts.dart';
 import 'package:slimm_app/src/widgets/banner_host_layout.dart';
 import 'package:slimm_design_system/design_system.dart';
+
+import 'package:slimm_app/src/widgets/toast_overlay.dart';
 
 import '../downloads_harness.dart';
 import '../support/toast_host.dart';
@@ -51,15 +52,14 @@ void main() {
         container: container,
         child: MaterialApp(
           theme: buildTheme(Brightness.light, AppTokens.light),
+          builder: toastHost,
           home: Scaffold(
-            body: DownloadFailureHost(
-              child: Consumer(
-                builder: (context, ref, _) => TextButton(
-                  key: contentKey,
-                  onPressed: () =>
-                      ref.read(downloadsProvider.notifier).start(_iso),
-                  child: const Text('save'),
-                ),
+            body: Consumer(
+              builder: (context, ref, _) => TextButton(
+                key: contentKey,
+                onPressed: () =>
+                    ref.read(downloadsProvider.notifier).start(_iso),
+                child: const Text('save'),
               ),
             ),
           ),
@@ -90,9 +90,7 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('a finished download says so with a toast and a Saved row', (
-    tester,
-  ) async {
+  testWidgets('a finished download says so once, in the card', (tester) async {
     await pumpApp(tester);
     await tester.tap(find.text('save'));
     await settle(tester);
@@ -101,9 +99,7 @@ void main() {
     await settle(tester);
 
     expect(dialog.targets.single.finished, isTrue);
-    expect(container.read(toastsProvider).map((t) => t.message), [
-      'Saved Win11.iso.',
-    ]);
+    expect(container.read(toastsProvider), isEmpty);
     expect(find.byType(AppErrorState), findsNothing);
     expect(find.text('Saved'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
@@ -190,7 +186,7 @@ void main() {
     }
   }
 
-  testWidgets('the failure card draws with a Material above no Scaffold', (
+  testWidgets('the card draws with a Material above no Scaffold', (
     tester,
   ) async {
     server = FakeAttachmentServer(contentLength: 100);
@@ -202,7 +198,8 @@ void main() {
         container: container,
         child: MaterialApp(
           theme: buildTheme(Brightness.light, AppTokens.light),
-          home: const DownloadFailureHost(child: SizedBox.expand()),
+          builder: toastHost,
+          home: const SizedBox.expand(),
         ),
       ),
     );
@@ -212,10 +209,10 @@ void main() {
     await settle(tester);
 
     expectEveryTextHasMaterial(
-      find.byType(DownloadFailureHost),
+      find.byType(ToastOverlay),
       find.descendant(
-        of: find.byType(AppErrorState),
-        matching: find.byType(Text),
+        of: find.byKey(const ValueKey('downloads')),
+        matching: find.text('Could not save Win11.iso.'),
       ),
     );
   });

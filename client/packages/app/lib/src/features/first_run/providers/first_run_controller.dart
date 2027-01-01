@@ -133,7 +133,10 @@ class FirstRunController extends StateNotifier<FirstRunState> {
     final runsIt = me.heldPermissions.hasPermission(Perm.manageServer);
     final resumes = asked == OldMessagesAsk.asked;
     final waits = asked != OldMessagesAsk.answered && (due || resumes);
-    final told = waits && await _hasToTell(resumes: resumes);
+    final tells = waits && await _hasToTell(resumes: resumes);
+    // The owner hears first that the copy is done, and a page would cover that.
+    final hints = tells && me.isOwner && !resumes;
+    final told = tells && !hints;
     final greets = (due || told) && !runsIt;
     _landsAfter = told && greets;
     _owedOnceKept = me.trial && told;
@@ -143,6 +146,7 @@ class FirstRunController extends StateNotifier<FirstRunState> {
       oldMessages: told,
       offered: !me.trial && !done && (!wrote || told),
       landing: greets && !told,
+      hintsOldMessages: hints,
     );
     if (told || resumes) {
       await _rememberOldMessages(told ? OldMessagesAsk.asked : null);
@@ -310,13 +314,3 @@ final firstRunControllerProvider =
       ref.watch(sessionProvider.select((s) => s.tokens?.userId));
       return FirstRunController(ref);
     });
-
-/// Whether a link that comes back belongs on the page about old
-/// messages, which may not be up yet right after a start.
-bool oldMessagesPageWaits(T Function<T>(ProviderListenable<T>) read) {
-  final prefs = read(preferencesProvider).valueOrNull;
-  final account = read(sessionProvider).tokens?.userId;
-  if (prefs == null || account == null) return false;
-  final key = oldMessagesKey('${read(chosenServerProvider)}', account);
-  return OldMessagesAsk.parse(prefs.getString(key)) == OldMessagesAsk.asked;
-}

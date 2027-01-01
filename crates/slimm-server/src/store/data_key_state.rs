@@ -8,6 +8,7 @@ use anyhow::Context;
 
 use super::sealed_secrets::SealedRows;
 use super::{Store, now_ms};
+use crate::arrange::Arrange as _;
 use crate::data_key::DataKey;
 use crate::data_key::source::{KeySource, Probe};
 use crate::identity::seed;
@@ -180,7 +181,7 @@ impl Store {
             .filter(|file| file.starts_with(name) && !live.contains(file))
             .collect();
         found.extend(crate::db::pre_update::copies_beside(&origin.database_path));
-        found.sort();
+        found.arrange();
         found
     }
 
@@ -266,7 +267,7 @@ impl Store {
     /// The text of each data key alert that is open now, by subject.
     pub async fn data_key_problems(&self) -> anyhow::Result<Vec<(&'static str, String)>> {
         let store = self.clone();
-        let mut found = tokio::task::spawn_blocking(move || store.database_file_problems()).await?;
+        let mut found = crate::blocking::blocking(move || store.database_file_problems()).await?;
         let Some(origin) = self.key_origin.clone() else {
             return Ok(found);
         };

@@ -77,7 +77,12 @@ String? namedChannel(api.AdminChange change, AuditNames names) {
 
 /// "name, description" from a request's field names.
 String _fieldList(List<String> fields) =>
-    fields.map((f) => f.replaceAll('_', ' ')).join(', ');
+    fields.map(_fieldName).toSet().join(', ');
+
+String _fieldName(String field) => switch (field) {
+  'color' || 'color_rgb' => 'colour',
+  _ => field.replaceAll('_', ' '),
+};
 
 String _humanise(String action) => action.replaceAll(RegExp(r'[._]'), ' ');
 
@@ -230,10 +235,10 @@ class _Describer {
   }
 
   String _sentence() => switch (change.action) {
-    'space.update' => _changed('space settings'),
+    'space.update' => _changed('Space settings'),
     'space.join_gate' => 'changed who can join',
     'space.analytics' => 'changed usage analytics',
-    'space.retention' => 'changed message retention',
+    'space.retention' => 'changed how long messages are kept',
     'space.canvas_cap' => 'changed the canvas limit',
     'space.video_limits' => 'changed the video limits',
     'space.screen_share' => 'changed the screen share limit',
@@ -241,11 +246,13 @@ class _Describer {
     'space.server_logs_download' => 'downloaded the server logs',
     'space.attachment_limit' => 'changed the attachment size limit',
     'space.media_compression' => 'changed photo compression',
+    'space.smaller_files_start' => 'started compressing stored media',
+    'space.smaller_files_pause' => 'paused compressing stored media',
     'space.setup_complete' => 'finished the first-run setup',
-    'space.icon_set' => 'set the space icon',
-    'space.icon_clear' => 'removed the space icon',
-    'space.banner_set' => 'set the space banner',
-    'space.banner_clear' => 'removed the space banner',
+    'space.icon_set' => 'set the Space picture',
+    'space.icon_clear' => 'removed the Space picture',
+    'space.banner_set' => 'set the Space banner',
+    'space.banner_clear' => 'removed the Space banner',
     'role.create' => 'created ${_role()}',
     'role.reorder' => 'reordered roles',
     'role.update' => _update(_role()),
@@ -264,6 +271,9 @@ class _Describer {
     'bot.avatar_remove' => 'removed the picture of ${_user()}',
     'bot.banner' => 'changed the banner of ${_user()}',
     'bot.banner_remove' => 'removed the banner of ${_user()}',
+    'bot.call_tile_picture' => 'changed the call tile picture of ${_user()}',
+    'bot.call_tile_picture_remove' =>
+      'removed the call tile picture of ${_user()}',
     'webhook.avatar' => 'changed the picture of a webhook',
     'webhook.avatar_remove' => 'removed the picture of a webhook',
     'channel.create' => 'created ${_channel()}',
@@ -340,15 +350,24 @@ class _Describer {
     'discord_import.gone' =>
       'decided about a copied channel that is gone on Discord',
     'discord_import.erase' => 'removed a person copied from Discord or Slack',
+    'discord_link.begin' => 'set up Discord sync',
+    'discord_link.code' => "asked the Discord server's owner again",
+    'discord_link.options' => 'changed what syncs from Discord',
+    'discord_link.start' => 'started Discord sync',
+    'discord_link.pause' => 'paused Discord sync',
+    'discord_link.deletes' => 'resolved held message deletions with Discord',
+    'discord_link.dismiss' => 'gave up a message that did not reach Discord',
+    'discord_link.channel' => 'changed what a channel shares with Discord',
+    'discord_link.stop' => 'stopped Discord sync',
     'module_source.add' => 'added a module source',
     'module_source.remove' => 'removed a module source',
     'module.incompatible_disable' =>
       'turned off ${_module()} because it no longer fits this server',
-    'space.afk' => 'changed the AFK channel settings',
+    'space.afk' => 'changed what happens to silent members',
     'space.encrypted_calls' => 'changed whether encrypted calls are allowed',
     'space.uplink_test' => 'ran the upload speed test',
-    'space.export' => 'started an export of the space',
-    'space.export_download' => 'downloaded an export of the space',
+    'space.export' => 'started an export of the Space',
+    'space.export_download' => 'downloaded an export of the Space',
     'invite.revoke_members' => 'revoked invites members had made',
     'theme.delete' => 'deleted a theme',
     'theme.set_default' => 'changed the default theme',

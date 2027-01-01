@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::error::{End, ReadError};
+use crate::http::Call;
 use crate::reader::{FIRST, Reader, id_of};
 
 const EPHEMERAL: u32 = 64;
@@ -50,7 +51,7 @@ pub async fn register(reader: &Arc<Reader>) -> Result<(), ReadError> {
     };
     reader
         .http
-        .send(Method::POST, FIRST, &path, Some(&command))
+        .call(FIRST, Call::new(Method::POST, &path).json(&command))
         .await?;
     Ok(())
 }
@@ -60,6 +61,7 @@ struct Said {
     kind: u8,
     text: String,
     button: Option<Uuid>,
+    is_link: bool,
 }
 
 impl Said {
@@ -68,13 +70,19 @@ impl Said {
             kind,
             text: text.into(),
             button: None,
+            is_link: false,
         }
     }
 
     fn body(self) -> Value {
+        let agree = if self.is_link {
+            "Start sync"
+        } else {
+            "Copy this server"
+        };
         let components = self.button.map_or_else(|| json!([]), |button| {
             json!([{ "type": 1, "components": [
-                { "type": 2, "style": 3, "label": "Copy this server", "custom_id": format!("{AGREE}{button}") },
+                { "type": 2, "style": 3, "label": agree, "custom_id": format!("{AGREE}{button}") },
                 { "type": 2, "style": 2, "label": "Cancel", "custom_id": format!("{DECLINE}{button}") },
             ] }])
         });
@@ -87,6 +95,10 @@ impl Said {
 
 /// Answers one interaction; anything that is not about `/move` is left alone.
 pub async fn answer(reader: Arc<Reader>, event: Value) {
+    // A copy and a link of the same bot both hear it.
+    if !id_of(&event["id"]).is_some_and(|id| reader.shared.takes(id)) {
+        return;
+    }
     let Some(said) = decide(&reader, &event).await else {
         return;
     };
@@ -102,7 +114,7 @@ pub async fn answer(reader: Arc<Reader>, event: Value) {
     // Refused when another Space that uses this bot answered first, which is fine.
     let _ = reader
         .http
-        .send(Method::POST, FIRST, &path, Some(&said.body()))
+        .call(FIRST, Call::new(Method::POST, &path).json(&said.body()))
         .await;
 }
 
@@ -127,8 +139,8 @@ async fn decide(reader: &Arc<Reader>, event: &Value) -> Option<Said> {
         3 => {
             let id = data["custom_id"].as_str()?;
             if let Some(button) = id.strip_prefix(DECLINE).and_then(|b| b.parse().ok()) {
-                reader.consents.decline(button);
-                return Some(Said::new(UPDATE, "Nothing was copied."));
+                reader.shared.consents.decline(button);
+                return Some(Said::new(UPDATE, "Nothing was started."));
             }
             let button = id.strip_prefix(AGREE)?.parse().ok()?;
             Some(pressed(reader, guild, user, button).await)
@@ -139,7 +151,7 @@ async fn decide(reader: &Arc<Reader>, event: &Value) -> Option<Said> {
 
 async fn start(reader: &Arc<Reader>, guild: u64, user: u64, server: &Value, sub: &Value) -> Said {
     let code = sub["options"][0]["value"].as_str().unwrap_or_default();
-    let Some(((space, is_settled), button)) = reader.consents.ask(code, guild, user) else {
+    let Some((asked, button)) = reader.shared.consents.ask(code, guild, user) else {
         tokio::time::sleep(NOT_MINE_PAUSE).await;
         return Said::new(REPLY, UNKNOWN_CODE);
     };
@@ -147,15 +159,25 @@ async fn start(reader: &Arc<Reader>, guild: u64, user: u64, server: &Value, sub:
         .as_str()
         .unwrap_or("this server")
         .replace(['*', '`'], "");
+    let space = asked.space.replace('`', "");
+    let what = match asked.is_link {
+        true => format!(
+            "Sync **{name}** with `{space}`?\nWhat is written, edited or deleted here keeps appearing there, in every \
+             channel this bot can read, and its administrators can read all of it. Members there who linked their Discord \
+             account can answer messages here. An answer appears under their own name, through a webhook, and only where \
+             they may write themselves."
+        ),
+        false => format!(
+            "Copy **{name}** to `{space}`?\nIt receives the channels, roles, emoji, members, bans, files and every \
+             message this bot can read."
+        ),
+    };
+    let warning = if asked.is_settled { "" } else { UNSETTLED };
     Said {
         kind: REPLY,
         button: Some(button),
-        text: format!(
-            "Copy **{name}** to `{}`?\nIt receives the channels, roles, emoji, members, bans, files and every \
-             message this bot can read. Stop it at any time with `/move stop`.{}",
-            space.replace('`', ""),
-            if is_settled { "" } else { UNSETTLED },
-        ),
+        is_link: asked.is_link,
+        text: format!("{what} Stop it at any time with `/move stop`.{warning}"),
     }
 }
 
@@ -167,26 +189,30 @@ async fn pressed(reader: &Arc<Reader>, guild: u64, user: u64, button: Uuid) -> S
         Err(_) => return Said::new(REPLY, FAILED),
     };
     let name = server["name"].as_str().unwrap_or_default();
-    match reader.consents.agree(button, (guild, name), user) {
+    match reader.shared.consents.agree(button, (guild, name), user) {
         Some(agreement) => Said::new(
             UPDATE,
             format!(
-                "Agreed. `{}` can start now. Stop it with `/move stop`.",
+                "Agreed. `{}` continues from here. Stop it with `/move stop`.",
                 agreement.space.replace('`', "")
             ),
         ),
-        None => Said::new(UPDATE, UNKNOWN_CODE),
+        None => {
+            // The Space this button belongs to answers first.
+            tokio::time::sleep(NOT_MINE_PAUSE).await;
+            Said::new(UPDATE, UNKNOWN_CODE)
+        }
     }
 }
 
 /// Reading ends at once. The answer waits until that is written down, or a restart would undo it.
 async fn stop(reader: &Arc<Reader>, guild: u64) -> Said {
-    let was_known = reader.consents.end(guild, End::Stopped);
+    let was_known = reader.shared.consents.end(guild, End::Stopped);
     let text = match (reader.on_stop)(guild, was_known).await {
         Some(was_written) if was_written || was_known => STOPPED,
         Some(_) => {
             tokio::time::sleep(NOT_MINE_PAUSE).await;
-            "No copy is running for this server."
+            "No copy or sync is running for this server."
         }
         None => NOT_STOPPED,
     };

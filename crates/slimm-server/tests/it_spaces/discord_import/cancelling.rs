@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! A copy that was cancelled is over, whatever was still on its way to Discord.
+//! A copy that was canceled is over, whatever was still on its way to Discord.
 
 use std::time::{Duration, Instant};
 

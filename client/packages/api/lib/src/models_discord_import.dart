@@ -2,6 +2,7 @@
 /// Copying a Discord server into the space.
 library;
 
+import 'models_discord_host_move.dart';
 import 'models_slack_import.dart';
 
 /// Where a copy is from. A server older than copies from Slack names none.
@@ -47,6 +48,8 @@ class DiscordImportOverview {
     this.removal,
     this.gone = const [],
     this.copied,
+    this.hasVideoTranscoder = false,
+    this.hostMove,
   });
 
   /// Whether people from Discord appear under their own names and pictures.
@@ -72,11 +75,19 @@ class DiscordImportOverview {
   /// that far; null when nothing from Discord is here.
   final DiscordImportCopied? copied;
 
+  /// Whether optimized files are videos too, after the copy.
+  final bool hasVideoTranscoder;
+
+  /// How the move stands on the page of whoever hosts this Space; null when
+  /// nobody does, there is nothing to show, or the host does not say.
+  final DiscordHostMove? hostMove;
+
   factory DiscordImportOverview.fromJson(Map<String, dynamic> json) {
     final import = json['import'] as Map<String, dynamic>?;
     final lastCopy = json['last_copy'] as Map<String, dynamic>?;
     final removal = json['removal'] as Map<String, dynamic>?;
     final copied = json['copied'] as Map<String, dynamic>?;
+    final hostMove = json['host_move'] as Map<String, dynamic>?;
     return DiscordImportOverview(
       namesShown: json['names_shown'] as bool,
       import: import == null ? null : DiscordImport.fromJson(import),
@@ -92,6 +103,8 @@ class DiscordImportOverview {
           DiscordImportGone.fromJson(gone as Map<String, dynamic>),
       ],
       copied: copied == null ? null : DiscordImportCopied.fromJson(copied),
+      hasVideoTranscoder: json['has_video_transcoder'] as bool? ?? false,
+      hostMove: hostMove == null ? null : DiscordHostMove.fromJson(hostMove),
     );
   }
 }
@@ -218,6 +231,7 @@ class DiscordImport {
     required this.state,
     required this.phase,
     required this.botName,
+    this.botOfHost = false,
     required this.space,
     this.spaceConfirmed = false,
     required this.options,
@@ -245,6 +259,10 @@ class DiscordImport {
   /// agreement, structure, people, history or finishing.
   final String phase;
   final String botName;
+
+  /// Whether it is the bot of whoever hosts the server, whose token the owner
+  /// never had. An older server does not say.
+  final bool botOfHost;
 
   /// The address the owner sees as the one that receives everything.
   final String space;
@@ -292,6 +310,7 @@ class DiscordImport {
       ),
       phase: json['phase'] as String,
       botName: json['bot_name'] as String,
+      botOfHost: json['bot_of_host'] as bool? ?? false,
       space: json['space'] as String,
       spaceConfirmed: json['space_confirmed'] as bool? ?? false,
       options: DiscordImportOptions.fromJson(
@@ -321,6 +340,7 @@ class DiscordImportOptions {
     this.identity = true,
     this.privateThreads = true,
     this.files = true,
+    this.optimizeFiles,
     this.avatars = true,
     this.everyoneRights = false,
     this.check = DiscordImportCheck.counts,
@@ -333,6 +353,10 @@ class DiscordImportOptions {
   final bool identity;
   final bool privateThreads;
   final bool files;
+
+  /// Store pictures smaller and do not keep what was sent; null on a server
+  /// that cannot.
+  final bool? optimizeFiles;
   final bool avatars;
 
   /// Give everyone the rights they have on Discord in a space that is in use.
@@ -345,6 +369,7 @@ class DiscordImportOptions {
         identity: json['identity'] as bool? ?? true,
         privateThreads: json['private_threads'] as bool? ?? true,
         files: json['files'] as bool? ?? true,
+        optimizeFiles: json['optimize_files'] as bool?,
         avatars: json['avatars'] as bool? ?? true,
         everyoneRights: json['everyone_rights'] as bool? ?? false,
         check: DiscordImportCheck.values.firstWhere(
@@ -358,6 +383,7 @@ class DiscordImportOptions {
         'identity': identity,
         'private_threads': privateThreads,
         'files': files,
+        if (optimizeFiles != null) 'optimize_files': optimizeFiles,
         'avatars': avatars,
         'everyone_rights': everyoneRights,
         'check': check.name,
@@ -419,12 +445,18 @@ class DiscordImportReport {
     required this.people,
     required this.seconds,
     required this.differences,
+    this.smallerPictures = 0,
+    this.smallerSavedBytes = 0,
   });
 
   final int channels;
   final int messages;
   final int people;
   final int seconds;
+
+  /// Pictures stored smaller than they were sent, and what that saved.
+  final int smallerPictures;
+  final int smallerSavedBytes;
 
   /// Everything that is not as it was on Discord.
   final List<DiscordImportDifference> differences;
@@ -435,6 +467,8 @@ class DiscordImportReport {
         messages: json['messages'] as int,
         people: json['people'] as int,
         seconds: json['seconds'] as int,
+        smallerPictures: json['smaller_pictures'] as int? ?? 0,
+        smallerSavedBytes: json['smaller_saved_bytes'] as int? ?? 0,
         differences: [
           for (final d in json['differences'] as List<dynamic>)
             DiscordImportDifference.fromJson(d as Map<String, dynamic>),

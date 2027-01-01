@@ -11,7 +11,7 @@ use super::permission_cache::PermissionCache;
 use super::signals;
 use std::time::Instant;
 
-use crate::hub::{CanvasEvent, Event, Hub, RoleChange};
+use crate::hub::{BotReply, CanvasEvent, Event, Hub, RoleChange};
 use crate::permissions::Permissions;
 use crate::store::{SessionContext, Store};
 
@@ -49,10 +49,10 @@ pub(super) async fn authorize(
     {
         return Ok(Authorization::Withhold);
     }
-    if let Event::EphemeralMessage {
+    if let Event::BotReply(BotReply::EphemeralMessage {
         recipient_id,
         message,
-    } = &event
+    }) = &event
     {
         return Ok(super::ephemeral_frames::authorize(store, ctx, *recipient_id, message).await);
     }
@@ -77,9 +77,17 @@ pub(super) async fn authorize(
         } else {
             Authorization::Withhold
         }),
+        Event::SpaceListChanged { user_id, device_id } => {
+            Ok(if user_id == ctx.user_id && device_id != ctx.device_id {
+                Authorization::Deliver(Box::new(ServerFrame::SpaceListChanged {}))
+            } else {
+                Authorization::Withhold
+            })
+        }
         Event::ReportsChanged => Ok(reports_changed(store, hub, ctx, cache).await),
         Event::JoinRequestsChanged => Ok(join_requests_changed(store, hub, ctx, cache).await),
         Event::AdminAlertsChanged => Ok(admin_alerts_changed(store, hub, ctx, cache).await),
+        Event::ImportChanged => Ok(import_changed(store, ctx).await),
         Event::ChannelDeleted { channel_id } => {
             // Special-cased; see `Event::ChannelDeleted`'s doc comment for why.
             Ok(
@@ -106,7 +114,7 @@ fn connector_withholds(ctx: &SessionContext, event: &Event) -> bool {
         return false;
     };
     match event {
-        Event::PresenceChanged(_) => true,
+        Event::PresenceChanged(_) | Event::ImportChanged => true,
         Event::MemberTimeoutChanged { .. }
         | Event::VoiceSilenceChanged { .. }
         | Event::JoinGateChanged { .. }
@@ -186,6 +194,16 @@ async fn admin_alerts_changed(
         Authorization::Withhold
     } else {
         Authorization::Deliver(Box::new(ServerFrame::AdminAlertsChanged))
+    }
+}
+
+/// Only the owner may look at a copy. A failed read withholds, as in [`reports_changed`].
+async fn import_changed(store: &Store, ctx: &SessionContext) -> Authorization {
+    match store.space_owner().await {
+        Ok(Some(owner)) if owner == ctx.user_id => {
+            Authorization::Deliver(Box::new(ServerFrame::ImportChanged))
+        }
+        _ => Authorization::Withhold,
     }
 }
 

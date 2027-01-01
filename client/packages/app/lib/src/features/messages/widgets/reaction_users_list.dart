@@ -154,7 +154,7 @@ class _Title extends ConsumerWidget {
     return Semantics(
       header: true,
       label:
-          '${own ?? (isUnknownBots ? ref.watch(unknownBotEmojiProvider) : reaction.emoji)}, '
+          '${own ?? (isUnknownBots ? ref.watch(unlistedEmojiProvider(reaction.emoji)) : reaction.emoji)}, '
           '$words',
       excludeSemantics: true,
       child: Padding(

@@ -17,25 +17,30 @@ final memberLastOnlineProvider = FutureProvider.autoDispose<Map<String, int>>(
 /// A connection this recent reads as online now, since the server stamps it as the present moment.
 const onlineNowWithin = Duration(minutes: 2);
 
-/// Real members, bots left out, ordered by [longestAgoFirst]; a member never seen leads the longest-ago order.
-List<api.UserProfile> membersByLastOnline(
+enum MemberOrder { name, longestAway, mostRecent }
+
+/// Real members, bots left out; one never seen leads [MemberOrder.longestAway].
+List<api.UserProfile> membersInOrder(
   List<api.UserProfile> members,
-  Map<String, int> lastOnline, {
-  required bool longestAgoFirst,
-}) {
-  final people = [
+  Map<String, int> lastOnline,
+  MemberOrder order,
+) {
+  int seen(api.UserProfile m) => lastOnline[m.id] ?? -1;
+  int byName(api.UserProfile a, api.UserProfile b) =>
+      a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
+  int compare(api.UserProfile a, api.UserProfile b) {
+    final bySeen = switch (order) {
+      MemberOrder.name => 0,
+      MemberOrder.longestAway => seen(a).compareTo(seen(b)),
+      MemberOrder.mostRecent => seen(b).compareTo(seen(a)),
+    };
+    return bySeen != 0 ? bySeen : byName(a, b);
+  }
+
+  return [
     for (final m in members)
       if (!m.isBot) m,
-  ];
-  int seen(api.UserProfile m) => lastOnline[m.id] ?? -1;
-  people.sort((a, b) {
-    final bySeen = longestAgoFirst
-        ? seen(a).compareTo(seen(b))
-        : seen(b).compareTo(seen(a));
-    if (bySeen != 0) return bySeen;
-    return a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
-  });
-  return people;
+  ]..sort(compare);
 }
 
 /// "Online now", "Last online 3d ago", or "Never seen".

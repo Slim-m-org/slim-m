@@ -95,12 +95,19 @@ fn resumes_mid_file(headers: &HeaderMap) -> bool {
 }
 
 impl Target {
-    /// A strong validator: attachments are stored by their hash, and an export's file never changes once built.
-    fn etag(&self) -> String {
-        match self {
-            Self::Attachment { id, original } => format!("\"{id}-{}\"", u8::from(*original)),
+    /// A strong validator: an attachment is stored by the hash of what was sent, until a smaller
+    /// file takes its place, and an export's file never changes once built.
+    async fn etag(&self, state: &AppState) -> Result<String, ApiError> {
+        Ok(match self {
+            Self::Attachment { id, original } => {
+                let sha256 = attachments::parse_attachment_id(id)?;
+                match !original && state.store.is_stored_small(&sha256).await? {
+                    true => format!("\"{id}-small\""),
+                    false => format!("\"{id}-{}\"", u8::from(*original)),
+                }
+            }
             Self::Export { id } => format!("\"export-{id}\""),
-        }
+        })
     }
 }
 
@@ -160,7 +167,7 @@ async fn redeem(
     let key = state.store.download_link_key().await?;
     let expired = || ApiError::NotFound("download link expired");
     let claims = verify(&key, &token).ok_or_else(expired)?;
-    let etag = claims.target.etag();
+    let etag = claims.target.etag(&state).await?;
     let held = if_range_holds(&headers, &etag);
     // A link is for one minute, except to carry on a download that has already started.
     let now = now_ms();

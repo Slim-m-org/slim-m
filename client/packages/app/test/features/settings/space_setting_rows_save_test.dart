@@ -11,9 +11,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_app/src/features/settings/widgets/join_checks_section.dart';
+import 'package:slimm_app/src/features/settings/widgets/join_check_rows.dart';
 import 'package:slimm_app/src/features/settings/widgets/join_pause_row.dart';
 import 'package:slimm_app/src/features/settings/widgets/join_policy_row.dart';
+import 'package:slimm_app/src/features/settings/widgets/member_invites_row.dart';
 import 'package:slimm_app/src/features/settings/widgets/new_account_limit_row.dart';
 import 'package:slimm_app/src/features/settings/widgets/totp_policy_row.dart';
 import 'package:slimm_app/src/features/settings/widgets/trial_accounts_row.dart';
@@ -129,7 +130,7 @@ void main() {
         ),
         (
           'returning check',
-          const JoinChecksSection(),
+          const ReturningCheckRow(),
           _checks,
           'Check for banned people',
           'Never',
@@ -171,7 +172,12 @@ void main() {
   final toggles = <(String, Widget, Map<String, Object>)>[
     (trialAccountsLabel, const TrialAccountsRow(), _settings),
     ('Pause new members', const JoinPauseRow(), _gate),
-    ('Approve new people', const JoinChecksSection(), _checks),
+    (
+      'Approve new people',
+      approvalRows(api.JoinChecks.fromJson(_checks)).single,
+      _checks,
+    ),
+    ('Members can invite', const MemberInvitesRow(), _settings),
   ];
 
   for (final (label, row, served) in toggles) {

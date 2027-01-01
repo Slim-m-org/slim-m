@@ -49,7 +49,7 @@ pub fn native_name(id: EmojiId, name: &str) -> String {
 
 /// Whether `name` is of the kind a bot's emoji have. The Space's never get one: old messages keep
 /// the name after the bot is gone, and would show the Space's picture in its place.
-pub(super) fn is_native_name(name: &str) -> bool {
+pub(crate) fn is_native_name(name: &str) -> bool {
     let is_digit = |byte: &u8| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
     name.len().checked_sub(DIGITS).is_some_and(|at| {
         let (front, end) = name.as_bytes().split_at(at);

@@ -2,7 +2,7 @@
 //! How [`super::Hub::publish`] classifies an event: whether it moves somebody's
 //! permissions, and which of the two channels it fans out on.
 
-use super::{CanvasEvent, Event, MessageEvent};
+use super::{BotReply, CanvasEvent, Event, MessageEvent};
 use crate::ids::{ChannelId, UserId};
 use crate::store::InteractionKind;
 
@@ -99,21 +99,21 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::ReportsChanged
         | Event::JoinRequestsChanged
         | Event::AdminAlertsChanged
+        | Event::ImportChanged
         // Private notices and read markers move no permission and need no fan-out ordering.
         | Event::ReadStateChanged { .. }
         | Event::NotificationOverrideChanged { .. }
         | Event::CategoryMuteChanged { .. }
         | Event::BlocksChanged { .. }
+        | Event::HostChanged { .. }
         | Event::AccountNotificationsChanged { .. }
-        | Event::EphemeralMessage { .. }
+        | Event::BotReply(_)
         | Event::InteractionCreated { .. }
         | Event::InviteCreated { .. }
         | Event::InviteEnded { .. }
         | Event::ThreadMembersChanged { .. }
-        | Event::CommandTaken { .. }
-        | Event::InteractionAnswered { .. }
-        | Event::InteractionForm { .. }
         | Event::NewDeviceSignIn { .. }
+        | Event::SpaceListChanged { .. }
         | Event::VoiceMoved { .. }
         | Event::VoiceRemoved { .. }
         | Event::CallRingDeclined(_)
@@ -157,7 +157,7 @@ pub(crate) fn moves_places(event: &Event) -> bool {
 /// dropped durable event is a much larger surprise than a slightly stale
 /// cursor.
 ///
-/// [`Event::EphemeralMessage`] rides here too, being unnumbered and never
+/// [`BotReply::EphemeralMessage`] rides here too, being unnumbered and never
 /// stored, at a rate a bot's write limit keeps far below the cursors'.
 /// Otherwise only the live canvas frames qualify - [`CanvasEvent::CursorMoved`],
 /// [`CanvasEvent::StrokePreview`], [`CanvasEvent::ObjectPreview`] and
@@ -182,17 +182,17 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::Canvas(CanvasEvent::ScreenAnnotation(_))
         | Event::Canvas(CanvasEvent::View { .. })
         | Event::WatchTick(_)
-        | Event::EphemeralMessage { .. }
+        | Event::BotReply(BotReply::EphemeralMessage { .. })
         | Event::SoundboardPlayed { .. }
         | Event::TtsFailed { .. }
         | Event::VoiceCommandHeard { .. }
         | Event::VoiceCommandConfirm(_)
         | Event::CallKeys(_)
-        | Event::InteractionAnswered { .. }
+        | Event::BotReply(BotReply::InteractionAnswered { .. })
         | Event::ConnectorRun(_)
         // Lossy on purpose: reading the message is the catch-up.
         | Event::Message(MessageEvent::VoiceTranscript { .. })
-        | Event::InteractionForm { .. } => true,
+        | Event::BotReply(BotReply::InteractionForm { .. }) => true,
         Event::Message(MessageEvent::Created { .. })
         | Event::Message(MessageEvent::Edited { .. })
         | Event::Message(MessageEvent::Deleted { .. })
@@ -207,7 +207,7 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::Message(MessageEvent::EmbedsChanged { .. })
         | Event::Message(MessageEvent::AttachmentsChanged { .. })
         | Event::Message(MessageEvent::LinkPreviewsRemoved { .. })
-        | Event::CommandTaken { .. }
+        | Event::BotReply(BotReply::CommandTaken { .. })
         | Event::TypingStarted { .. }
         | Event::TypingStopped { .. }
         | Event::PresenceChanged(_)
@@ -264,13 +264,16 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::ReportsChanged
         | Event::JoinRequestsChanged
         | Event::AdminAlertsChanged
+        | Event::ImportChanged
         // Private notices and read markers move no permission and need no fan-out ordering.
         | Event::ReadStateChanged { .. }
         | Event::NotificationOverrideChanged { .. }
         | Event::CategoryMuteChanged { .. }
         | Event::BlocksChanged { .. }
+        | Event::HostChanged { .. }
         | Event::AccountNotificationsChanged { .. }
         | Event::NewDeviceSignIn { .. }
+        | Event::SpaceListChanged { .. }
         | Event::ThreadChanged { .. }
         | Event::InviteCreated { .. }
         | Event::InviteEnded { .. }

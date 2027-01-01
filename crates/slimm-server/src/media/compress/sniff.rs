@@ -2,8 +2,9 @@
 //! Which photo format a file is, from its bytes, and whether it moves.
 
 /// A still-photo format this module can decode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Kind {
+    #[default]
     Jpeg,
     Png,
     Webp,
@@ -20,6 +21,18 @@ const HEIC_BRANDS: &[&[u8; 4]] = &[
 const AVIF_BRANDS: &[&[u8; 4]] = &[b"avif", b"avis"];
 
 impl Kind {
+    pub fn content_type(self) -> &'static str {
+        match self {
+            Self::Jpeg => "image/jpeg",
+            Self::Png => "image/png",
+            Self::Webp => "image/webp",
+            Self::Heic => "image/heic",
+            Self::Avif => "image/avif",
+            Self::Bmp => "image/bmp",
+            Self::Tiff => "image/tiff",
+        }
+    }
+
     /// The format of `bytes`, from the file's own signature.
     pub fn sniff(bytes: &[u8]) -> Option<Self> {
         if bytes.starts_with(b"\xff\xd8\xff") {

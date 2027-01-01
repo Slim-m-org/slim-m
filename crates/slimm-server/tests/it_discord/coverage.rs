@@ -66,8 +66,8 @@ const PARTLY: &[(&str, &str)] = &[
         "update_voice_channel_status",
         "is the channel's topic, needs Manage Channels",
     ),
-    ("create_guild_role", "ten colours, no icon"),
-    ("update_guild_role", "ten colours, no icon"),
+    ("create_guild_role", "no icon, no gradient"),
+    ("update_guild_role", "no icon, no gradient"),
     ("list_guild_application_command_permissions", "always empty"),
     (
         "get_guild_application_command_permissions",

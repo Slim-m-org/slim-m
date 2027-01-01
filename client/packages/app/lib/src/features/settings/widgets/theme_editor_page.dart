@@ -259,7 +259,7 @@ class _ThemeEditorPageState extends ConsumerState<ThemeEditorPage> {
         children: [
           SettingsDisclosure(
             title: 'More',
-            summary: 'Start from, all colours',
+            summary: 'Start from, all colors',
             toggleKey: const Key('theme-editor-more'),
             onExpandedChanged: _toggleRest,
             children: const [],

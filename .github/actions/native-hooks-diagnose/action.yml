@@ -28,6 +28,7 @@ runs:
           [ -f "$dir/output.json" ] && continue
           failed=1
           echo "::group::hook without output: $dir"
+          # shellcheck disable=SC2016 # the backticks belong to the pattern
           cmd="$(sed -n 's/^Running `\(.*\)`\.$/\1/p' "$dir/stdout.txt" | head -n 1)"
           if [ -n "$cmd" ]; then bash -c "$cmd" 2>&1 | tail -n 80; else echo "no command recorded in $dir/stdout.txt"; fi
           echo "::endgroup::"

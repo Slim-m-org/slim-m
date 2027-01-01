@@ -292,6 +292,7 @@ class PresenceStatus {
     PresenceActivity? activity,
     List<PresenceActivity> activities = const [],
     this.devices = const {},
+    this.elsewhere = false,
   })  : _activity = activity,
         _activities = activities;
 
@@ -311,6 +312,9 @@ class PresenceStatus {
   /// hidden from this caller, and from a server too old to say.
   final Set<PresenceDevice> devices;
 
+  /// Online, with another Space on their screen; false from a server or a client that does not say.
+  final bool elsewhere;
+
   factory PresenceStatus.fromJson(Map<String, dynamic> json) => PresenceStatus(
         userId: json['user_id'] as String,
         status: PresenceState.parse(json['status'] as String),
@@ -319,6 +323,7 @@ class PresenceStatus {
           json['activity'],
         ),
         devices: PresenceDevice.parseAll(json['devices']),
+        elsewhere: json['elsewhere'] == true,
       );
 }
 

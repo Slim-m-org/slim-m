@@ -13,6 +13,7 @@ import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/routing/call_press.dart';
 import 'package:slimm_app/src/features/settings/providers/notification_sound_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_elsewhere.dart';
@@ -147,7 +148,7 @@ Future<_World> _waiting(
     ),
   );
   await tester.pump();
-  router.go(Routes.channel(_channel));
+  router.go(Routes.channel(_channel), extra: CallPress());
   await world.settle();
   expect(find.text(_away), findsOneWidget);
   return world;

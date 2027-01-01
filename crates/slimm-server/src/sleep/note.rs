@@ -130,6 +130,8 @@ mod tests {
             device: Uuid::now_v7(),
             last_active_at: 1_800_000_000_000,
             is_told_idle: false,
+            is_elsewhere: true,
+            is_told_elsewhere: true,
         };
         let parked: Vec<_> = (0..5_000).map(|_| standing()).collect();
         let note = Note {

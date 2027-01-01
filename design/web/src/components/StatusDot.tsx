@@ -1,9 +1,9 @@
 import type { HTMLAttributes } from 'react';
 
-export type StatusDotStatus = 'online' | 'away' | 'dnd' | 'offline' | 'hidden' | 'unknown';
+export type StatusDotStatus = 'online' | 'elsewhere' | 'away' | 'dnd' | 'offline' | 'hidden' | 'unknown';
 
 export interface StatusDotProps extends HTMLAttributes<HTMLSpanElement> {
-  /** online is a disc, away a triangle, dnd a notched square, offline a hollow ring, hidden a slashed ring. unknown draws nothing. */
+  /** online is a disc, elsewhere (online in another Space) its thin ring, away a triangle, dnd a notched square, offline a heavy ring, hidden a slashed ring. unknown draws nothing. */
   status?: StatusDotStatus;
   /** Diameter in px. Defaults to 10. */
   size?: number;
@@ -13,6 +13,7 @@ export interface StatusDotProps extends HTMLAttributes<HTMLSpanElement> {
 
 const words: Record<Exclude<StatusDotStatus, 'unknown'>, string> = {
   online: 'online',
+  elsewhere: 'online in another Space',
   away: 'away',
   dnd: 'do not disturb',
   offline: 'offline',
@@ -28,12 +29,15 @@ export function StatusDot({ status = 'offline', size = 10, backgroundColor, clas
   const w = size;
   const c = w / 2;
   const ring = Math.max(2, w * 0.26);
-  const color = `var(--status-${status === 'hidden' ? 'offline' : status})`;
+  const thinRing = Math.max(1.25, w * 0.16);
+  const token = { online: 'online', elsewhere: 'online', away: 'away', dnd: 'dnd', offline: 'offline', hidden: 'offline' }[status];
+  const color = `var(--status-${token})`;
   const barHeight = Math.max(2, w * 0.18);
   return (
     <span className={classes} role="img" aria-label={words[status]} style={{ width: size, height: size, ...style }} {...rest}>
       <svg width={w} height={w} viewBox={`0 0 ${w} ${w}`} overflow="visible" aria-hidden>
         {status === 'online' && <circle cx={c} cy={c} r={c} fill={color} />}
+        {status === 'elsewhere' && <circle cx={c} cy={c} r={c - thinRing / 2} fill="none" stroke={color} strokeWidth={thinRing} />}
         {status === 'away' && <polygon points={`${c},0 ${w},${w} 0,${w}`} fill={color} />}
         {status === 'dnd' && (
           <>

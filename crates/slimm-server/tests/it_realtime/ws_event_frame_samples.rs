@@ -171,6 +171,7 @@ pub fn more_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event>
         }),
         Event::ReportsChanged,
         Event::AdminAlertsChanged,
+        Event::ImportChanged,
         Event::ReadStateChanged {
             user_id: alice,
             channel_id: channel,
@@ -188,6 +189,7 @@ pub fn more_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event>
             muted: true,
         },
         Event::BlocksChanged { user_id: alice },
+        Event::HostChanged { user_id: alice },
         Event::AccountNotificationsChanged {
             user_id: alice,
             scope: slimm_server::hub::AccountNotificationScope::Schedule,
@@ -198,6 +200,10 @@ pub fn more_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event>
             device_name: "laptop".into(),
             client_kind: Some("linux".into()),
             signed_in_at: 1_700_000_000_005,
+        },
+        Event::SpaceListChanged {
+            user_id: alice,
+            device_id: slimm_server::ids::DeviceId(id(12)),
         },
         Event::VoiceMoved {
             user_id: alice,

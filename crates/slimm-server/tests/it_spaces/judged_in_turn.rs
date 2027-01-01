@@ -290,6 +290,13 @@ async fn a_bot_keeps_its_banner_when_another_is_refused() {
     }
 }
 
+#[tokio::test]
+async fn a_bot_keeps_its_call_tile_picture_when_another_is_refused() {
+    for refused in ["POST", "DELETE"] {
+        keeps_its_picture("bot call-tile-picture", refused).await;
+    }
+}
+
 /// A picture that is there already, and where to change it.
 struct Picture {
     path: String,
@@ -387,6 +394,7 @@ fn a_new_version_never_shows_the_picture_from_before() {
             ("webhook avatar", "avatar_updated_at"),
             ("bot avatar", "avatar_updated_at"),
             ("bot banner", "banner_updated_at"),
+            ("bot call-tile-picture", "call_tile_picture_updated_at"),
         ] {
             has_its_file_first(kind, column).await;
         }

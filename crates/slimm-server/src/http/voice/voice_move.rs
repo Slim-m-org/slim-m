@@ -20,7 +20,7 @@ use super::voice_take_out::take_out_or_fail;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
-use crate::store::{Channel, NEUTRAL_ROOM_NAME};
+use crate::store::Channel;
 use crate::voice::VoiceError;
 
 #[derive(Deserialize)]
@@ -84,6 +84,9 @@ pub(super) async fn move_participant(
     if is_lent {
         state.voice.move_permits().offer(target, to_id);
     }
+
+    // Before their app hears of it, so the device that holds the call may follow.
+    state.store.move_call_choice(target, from_id, to_id).await?;
 
     let recorded = state
         .store
@@ -231,15 +234,6 @@ async fn participants(state: &AppState, id: ChannelId) -> Result<Vec<UserId>, Ap
     }
 }
 
-/// The lobby a room came from, which the server's managers name, or the neutral name without one.
-async fn lobby_name(state: &AppState, lobby: Option<ChannelId>) -> anyhow::Result<String> {
-    let lobby = match lobby {
-        Some(id) => state.store.channel(id).await?,
-        None => None,
-    };
-    Ok(lobby.map_or_else(|| NEUTRAL_ROOM_NAME.to_owned(), |c| c.name))
-}
-
 /// Writes the kick into the moderation history; kicking yourself is leaving, not moderation.
 pub(super) async fn record_kick(
     state: &AppState,
@@ -251,14 +245,13 @@ pub(super) async fn record_kick(
         return Ok(());
     }
     let channel = state.store.channel(channel_id).await?;
-    let name = match channel {
-        // A temporary room is named after its owner, and the log outlives the account.
-        Some(room) if room.room.is_room() => Some(lobby_name(state, room.room.lobby_id).await?),
-        other => other.map(|c| c.name),
+    let place = match channel {
+        Some(channel) => Some(state.store.logged_place(&channel).await?),
+        None => None,
     };
     state
         .store
-        .record_voice_kick(actor, target, name.as_deref().filter(|n| !n.is_empty()))
+        .record_voice_kick(actor, target, place.as_deref())
         .await?;
     Ok(())
 }

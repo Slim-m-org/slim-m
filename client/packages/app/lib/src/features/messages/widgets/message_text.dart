@@ -28,16 +28,19 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../external_link.dart';
 import '../../../hidden_characters.dart';
 import '../../../message_link.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/toasts.dart';
 import '../../channels/widgets/channel_rail.dart' show selectedChannelId;
 import '../../emoji/widgets/emoji_name_tip.dart';
+import '../../members/providers/user_profiles.dart' show isGoneProvider;
 import 'message_jump.dart' show jumpToMessage;
+import 'copied_mentions.dart';
+import '../providers/copied_message.dart';
 import 'message_code_block_runner.dart';
 import 'message_fences.dart';
 import 'message_inline.dart';
@@ -45,8 +48,10 @@ import 'message_markdown_blocks.dart';
 import 'message_parse_cache.dart';
 import 'message_text_spans.dart';
 import '../providers/author_is_bot.dart';
+import '../providers/invite_preview.dart' show openWrittenLink;
 
-export 'message_text_spans.dart' show ChannelMentionChip, inlineTextSpans;
+export 'mention_chips.dart' show ChannelMentionChip;
+export 'message_text_spans.dart' show inlineTextSpans;
 
 /// A message body: fenced code blocks rendered through [AppCodeBlock], and
 /// everything else split into headings, quotes, lists and paragraphs, each
@@ -67,9 +72,13 @@ class MessageBody extends StatelessWidget {
     this.runnable = true,
     this.style = AppText.body,
     this.maskedLinks = false,
+    this.copiedMentions = const [],
   });
 
   final String content;
+
+  /// Whom [content] means where it names people, for one copied from elsewhere.
+  final List<api.CopiedMention> copiedMentions;
 
   /// Size and weight of running text; a heading keeps its own.
   final TextStyle style;
@@ -159,7 +168,7 @@ class MessageBody extends StatelessWidget {
   }
 
   List<Widget> _blockWidgets(_Inks inks) {
-    final blocks = cachedMessageBlocks(content);
+    final blocks = cachedMessageBlocks(withPeople(content, copiedMentions));
     final widgets = <Widget>[];
     // Counts only fenced blocks, so a block's index (the shared-run key) is stable regardless of the text around it.
     var codeBlockIndex = 0;
@@ -298,8 +307,26 @@ Widget _buildMarkdownBlock(
         _ => AppText.body,
       }.copyWith(fontWeight: AppWeights.semi);
       return run(text, headingStyle, trailing: trailing);
-    case QuoteBlock(:final text):
-      return MarkdownQuote(child: run(text, style, trailing: trailing));
+    case QuoteBlock(:final text, :final blocks):
+      return MarkdownQuote(
+        child: blocks == null
+            ? run(text, style, trailing: trailing)
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = 0; i < blocks.length; i++) ...[
+                    if (i > 0) const SizedBox(height: AppSpacing.s4),
+                    _buildMarkdownBlock(
+                      blocks[i],
+                      names: names,
+                      inks: inks,
+                      style: style,
+                      trailing: i == blocks.length - 1 ? trailing : null,
+                    ),
+                  ],
+                ],
+              ),
+      );
     case ListBlock(:final items):
       return MarkdownList(
         items: items,
@@ -367,10 +394,27 @@ class _MessageTextRunState extends ConsumerState<_MessageTextRun> {
   }
 
   TapGestureRecognizer _makeLinkRecognizer(String url) {
-    final recognizer = TapGestureRecognizer()
-      ..onTap = () => openExternalHttpUrl(url);
+    final recognizer = TapGestureRecognizer()..onTap = _opening(url);
     _recognizers.add(recognizer);
     return recognizer;
+  }
+
+  /// A link to a copied Discord message leads to the copy. Looked up while
+  /// drawing, so that a press that does leave the app still counts as one.
+  VoidCallback _opening(String url) {
+    final number = discordMessageNumber(url);
+    final copy = number == null
+        ? null
+        : ref.watch(copiedMessageProvider(number)).valueOrNull;
+    if (copy == null) return () => openWrittenLink(ref, url);
+    return () => jumpToMessage(
+      GoRouter.of(context),
+      ref.read,
+      currentChannelId: selectedChannelId(context),
+      channelId: copy.channelId,
+      messageId: copy.messageId,
+      threadParentChannelId: copy.threadParentChannelId,
+    );
   }
 
   TapGestureRecognizer _makeMessageLinkRecognizer(String raw) {
@@ -453,6 +497,7 @@ class _MessageTextRunState extends ConsumerState<_MessageTextRun> {
               makeLinkRecognizer: _makeLinkRecognizer,
               makeMessageLinkRecognizer: _makeMessageLinkRecognizer,
               makeEmojiNameSpan: _makeEmojiNameSpan,
+              isGone: (userId) => ref.watch(isGoneProvider(userId)),
             ),
           ),
           if (widget.trailing case final trailing?)

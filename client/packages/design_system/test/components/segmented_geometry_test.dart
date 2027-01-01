@@ -148,6 +148,24 @@ void main() {
       _expectNoLabelCut(tester, labels);
     });
 
+    testWidgets('wrapWhenTight wraps two wide words rather than cutting both', (
+      tester,
+    ) async {
+      const labels = ['By channel', 'By member'];
+      await tester.pumpWidget(
+        _host(
+          AppSegmentedControl.inline(
+            wrapWhenTight: true,
+            options: [for (final l in labels) AppSegmentedOption(label: l)],
+            selectedIndex: 0,
+            onSegmentSelected: (_) {},
+          ),
+          width: 180,
+        ),
+      );
+      _expectNoLabelCut(tester, labels);
+    });
+
     for (final width in [360.0, 440.0]) {
       testWidgets('a filled control wraps rather than cutting labels at $width',
           (tester) async {

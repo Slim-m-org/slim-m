@@ -78,6 +78,9 @@ const PUBLIC: &[(&str, &str)] = &[
     ("cancelHostedMove", "only the host has the key"),
     ("pauseHostedMove", "only the host has the key"),
     ("inviteAfterHostedMove", "only the host has the key"),
+    ("resetHostedOwner", "only the host has the key"),
+    ("endHostedSecondStep", "only the host has the key"),
+    ("followHostedSync", "only the host has the key"),
     (
         "connectWebSocket",
         "the upgrade carries a single-use ticket",
@@ -154,7 +157,7 @@ fn the_public_operations_are_exactly_the_listed_ones() {
 #[tokio::test]
 async fn every_session_operation_refuses_a_stranger() {
     let (store, _db) = support::new_store("slimm-unauth-refusal").await;
-    let router = builder(store).router();
+    let router = builder(store).space_lists(true).router();
     let public: BTreeSet<&str> = PUBLIC.iter().map(|(id, _)| *id).collect();
     let tokens = [None, Some("not-a-real-token")];
 

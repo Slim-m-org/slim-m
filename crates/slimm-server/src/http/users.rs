@@ -21,14 +21,17 @@ use super::messages::parse_uuid;
 use super::new_account::{self, Act};
 use super::participant::require_not_timed_out;
 use super::user_avatars::{delete_avatar, get_avatar, upload_avatar};
-use super::user_banners::{delete_banner, get_banner, upload_banner};
 use super::user_look::{LookDto, LookRequest};
 use super::user_status::{
     validate_about, validate_profile_color, validate_profile_color_rgb, validate_pronouns,
     validate_status_text,
 };
+use super::wide_pictures::{
+    delete_banner, delete_call_tile_picture, get_banner, get_call_tile_picture, upload_banner,
+    upload_call_tile_picture,
+};
 use crate::ids::UserId;
-use crate::store::ProfileLook;
+use crate::store::{CallTile, ProfileLook};
 use public_profile::default_profile_color;
 pub(super) use public_profile::{UserDto, to_dto, to_dtos};
 
@@ -60,11 +63,19 @@ pub fn routes() -> Router<AppState> {
         .route("/members/{user_id}", get(get_user))
         .route("/users/{user_id}/avatar", get(get_avatar))
         .route("/users/{user_id}/banner", get(get_banner))
+        .route(
+            "/users/{user_id}/call-tile-picture",
+            get(get_call_tile_picture),
+        )
         .layer(DefaultBodyLimit::max(BODY_LIMIT));
 
     let avatar_upload = Router::new()
         .route("/me/avatar", post(upload_avatar).delete(delete_avatar))
         .route("/me/banner", post(upload_banner).delete(delete_banner))
+        .route(
+            "/me/call-tile-picture",
+            post(upload_call_tile_picture).delete(delete_call_tile_picture),
+        )
         .layer(DefaultBodyLimit::max(AVATAR_MAX_BYTES as usize));
 
     profile.merge(avatar_upload)
@@ -80,6 +91,8 @@ struct MeDto {
     created_at: i64,
     avatar_updated_at: Option<i64>,
     banner_updated_at: Option<i64>,
+    /// Its presence, null or not, is how an app knows that this server keeps such a picture.
+    call_tile_picture_updated_at: Option<i64>,
     /// The caller's base, deployment-level permission bitmask: the
     /// `@everyone` role plus every role they hold, ignoring any per-channel
     /// overwrite. A client uses this to decide which actions to show, but
@@ -94,6 +107,7 @@ struct MeDto {
     roles: Vec<String>,
     role_ids: Vec<String>,
     role_colors: Vec<Option<i64>>,
+    role_colors_rgb: Vec<Option<i64>>,
     /// When the caller's own timeout lifts, or `null`. Present so the client
     /// can name what happened rather than leaving somebody with a disabled
     /// composer and no explanation.
@@ -213,10 +227,12 @@ async fn get_me(
         created_at: user.created_at,
         avatar_updated_at: user.avatar_updated_at,
         banner_updated_at: user.banner_updated_at,
+        call_tile_picture_updated_at: user.call_tile_picture_updated_at,
         permissions: permissions.bits(),
         roles: held.iter().map(|role| role.name.clone()).collect(),
         role_ids: held.iter().map(|role| role.id.to_string()).collect(),
         role_colors: held.iter().map(|role| role.color).collect(),
+        role_colors_rgb: held.iter().map(|role| role.color_rgb).collect(),
         timed_out_until: timeout.as_ref().map(|t| t.until),
         timeout_reason: timeout.and_then(|t| t.reason),
         status_text: user.status_text,
@@ -279,6 +295,14 @@ async fn update_me(
         .collect();
     new_account::ask(&state, ctx.user_id, Act::Show(&shown)).await?;
     let before = state.store.user_profile(ctx.user_id).await?;
+    let has_picture = before
+        .as_ref()
+        .is_some_and(|user| user.call_tile_picture_updated_at.is_some());
+    if look.call_tile == Some(CallTile::Picture) && !has_picture {
+        return Err(ApiError::BadRequest(
+            "upload a picture for your call tile first",
+        ));
+    }
     let user = state
         .store
         .update_profile(

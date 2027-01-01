@@ -13,6 +13,7 @@ class SoundClip {
     required this.uploaderId,
     required this.createdAt,
     this.emoji,
+    this.volume = 1,
   });
 
   final String id;
@@ -31,6 +32,10 @@ class SoundClip {
   /// or a custom emoji's id. Null when the clip has none.
   final String? emoji;
 
+  /// How loud it is played before the listener's own setting, 0 to 1. A server
+  /// from before this was sent plays every clip in full.
+  final double volume;
+
   factory SoundClip.fromJson(Map<String, dynamic> json) => SoundClip(
         id: json['id'] as String,
         name: json['name'] as String,
@@ -38,5 +43,6 @@ class SoundClip {
         uploaderId: json['uploader_id'] as String?,
         createdAt: json['created_at'] as int,
         emoji: json['emoji'] as String?,
+        volume: (json['volume'] as num?)?.toDouble() ?? 1,
       );
 }

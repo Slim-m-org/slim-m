@@ -98,14 +98,14 @@ class SliderTest(unittest.TestCase):
         page = self.Slider()
         page.mouse_click = lambda x, y: (page.clicks.append(x), setattr(page, "percent", 56))
         with patch.object(ui.time, "sleep"):
-            shown = ui.set_slider(page, "Volume for you", 50)
+            shown = ui.set_slider(page, "Voice volume", 50)
         self.assertEqual(shown, 51)
         self.assertEqual(len(page.clicks), 1)
 
     def test_reaches_the_target_by_reading_the_readout_back(self):
         page = self.Slider()
         with patch.object(ui.time, "sleep"):
-            shown = ui.set_slider(page, "Volume for you", 50)
+            shown = ui.set_slider(page, "Voice volume", 50)
         self.assertLessEqual(abs(shown - 50), 4)
         self.assertGreaterEqual(len(page.clicks), 1)
 
@@ -113,7 +113,7 @@ class SliderTest(unittest.TestCase):
         page = self.Slider()
         page.percent = 50
         with patch.object(ui.time, "sleep"):
-            ui.set_slider(page, "Volume for you", 50)
+            ui.set_slider(page, "Voice volume", 50)
         self.assertEqual(page.clicks, [])
 
     def test_gives_up_loudly_when_the_slider_will_not_move(self):
@@ -121,13 +121,13 @@ class SliderTest(unittest.TestCase):
         page.mouse_click = lambda x, y: None
         with patch.object(ui.time, "sleep"):
             with self.assertRaises(AssertionError):
-                ui.set_slider(page, "Volume for you", 50, tries=2)
+                ui.set_slider(page, "Voice volume", 50, tries=2)
 
     def test_a_missing_slider_is_named_in_the_failure(self):
         page = self.Slider()
         page.ev = lambda script: "null"
         with self.assertRaisesRegex(AssertionError, "no slider named"):
-            ui.slider_rect(page, "Volume for you")
+            ui.slider_rect(page, "Voice volume")
 
 
 class BrowserArgsTest(unittest.TestCase):
@@ -276,14 +276,14 @@ class RegistryTest(unittest.TestCase):
 class MergedReadoutTest(unittest.TestCase):
     """A menu with two sliders merges them into one node; each readout is its own."""
 
-    MERGED = "Volume for you\n0%\nStream volume\nStream volume\n50%"
+    MERGED = "Voice volume\n0%\nStream volume\nStream volume\n50%"
 
     def test_each_slider_reads_the_percent_after_its_own_name(self):
-        self.assertEqual(ui.merged_readout(self.MERGED, "Volume for you"), 0)
+        self.assertEqual(ui.merged_readout(self.MERGED, "Voice volume"), 0)
         self.assertEqual(ui.merged_readout(self.MERGED, "Stream volume"), 50)
 
     def test_a_lone_slider_reads_its_percent(self):
-        self.assertEqual(ui.merged_readout("Volume for you\n100%", "Volume for you"), 100)
+        self.assertEqual(ui.merged_readout("Voice volume\n100%", "Voice volume"), 100)
 
     def test_another_menus_name_reads_nothing(self):
         self.assertIsNone(ui.merged_readout(self.MERGED, "Screen audio"))

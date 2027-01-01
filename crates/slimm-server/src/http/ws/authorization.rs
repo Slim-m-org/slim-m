@@ -12,6 +12,7 @@ use super::frames::ServerFrame;
 use super::permission_cache::PermissionCache;
 use super::signals;
 use super::tally_frames::ReactionCountDto;
+use crate::arrange::Arrange as _;
 use crate::http::link_preview::LinkPreviews;
 use crate::hub::{CanvasEvent, Event, Hub, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId};
@@ -294,6 +295,14 @@ async fn channel_frame(
                 &imported,
             ))
         }
+        Event::ChannelCreated(channel, restricted) => {
+            let channel = super::channel_frames::with_sync(store, &channel, restricted).await;
+            channel.map(|channel| ServerFrame::ChannelCreated { channel })
+        }
+        Event::ChannelUpdated(channel, restricted) => {
+            let channel = super::channel_frames::with_sync(store, &channel, restricted).await;
+            channel.map(|channel| ServerFrame::ChannelUpdated { channel })
+        }
         _ => unreachable!("channel_frames::to_frame answers every other event"),
     };
     match frame {
@@ -327,7 +336,7 @@ fn reactions_frame(
             Some((row, first_at))
         })
         .collect();
-    visible.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.emoji.cmp(&b.0.emoji)));
+    visible.arrange_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.emoji.cmp(&b.0.emoji)));
     let live = visible.into_iter().map(|(row, _)| row).collect();
     ServerFrame::ReactionsChanged {
         channel_id: channel_id.to_string(),

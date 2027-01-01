@@ -43,7 +43,7 @@ class FirstRunTrayNoticeBanner extends ConsumerWidget {
       'slim-m is still running in the tray. Use the tray icon to reopen '
           'or quit it, or turn off Close to tray in Settings.',
     CloseAction.minimizeToTaskbar =>
-      'slim-m is minimised, not closed. Reopen it from the taskbar '
+      'slim-m is minimized, not closed. Reopen it from the taskbar '
           'or Alt-Tab.',
   };
 

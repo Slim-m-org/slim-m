@@ -14,10 +14,10 @@ use super::api::{ask, token_with};
 use super::world::{SPACE, Side, about, config};
 use slimm_server::permissions::Permissions;
 
-const MOVE: &str = "/hosted/move";
+pub const MOVE: &str = "/hosted/move";
 
 /// A Space behind a gate. The made-up Discord plays the gate as well, so its token is the key.
-async fn hosted(prefix: &str, messages: u64) -> Side {
+pub async fn hosted(prefix: &str, messages: u64) -> Side {
     let spec = Spec {
         messages,
         ..Spec::default()
@@ -31,7 +31,7 @@ async fn hosted(prefix: &str, messages: u64) -> Side {
     side
 }
 
-fn wish(side: &Side, files: &str) -> Value {
+pub fn wish(side: &Side, files: &str) -> Value {
     json!({
         "guild_id": side.fake.world().guild.to_string(), "guild_name": "Chess",
         "owner_id": side.fake.owner().to_string(), "agreed_at": 1_798_000_000_000_i64,
@@ -39,7 +39,7 @@ fn wish(side: &Side, files: &str) -> Value {
     })
 }
 
-async fn host(side: &Side, method: &str, path: &str, body: Value) -> (StatusCode, Value) {
+pub async fn host(side: &Side, method: &str, path: &str, body: Value) -> (StatusCode, Value) {
     ask(side, TOKEN, (method, path), body).await
 }
 
@@ -76,6 +76,25 @@ async fn only_the_host_reaches_it_and_only_where_there_is_one() {
     }
     let (status, said) = host(&side, "GET", MOVE, Value::Null).await;
     assert_eq!((status, &said["import"]), (StatusCode::OK, &Value::Null));
+    assert_eq!(said["can_optimize_files"], true);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_host_can_have_pictures_made_smaller_and_one_that_does_not_ask_gets_them_as_sent() {
+    for asked in [None, Some(true)] {
+        let side = hosted("import-hosted-smaller", 400).await;
+        side.fake.faults().change(|plan| plan.photos = 4);
+        let mut wish = wish(&side, "all");
+        if let Some(asked) = asked {
+            wish["optimize_files"] = json!(asked);
+        }
+        let (status, said) = host(&side, "POST", MOVE, wish).await;
+        assert_eq!(status, StatusCode::OK, "{said}");
+        let report = side.done().await.report.unwrap();
+        assert_eq!(report.smaller_pictures > 0, asked.is_some());
+        let small = side.count("SELECT COUNT(*) FROM attachments WHERE full_size > 0");
+        assert_eq!(small.await, report.smaller_pictures);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -96,7 +115,8 @@ async fn the_host_copies_pauses_and_goes_on_without_a_code() {
     let (status, _) = host(&side, "POST", MOVE, other).await;
     assert_eq!(status, StatusCode::CONFLICT);
 
-    side.until(|status| status.progress.messages > 200).await;
+    side.until(|status| status.progress.messages > 200 && !status.progress.now.is_empty())
+        .await;
     let (_, said) = host(&side, "POST", "/hosted/move/pause", Value::Null).await;
     assert_eq!(said["import"]["state"], "paused");
     side.restarted_hosted().await;
@@ -126,12 +146,26 @@ async fn the_host_copies_pauses_and_goes_on_without_a_code() {
 async fn a_copy_with_a_bot_of_the_owners_own_is_none_of_the_hosts() {
     let side = hosted("import-hosted-own", 100).await;
     host(&side, "POST", MOVE, wish(&side, "none")).await;
+    side.until(|status| {
+        status
+            .progress
+            .recent
+            .iter()
+            .any(|done| done.name.is_some())
+    })
+    .await;
     let hold = |token: Option<&'static str>| {
         sqlx::query("UPDATE discord_imports SET token = ?, state = 'paused'")
             .bind(token)
             .execute(&side.pool)
     };
     hold(Some("their.own.token")).await.unwrap();
+    side.imports().halt().await;
+    let (_, said) = host(&side, "GET", MOVE, Value::Null).await;
+    let progress = &said["import"]["progress"];
+    let recent = progress["recent"].as_array().unwrap();
+    assert!(!recent.is_empty(), "{said}");
+    assert!(recent.iter().all(|done| done["name"].is_null()), "{said}");
     for (method, path) in [("DELETE", MOVE), ("POST", "/hosted/move/pause")] {
         let (status, _) = host(&side, method, path, Value::Null).await;
         assert_eq!(status, StatusCode::CONFLICT, "{method} {path}");
@@ -185,4 +219,35 @@ async fn the_newest_files_come_when_there_is_no_room_for_all() {
     .await
     .unwrap();
     assert!(oldest_here >= newest_left, "{oldest_here} {newest_left}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_copy_brings_what_is_new_and_leaves_the_name() {
+    let side = hosted("import-hosted-again", 100).await;
+    let count = || async {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM messages")
+            .fetch_one(&side.pool)
+            .await
+            .unwrap()
+    };
+    let name = || async {
+        let sql = "SELECT value FROM server_meta WHERE key = 'deployment_name'";
+        sqlx::query_scalar::<_, String>(sql)
+            .fetch_one(&side.pool)
+            .await
+            .unwrap()
+    };
+    let (status, first) = host(&side, "POST", MOVE, wish(&side, "all")).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    side.done().await;
+    assert_ne!(name().await, "slim-m", "the first copy gives its name");
+    side.state.store.set_deployment_name("Ours").await.unwrap();
+    let before = count().await;
+
+    let (status, second) = host(&side, "POST", MOVE, wish(&side, "all")).await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    assert_ne!(second["import"]["id"], first["import"]["id"]);
+    side.done().await;
+    assert_eq!(name().await, "Ours");
+    assert_eq!(count().await, before);
 }

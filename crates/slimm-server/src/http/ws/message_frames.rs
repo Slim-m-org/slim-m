@@ -154,6 +154,8 @@ fn with_facts(dto: &mut MessageDto, link_previews: &LinkPreviews, facts: &Create
     dto.via_module = facts.module_origin.clone().map(ViaModuleDto::from);
     let layout = facts.layout.clone();
     dto.layout = layout.map(|layout| message_layouts::dtos(link_previews, layout));
+    dto.copied_mentions = facts.copied_mentions.clone();
+    dto.synced_as(facts.on_discord);
 }
 
 /// Which command the message answers and who ran it, for a person; a bot is not told.

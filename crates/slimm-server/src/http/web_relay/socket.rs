@@ -29,6 +29,9 @@ use crate::store::now_ms;
 const TRANSPORT_CAP: usize = 8 * 1024;
 /// How long one write may block before the peer is treated as gone.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long, and how many frames, what a page had still sent is read after our close.
+const DRAIN_FOR: Duration = Duration::from_secs(1);
+const DRAIN_FRAMES: usize = 1000;
 /// The close code for a frame over the cap.
 const TOO_BIG: u16 = 1009;
 /// Longest peer id a `send` may name.
@@ -89,7 +92,7 @@ async fn serve(socket: WebSocket, state: AppState, pending: PendingGuard, addres
         (timing, seat.handle, &seat.at, &seat.grant, seat.may_share),
     )
     .await;
-    finish(&mut sink, &relay, (&seat.at, serial), end).await;
+    finish((&mut sink, &mut stream), &relay, (&seat.at, serial), end).await;
 }
 
 async fn refuse(sink: &mut Sink, reason: &str) -> Option<Seat> {
@@ -292,7 +295,12 @@ async fn respond(sink: &mut Sink, text: String) -> Option<End> {
         .then_some(End::Drop)
 }
 
-async fn finish(sink: &mut Sink, relay: &Arc<Relay>, (at, serial): (&Seated, u64), end: End) {
+async fn finish(
+    (sink, stream): (&mut Sink, &mut Stream),
+    relay: &Arc<Relay>,
+    (at, serial): (&Seated, u64),
+    end: End,
+) {
     match end {
         End::Kicked(reason) => say_bye(sink, reason).await,
         End::Bye(reason) => {
@@ -310,8 +318,21 @@ async fn finish(sink: &mut Sink, relay: &Arc<Relay>, (at, serial): (&Seated, u64
             }
             let _ = sink.close().await;
         }
-        End::Drop => relay.detach(at, serial),
+        End::Drop => return relay.detach(at, serial),
     }
+    drain(stream).await;
+}
+
+/// Closing over unread bytes resets the connection, which can lose the goodbye on its way.
+async fn drain(stream: &mut Stream) {
+    let rest = async {
+        for _ in 0..DRAIN_FRAMES {
+            if !matches!(stream.next().await, Some(Ok(_))) {
+                break;
+            }
+        }
+    };
+    let _ = timeout(DRAIN_FOR, rest).await;
 }
 
 async fn say_bye(sink: &mut Sink, reason: &str) {

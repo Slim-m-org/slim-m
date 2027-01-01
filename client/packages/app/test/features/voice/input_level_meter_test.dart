@@ -3,7 +3,9 @@
 /// into below and above it, and an automatic line is read-only.
 library;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/voice/widgets/input_level_meter.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -116,5 +118,67 @@ void main() {
     );
     await tester.tapAt(Offset(line.dx + 80, line.dy));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the value shows only on hover, press and keyboard focus', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        InputLevelMeter(
+          key: inputLevelMeterKey,
+          thresholdDb: -44,
+          status: InputLevelStatus.waiting,
+          compact: true,
+          onChanged: (_) {},
+        ),
+      ),
+    );
+    final bar = tester.getRect(find.byKey(inputLevelMeterKey));
+    expect(find.text('-44 dB'), findsNothing);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(bar.center);
+    await tester.pump();
+    expect(find.text('-44 dB'), findsOneWidget);
+    expect(tester.getRect(find.byKey(inputLevelMeterKey)), bar);
+    await mouse.moveTo(Offset.zero);
+    await tester.pump();
+    expect(find.text('-44 dB'), findsNothing);
+
+    final finger = await tester.startGesture(bar.center);
+    await tester.pump();
+    expect(find.text('-44 dB'), findsOneWidget);
+    await finger.up();
+    await tester.pump();
+    expect(find.text('-44 dB'), findsNothing);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(find.text('-44 dB'), findsOneWidget);
+  });
+
+  testWidgets('the value stays inside the bar at both ends', (tester) async {
+    for (final db in [-80.0, 0.0]) {
+      await tester.pumpWidget(
+        _harness(
+          InputLevelMeter(
+            key: inputLevelMeterKey,
+            thresholdDb: db,
+            status: InputLevelStatus.waiting,
+            compact: true,
+            onChanged: (_) {},
+          ),
+        ),
+      );
+      final bar = tester.getRect(find.byKey(inputLevelMeterKey));
+      final finger = await tester.startGesture(bar.center);
+      await tester.pump();
+      final label = tester.getRect(find.text('${db.round()} dB'));
+      expect(label.left, greaterThanOrEqualTo(bar.left), reason: '$db');
+      expect(label.right, lessThanOrEqualTo(bar.right), reason: '$db');
+      await finger.up();
+    }
   });
 }

@@ -9,8 +9,11 @@ The owner's brief: a phone sends a raw 40 MB photo and it is stored at a reasona
 - The file type is decided by sniffing the bytes.
   The admin's extension list only chooses which sniffed formats are eligible: jpg/jpeg/jpe/jfif, png, webp, heic/heif/hif, bmp and tif/tiff.
   Defaults are jpg, jpeg, heic, heif, png, webp, bmp, tiff.
-- A photograph becomes a progressive JPEG, 4:2:0, quality 90, MS-SSIM quantisation tables, longest side capped at 4096 px, upright, ICC profile kept.
+- A photograph becomes a progressive JPEG, 4:2:0, quality 90, MS-SSIM quantisation tables, longest side capped at 4096 px but the short side never under 2160 px for it, upright, ICC profile kept.
+  A JPEG keeps at least the colour resolution it had, and one that came as a PNG, BMP or TIFF keeps it in full, because game pictures and thin text got visibly duller without.
+  A smooth picture from a lossless source gets quality 97, because at 90 dark gradients show steps.
 - A screenshot, drawing or picture with transparency stays pixel-identical and only goes through oxipng (lossless).
+  So does a PNG that describes its own colours, and with "keep all" one that carries text; oxipng keeps those blocks.
   "Drawn" means more than 60% of pixels equal their left neighbour, or fewer than 2048 distinct colours.
 - Animated PNG, animated WebP, multi-page TIFF, GIF, video and everything else are never touched.
 - A result must be at least 10% smaller than the upload, or smaller at all when it keeps the format losslessly.
@@ -84,7 +87,9 @@ Compression and preview decoding therefore draw from one memory budget (`media/m
 - A job larger than the whole budget is stored as sent at once.
   Others wait in order for up to 30 s, then are stored as sent.
   A preview with no room is answered with the original.
-- Estimate: source bytes + decoded pixels x 5 (JPEG, PNG and the rest x 8, HEIC x 7) + resized pixels x 4 + 24 MiB.
+- Estimate, since 2026-12-30: source bytes + 24 MiB + the most that any one stage holds, as `compress/cost.rs` adds it up from the header: decoding at the picture's real sample size, resizing, encoding or packing.
+  Counted by a test that measures what is really allocated, a JPEG with full colour resolution takes 12.4 bytes for each pixel and a 16-bit PNG 24 to 36.
+  Before, it was source bytes + decoded pixels x 5 (JPEG, PNG and the rest x 8, HEIC x 7) + resized pixels x 4 + 24 MiB, and the figures below were measured then.
   Measured peaks sat under the estimate in every case (12 MP: 130 MB over idle against 138; 50 MP: 300 against 342; 108 MP at 1/2 scale: 290 against 270 after rounding, see the table).
 - A JPEG whose long edge is at least twice the cap is decoded at a 1/2, 1/4 or 1/8 DCT scale (`jpeg-decoder`), so a 108 MP photo decodes to 27 MP, not 108.
   That took the 108 MP peak from 520 MB (and an OOM kill under `--memory=512m`) to about 290 MB over idle, and the time from 3.3 s to 1.2 s.

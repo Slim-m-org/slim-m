@@ -5,7 +5,7 @@
 
 use super::authorization::Authorization;
 use super::frames::ServerFrame;
-use crate::hub::Event;
+use crate::hub::{BotReply, Event};
 use crate::store::SessionContext;
 
 /// `None` when `event` is not account-scoped. Decided before any channel
@@ -48,11 +48,11 @@ pub(super) fn authorize(ctx: &SessionContext, event: &Event) -> Option<Authoriza
                 muted: *muted,
             },
         ),
-        Event::CommandTaken {
+        Event::BotReply(BotReply::CommandTaken {
             author_id,
             channel_id,
             message_id,
-        } => (
+        }) => (
             *author_id,
             ServerFrame::MessageDeleted {
                 channel_id: channel_id.to_string(),
@@ -61,6 +61,7 @@ pub(super) fn authorize(ctx: &SessionContext, event: &Event) -> Option<Authoriza
             },
         ),
         Event::BlocksChanged { user_id } => (*user_id, ServerFrame::BlocksChanged {}),
+        Event::HostChanged { user_id } => (*user_id, ServerFrame::HostChanged {}),
         Event::AccountNotificationsChanged { user_id, scope } => (
             *user_id,
             ServerFrame::AccountNotificationsChanged {

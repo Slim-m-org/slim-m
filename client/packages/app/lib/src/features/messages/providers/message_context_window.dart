@@ -43,8 +43,9 @@ class MessageContextController
   }
 
   /// Fetches the page around [messageId] and shows it; the fetch's errors
-  /// reach the caller, which words them as a jump refusal.
-  Future<void> open(String messageId) async {
+  /// reach the caller, which words them as a jump refusal. False when a close
+  /// or a newer open overtook it, so nothing was shown.
+  Future<bool> open(String messageId) async {
     final ticket = ++_ticket;
     final client = ref.read(apiProvider);
     final target = await client.getMessage(
@@ -56,7 +57,7 @@ class MessageContextController
       around: target.seq,
       limit: contextWindowRows,
     );
-    if (ticket != _ticket) return;
+    if (ticket != _ticket) return false;
     final extras = ref.read(messageExtrasProvider.notifier)
       ..unpin(_pinned)
       ..applyMessages(page);
@@ -66,6 +67,7 @@ class MessageContextController
     if (!rows.any((m) => m.id == messageId)) rows.add(localMessageOf(target));
     rows.sort((a, b) => a.seq.compareTo(b.seq));
     state = MessageContextWindow(targetId: messageId, messages: rows);
+    return true;
   }
 
   void close() {

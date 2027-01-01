@@ -11,8 +11,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../external_link.dart';
 import '../providers/button_presses.dart';
+import '../providers/invite_preview.dart' show openWrittenLink;
 import '../../../widgets/link_destination.dart';
 import '../../emoji/providers/emoji_catalog_provider.dart';
 import '../../emoji/widgets/bot_emoji.dart';
@@ -58,7 +58,7 @@ class _Face {
     api.MessageButton button,
     Map<String, String> emoji, {
     Map<String, String> botNames = const {},
-    String Function()? unknownBots,
+    String Function(String token)? unknownBots,
   }) {
     final label = rewriteTimes(button.label);
     final written = button.emoji ?? label;
@@ -74,7 +74,7 @@ class _Face {
       // Without its picture a button still has to show something.
       label: words.isEmpty && !hasPicture ? written : words,
       spoken: switch (words) {
-        '' when gone != null => unknownBots?.call() ?? 'emoji',
+        '' when gone != null => unknownBots?.call(gone) ?? 'emoji',
         '' => botNames[id] ?? name ?? written,
         _ => words,
       },
@@ -151,7 +151,7 @@ class MessageButtons extends ConsumerWidget {
       double? width,
       Map<String, String> emoji,
       Map<String, String> botNames,
-      String Function() unknownBots,
+      String Function(String token) unknownBots,
     })
     look,
     Map<String, ButtonPress> presses,
@@ -203,7 +203,7 @@ class MessageButtons extends ConsumerWidget {
       botNames: customEmoji.isEmpty
           ? const <String, String>{}
           : ref.watch(botEmojiNamesProvider),
-      unknownBots: () => ref.watch(unknownBotEmojiProvider),
+      unknownBots: (String token) => ref.watch(unlistedEmojiProvider(token)),
     );
     final presses = ref.watch(messageButtonPressesProvider(messageId));
     final controller = ref.read(buttonPressesProvider.notifier);
@@ -253,7 +253,7 @@ class MessageButtons extends ConsumerWidget {
   }
 }
 
-class _ButtonView extends StatelessWidget {
+class _ButtonView extends ConsumerWidget {
   const _ButtonView({
     required this.button,
     required this.face,
@@ -270,13 +270,13 @@ class _ButtonView extends StatelessWidget {
   final bool disabled;
   final VoidCallback? onPressed;
 
-  VoidCallback? _linkPressed(String? url) {
+  VoidCallback? _linkPressed(WidgetRef ref, String? url) {
     if (url == null) return null;
-    return () => unawaited(openExternalHttpUrl(url));
+    return () => openWrittenLink(ref, url);
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final isLink = button.style == api.ComponentButtonStyle.link;
     final url = button.url;
     final _Face(:emojiId, :gone) = face;
@@ -303,7 +303,7 @@ class _ButtonView extends StatelessWidget {
               : null,
           disabled: disabled,
           busy: pending && !isLink,
-          onPressed: isLink ? _linkPressed(url) : onPressed,
+          onPressed: isLink ? _linkPressed(ref, url) : onPressed,
         ),
       ),
     );

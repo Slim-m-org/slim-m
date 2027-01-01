@@ -6,6 +6,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use super::Manifest;
+use crate::arrange::Arrange as _;
 use crate::media::to_hex;
 use crate::store::{HostRunSpec, SettingKind};
 
@@ -72,7 +73,7 @@ impl<'a> HostRunAsk<'a> {
             .iter()
             .map(|e| (e.host.as_str(), e.port))
             .collect();
-        egress.sort_unstable();
+        egress.arrange();
         Self {
             image: &run.image,
             egress,
@@ -97,7 +98,7 @@ type ExtensionPoint<'a> = (
 
 fn sorted<'a>(items: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
     let mut v: Vec<&str> = items.collect();
-    v.sort_unstable();
+    v.arrange();
     v
 }
 
@@ -107,7 +108,7 @@ fn permissions(manifest: &Manifest) -> Vec<(&str, &str, &str)> {
         .iter()
         .map(|p| (p.key.as_str(), p.name.as_str(), p.description.as_str()))
         .collect();
-    all.sort_unstable();
+    all.arrange();
     all
 }
 
@@ -120,7 +121,7 @@ impl Manifest {
             .iter()
             .map(|s| (s.command.as_str(), s.every_minutes))
             .collect();
-        schedules.sort_unstable();
+        schedules.arrange();
         let limits = &self.runtime.limits;
         let mut hooks: Vec<_> = self
             .platform
@@ -131,7 +132,7 @@ impl Manifest {
                 (h.kind.as_str(), h.hook.as_str(), h.phase.as_str(), reads)
             })
             .collect();
-        hooks.sort_unstable();
+        hooks.arrange();
         let mut extension_points: Vec<ExtensionPoint> = self
             .extension_points
             .iter()
@@ -146,7 +147,7 @@ impl Manifest {
                 )
             })
             .collect();
-        extension_points.sort_unstable();
+        extension_points.arrange();
         let mut settings: Vec<_> = self
             .platform
             .settings_schema
@@ -156,14 +157,14 @@ impl Manifest {
                 (d.key.as_str(), d.kind, hosts)
             })
             .collect();
-        settings.sort_unstable_by_key(|setting| setting.0);
+        settings.arrange_by_key(|setting| setting.0);
         let mut slots: Vec<_> = self
             .platform
             .slots
             .iter()
             .map(|s| (s.kind.as_str(), s.name.as_str()))
             .collect();
-        slots.sort_unstable();
+        slots.arrange();
         let reviewed = Reviewed {
             id: &self.id,
             version: &self.version,

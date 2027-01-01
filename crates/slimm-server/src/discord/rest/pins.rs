@@ -12,6 +12,7 @@ use slimm_discord::message::Message;
 use slimm_discord::time::iso;
 
 use super::caller::{Ask, At, Caller};
+use crate::arrange::Arrange as _;
 use crate::discord::Discord;
 use crate::discord::fault::{Answer, OrUnknown};
 use crate::discord::native::dto::Pin;
@@ -56,7 +57,7 @@ async fn list(
     Ask(page): Ask<Page>,
 ) -> Answer<Json<Value>> {
     let mut pins = pinned(&caller, channel).await?;
-    pins.sort_by_key(|pin| std::cmp::Reverse(pin.pinned_at));
+    pins.arrange_by_key(|pin| std::cmp::Reverse(pin.pinned_at));
     if let Some(before) = &page.before {
         pins.retain(|pin| iso(pin.pinned_at).as_str() < before.as_str());
     }

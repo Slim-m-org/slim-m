@@ -18,9 +18,13 @@ import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/routing/modal_page.dart';
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/dock_module_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/dock_screen.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
+
+import '../../settings_rendered_rows.dart';
+import '../../support/async_wait.dart';
+import '../../support/space_screens.dart';
+import '../../ui_snapshot_support.dart';
 
 const _entry = {
   'id': 'dice',
@@ -80,11 +84,11 @@ Future<void> _pump(WidgetTester tester, Size size) async {
         ),
       ),
       GoRoute(
-        path: Routes.adminDock,
+        path: Routes.spaceSettings,
         pageBuilder: (c, s) => modalPage(c, const DockScreen()),
       ),
       GoRoute(
-        path: '${Routes.adminDock}/:moduleId',
+        path: Routes.adminDockModulePattern,
         pageBuilder: (c, s) => modalPage(
           c,
           DockModuleScreen(moduleId: s.pathParameters['moduleId']!),
@@ -101,9 +105,12 @@ Future<void> _pump(WidgetTester tester, Size size) async {
       ),
     ),
   );
-  unawaited(router.push(Routes.adminDock));
+  unawaited(router.push(Routes.spaceSettings));
   await tester.pumpAndSettle();
 }
+
+/// The row's own label comes first, then the texts on it.
+final _codeBlocks = RegExp('^View Code Blocks');
 
 void main() {
   for (final (label, size) in [
@@ -127,4 +134,55 @@ void main() {
       expect(find.byKey(const Key('below')), findsOneWidget);
     });
   }
+
+  for (final (label, size) in [
+    ('desktop', const Size(1400, 900)),
+    ('phone', const Size(400, 800)),
+  ]) {
+    testWidgets(
+      '$label: in the settings window a module opens as a page of it',
+      (tester) async {
+        final fixture = await pumpSettingsAt(
+          tester,
+          '/settings/space?pane=dock',
+          size: size,
+        );
+        final nav = find.byKey(const Key('settings-search'));
+        final navs = nav.evaluate().length;
+
+        await tester.tap(find.bySemanticsLabel(_codeBlocks));
+        await pumpFrames(tester, frames: 40);
+        expect(find.byTooltip('Back to Modules'), findsOneWidget);
+        expect(find.text('Uninstall'), findsWidgets);
+        expect(nav.evaluate(), hasLength(navs), reason: 'the same window');
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.byTooltip('Back to Modules'));
+        await pumpFrames(tester, frames: 40);
+        expect(find.byTooltip('Back to Modules'), findsNothing);
+        expect(find.bySemanticsLabel(_codeBlocks), findsOneWidget);
+        await teardownFixture(tester, fixture.container, fixture.db);
+      },
+    );
+  }
+
+  testWidgets('uninstalling in the settings window goes back to the list', (
+    tester,
+  ) async {
+    final fixture = await pumpSettingsAt(
+      tester,
+      '/settings/space?pane=dock',
+      size: const Size(1400, 1800),
+    );
+    await tester.tap(find.bySemanticsLabel(_codeBlocks));
+    await pumpFrames(tester, frames: 40);
+    await tester.tap(find.text('Uninstall').last);
+    await pumpFrames(tester, frames: 30);
+    await tester.tap(find.text('Uninstall').last);
+    await pumpFrames(tester, frames: 40);
+
+    expect(find.byTooltip('Back to Modules'), findsNothing);
+    expect(find.bySemanticsLabel(_codeBlocks), findsOneWidget);
+    await teardownFixture(tester, fixture.container, fixture.db);
+  });
 }

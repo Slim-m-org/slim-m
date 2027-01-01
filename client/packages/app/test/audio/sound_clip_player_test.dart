@@ -24,6 +24,9 @@ class _FakePlugin {
   final _sinks = <String, MockStreamHandlerEventSink>{};
   final disposed = Completer<void>();
 
+  /// What playing answers instead of playing, as an iPhone does for a file it cannot read.
+  PlatformException? refusal;
+
   void install() {
     for (final name in _channels) {
       _messenger.setMockMethodCallHandler(MethodChannel(name), _handle);
@@ -47,6 +50,8 @@ class _FakePlugin {
         );
       case 'setSourceBytes' || 'setSourceUrl':
         _sinks[id]?.success({'event': 'audio.onPrepared', 'value': true});
+      case 'resume' when refusal != null:
+        throw refusal!;
       case 'resume':
         _sinks[id]?.success({'event': 'audio.onComplete'});
       case 'dispose':
@@ -92,6 +97,18 @@ void main() {
       expect(plugin.calls, containsAllInOrder([source, 'resume', 'dispose']));
     });
   }
+
+  test('only an Ogg file a device refuses is an error', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    plugin.refusal = PlatformException(code: 'DarwinAudioError');
+    Future<void> play(String mimeType) => AudioPlayersSoundClipPlayer().play(
+      Uint8List.fromList(List.filled(64, 1)),
+      mimeType: mimeType,
+      volume: 1,
+    );
+    await play('audio/mpeg');
+    await expectLater(play('audio/ogg'), throwsA(isA<Object>()));
+  });
 
   group('during a call on iPhone', () {
     final native = <MethodCall>[];
@@ -143,6 +160,15 @@ void main() {
         expect((native.single.arguments as Map)['extension'], 'wav');
       },
     );
+
+    test('an Ogg clip from Discord keeps its extension too', () async {
+      await AudioPlayersSoundClipPlayer(
+        inCall: () => true,
+        ios: true,
+      ).play(bytes, mimeType: 'audio/ogg', volume: 1);
+
+      expect((native.single.arguments as Map)['extension'], 'ogg');
+    });
 
     test('outside a call the clip still goes through audioplayers', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;

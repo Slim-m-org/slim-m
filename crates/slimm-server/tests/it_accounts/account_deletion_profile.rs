@@ -10,7 +10,7 @@ use slimm_server::ids::UserId;
 use slimm_server::store::{CallTile, ProfileLook, ProfileUpdate};
 use sqlx::{AssertSqlSafe, Row};
 
-const PROFILE_COLUMNS: [&str; 10] = [
+const PROFILE_COLUMNS: [&str; 12] = [
     "status_text",
     "pronouns",
     "about",
@@ -21,6 +21,8 @@ const PROFILE_COLUMNS: [&str; 10] = [
     "call_tile_rgb",
     "avatar_updated_at",
     "banner_updated_at",
+    "call_tile_picture_updated_at",
+    "call_tile_picture_chosen",
 ];
 
 async fn profile_cells(pool: &sqlx::SqlitePool, user: UserId) -> Vec<bool> {
@@ -71,6 +73,11 @@ async fn deleting_an_account_clears_every_free_text_profile_column() {
         .unwrap();
     store.set_avatar_updated(member.id).await.unwrap();
     store.set_banner_updated(member.id).await.unwrap();
+    let pictured = store.set_call_tile_picture_updated(member.id).await;
+    assert_eq!(
+        pictured.unwrap().unwrap().look.call_tile,
+        Some(CallTile::Picture)
+    );
     assert_eq!(
         profile_cells(&pool, member.id).await,
         vec![true; PROFILE_COLUMNS.len()],

@@ -17,8 +17,7 @@ abstract final class AppIcons {
   /// A voice lobby that makes everyone a room of their own (decision 0065).
   static const IconData voiceLobby = LucideIcons.circlePlus300;
 
-  /// A temporary room its owner locked; not [restrictedChannel], which means
-  /// a channel some people cannot see at all.
+  /// A temporary room its owner locked; [restrictedChannel] is one some cannot see.
   static const IconData roomLocked = LucideIcons.userLock300;
   static const IconData settings = LucideIcons.settings300;
   static const IconData members = LucideIcons.users300;
@@ -76,11 +75,8 @@ abstract final class AppIcons {
   /// The trigger for an overflow menu sitting in a horizontal run of controls.
   static const IconData moreHorizontal = LucideIcons.moreHorizontal300;
 
-  /// A dedicated grab zone for a row whose primary control is an editable
-  /// text field: unlike a channel row's held-press drag, wrapping the whole
-  /// row here would contest the field's own long-press text selection for
-  /// the same gesture, so this needs its own glyph rather than reusing that
-  /// pattern.
+  /// The grab zone of a row that holds a text field, where a drag on the whole
+  /// row would contest the field's own long press.
   static const IconData dragHandle = LucideIcons.gripVertical300;
 
   /// A menu's own reorder pair, for a list too short-lived a drag to be
@@ -498,6 +494,7 @@ abstract final class AppIcons {
 
   /// A button that opens another site in the browser, as a bot's link button does.
   static const IconData externalLink = LucideIcons.externalLink300;
+  static const IconData showInFolder = LucideIcons.folderOpen300;
 
   /// One program's windows in a share picker, apart from [windowRestore]'s single window.
   static const IconData shareApplication = LucideIcons.appWindow300;
@@ -525,6 +522,8 @@ abstract final class AppIcons {
   static const IconData callShuffle = LucideIcons.shuffle300;
   static const IconData callList = LucideIcons.listMusic300;
   static const IconData callCaptions = LucideIcons.captions300;
+  static const IconData callEncrypted = LucideIcons.lock300;
+  static const IconData callNotEncrypted = LucideIcons.lockOpen300;
 
   /// The player's own 10 second jumps, drawn by the app and not named by a bot.
   static const IconData callBack10 = LucideIcons.rotateCcw300;

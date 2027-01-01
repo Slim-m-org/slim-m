@@ -103,7 +103,7 @@ impl Relay {
     pub(super) fn schedule_host_move(self: &Arc<Self>, key: RoomKey, peer: String, serial: u64) {
         let grace = self.timing().host_grace;
         let relay = Arc::clone(self);
-        tokio::spawn(async move {
+        crate::blocking::detached(async move {
             tokio::time::sleep(grace).await;
             relay.move_host(&key, &peer, serial);
         });
@@ -113,6 +113,8 @@ impl Relay {
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
+
+    use serde_json::Value;
 
     use super::super::tests::who;
     use super::super::*;

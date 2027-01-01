@@ -125,6 +125,15 @@ class AudioProbe:
         time.sleep(seconds)
         return self.inbound()[0] - before
 
+    def energy_over(self, seconds):
+        """Decoded audio energy gained during the next `seconds`: packets of silence add none."""
+        def total():
+            return json.loads(self.client.ev("JSON.stringify(window.__e2eAudio.inb)"))["energy"]
+
+        before = total()
+        time.sleep(seconds)
+        return total() - before
+
     def videos(self):
         return json.loads(self.client.ev(
             "JSON.stringify(window.__e2eAudio.videos())") or "[]")

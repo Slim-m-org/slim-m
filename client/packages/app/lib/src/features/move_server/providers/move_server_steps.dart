@@ -9,9 +9,11 @@ import '../../../format.dart';
 import 'move_server_words.dart';
 
 enum MoveStep {
-  roles('Roles', 'Who may do what.', from: 0.01),
-  channels('Channels', 'The channels and their order.', from: 0.03),
-  emoji('Emoji', 'The emoji, and the names of the people.', from: 0.05),
+  setUp(
+    'Channels and people',
+    'The channels, roles and emoji, and the names of the people.',
+    from: 0.01,
+  ),
   messages('Messages', 'The newest come first.', from: 0.05),
   files('Files', 'Pictures and other attachments.', from: 0.9),
   check('Check', 'Is anything missing?', from: 0.97);
@@ -31,29 +33,32 @@ const _messagesUntil = 0.85;
 /// The steps of [import]; without files there is none for them.
 List<MoveStep> stepsOf(DiscordImport import) => [
   for (final step in MoveStep.values)
-    if ((step != MoveStep.files || import.options.files) &&
-        (step != MoveStep.roles || import.origin == ImportOrigin.discord))
-      step,
+    if (step != MoveStep.files || import.options.files) step,
 ];
 
 /// The step [import] has reached.
 MoveStep stepOf(DiscordImport import) {
   final progress = import.progress;
   return switch (import.phase) {
-    'people' => MoveStep.emoji,
     'history' => MoveStep.messages,
     'finishing' when import.options.files && progress.filesWaiting > 0 =>
       MoveStep.files,
     'finishing' => MoveStep.check,
-    _ when progress.channels == 0 && import.origin == ImportOrigin.discord =>
-      MoveStep.roles,
-    _ => MoveStep.channels,
+    _ => MoveStep.setUp,
   };
 }
+
+/// Both parts of the first step are short, and the bar moves in it all the same.
+double _setUpShare(DiscordImport import) => switch (import.phase) {
+  'people' => 0.05,
+  _ when import.progress.channels > 0 => 0.03,
+  _ => MoveStep.setUp.from,
+};
 
 /// How much of the whole is done, 0 to 1.
 double wholeShare(DiscordImport import) {
   final step = stepOf(import);
+  if (step == MoveStep.setUp) return _setUpShare(import);
   if (step != MoveStep.messages) return step.from;
   final progress = import.progress;
   final share = progress.messagesToCheck > 0
@@ -70,8 +75,11 @@ String? stepCount(
   DiscordImportProgress progress, {
   bool isDone = false,
 }) => switch (step) {
-  MoveStep.channels when progress.channels > 0 =>
-    '${formatCount(progress.channels)} with threads',
+  MoveStep.setUp when progress.channels > 0 => countOf(
+    progress.channels,
+    'channel',
+    'channels and threads',
+  ),
   MoveStep.messages when !isDone && progress.messagesToCheck > 0 =>
     '${formatCount(progress.messagesChecked)} of '
         '${formatCount(progress.messagesToCheck)}',
@@ -97,7 +105,10 @@ String? timeLeftWords(DiscordImport import) {
   if (stepOf(import) != MoveStep.messages) return null;
   if (import.progress.waitingFor != null) return null;
   final left = import.progress.secondsLeft;
-  return left == null ? null : '${roughTime(left)} left';
+  if (left == null) return null;
+  // Files come beside them and can take longer.
+  final what = import.options.files ? ' left for the messages' : ' left';
+  return '${roughTime(left)}$what';
 }
 
 /// Why nothing moves although the copy runs; null while it does.
@@ -105,8 +116,9 @@ String? waitWords(DiscordImportProgress progress) =>
     switch (progress.waitingFor) {
       null => null,
       'busy' =>
-        'Discord asks us to slow down. The copy goes on by itself in a moment.',
-      _ => 'Discord does not answer. We keep trying, and nothing is lost.',
+        'Discord is rate limiting. The copy resumes automatically in a moment.',
+      _ =>
+        'Discord is not responding. Retrying automatically; nothing is lost.',
     };
 
 /// Why [import] paused and what helps; the server's own sentence for a word
@@ -115,17 +127,23 @@ String? pauseWords(DiscordImport import) => switch (import.problemCode) {
   'discord_away' =>
     'Discord did not answer for a long time, so the copy has paused. Nothing '
         'is lost. Continue in a while.',
+  'no_message_content' when import.botOfHost =>
+    'The bot cannot read messages right now. Nothing is lost. Continue in a '
+        'while.',
   'no_message_content' =>
-    'The bot cannot read messages any more. Turn on Message Content Intent at '
+    'The bot can no longer read messages. Turn on Message Content Intent at '
         'Discord, then continue.',
+  DiscordImport.tokenRefused when import.botOfHost =>
+    'The bot can no longer read your server. What is here stays. Stop '
+        'this copy, then start a new one where you started this one.',
   'disk_full' => 'The server has no room left. Free some space, then continue.',
   'server_problem' =>
     'Something went wrong on the server. Nothing is lost. Continue tries again.',
   'emptied' =>
-    'Discord shows nothing in most channels any more. Continue looks again.',
+    'Discord no longer shows messages in most channels. Continue to check again.',
   _ => import.problem,
 };
 
 const String canCloseWords =
-    'You can close this. The copy goes on without you, and we tell you here '
+    'You can close this. The copy continues, and you are notified here '
     'when it is done.';

@@ -188,7 +188,7 @@ def dismiss_popover(client):
 def open_volume_popover(client, name):
     """The tile menu, whose first row is the volume slider itself."""
     open_tile_menu(client, name)
-    client.wait_for("Volume for you")
+    client.wait_for("Voice volume")
 
 
 def reset_volumes(client, name, labels):

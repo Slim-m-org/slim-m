@@ -117,7 +117,7 @@ async fn rewrite_databases(
 ) -> anyhow::Result<Left> {
     let modules = sealing::module_files(config)?;
     let (path, old, new) = (path.to_owned(), old.clone(), new.clone());
-    tokio::task::spawn_blocking(move || {
+    crate::blocking::blocking(move || {
         let mut left = Left::default();
         for (id, module) in &modules {
             let Err(error) = prepare_module(module, id, &old, &new) else {

@@ -15,6 +15,15 @@ use crate::hub::UserSocketGuard;
 use crate::ratelimit::Class;
 use crate::store::SessionContext;
 
+/// What a `hello` says about the person at the device.
+#[derive(Clone, Copy)]
+pub(super) struct Greeting {
+    /// Whether they are there, from a client that reports it.
+    pub(super) active: Option<bool>,
+    /// Whether they have another Space on their screen.
+    pub(super) elsewhere: bool,
+}
+
 /// An accepted socket.
 pub(super) struct Opened {
     pub(super) ctx: SessionContext,
@@ -23,8 +32,7 @@ pub(super) struct Opened {
 }
 
 pub(super) enum How {
-    /// `active` says whether the person is at the device, from a client that reports it.
-    Hello { active: Option<bool> },
+    Hello(Greeting),
     TakenUp {
         parked: Box<Parked>,
         /// How long the app has been silent, as far as the door says.
@@ -64,12 +72,13 @@ pub(super) async fn authenticate(
         let silent_for = Duration::from_millis(u64::try_from(silent_ms).unwrap_or(0));
         return take_up(sink, state, &sealed, silent_for).await;
     }
-    let (ticket, protocol, active) = match serde_json::from_str::<ClientFrame>(text.as_str()) {
+    let (ticket, protocol, greeting) = match serde_json::from_str::<ClientFrame>(text.as_str()) {
         Ok(ClientFrame::Hello {
             ticket,
             protocol,
             active,
-        }) => (ticket, protocol, active),
+            elsewhere,
+        }) => (ticket, protocol, Greeting { active, elsewhere }),
         _ => return reject(sink, "expected a hello frame").await,
     };
     if protocol != PROTOCOL_VERSION {
@@ -82,7 +91,7 @@ pub(super) async fn authenticate(
             if let Err(err) = state.store.touch_trial_account(ctx.user_id, now).await {
                 tracing::warn!(error = %err, "could not record a trial account visit");
             }
-            admit_account(sink, state, ctx, How::Hello { active }).await
+            admit_account(sink, state, ctx, How::Hello(greeting)).await
         }
         Ok(None) => {
             state.limiter.check(Class::HelloFailure, address);

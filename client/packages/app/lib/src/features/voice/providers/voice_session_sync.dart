@@ -10,6 +10,7 @@ import 'package:slimm_platform/platform.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import 'call_foreground_keeper.dart';
+import 'call_recap.dart';
 import 'voice_auto_rejoin.dart';
 import 'voice_call_clock.dart';
 import 'voice_call_heartbeat.dart';
@@ -17,6 +18,7 @@ import 'voice_call_lifecycle_report.dart';
 import 'voice_video_blocking.dart';
 import 'voice_input_settings.dart';
 import 'voice_rejoin.dart';
+import 'voice_screen_share.dart';
 import 'voice_share_resume.dart';
 import 'voice_state.dart';
 import 'voice_state_access.dart';
@@ -39,6 +41,8 @@ class VoiceSessionSync {
     required this.shareResume,
     required this.input,
     required this.blocking,
+    required this.share,
+    required this.activity,
     required this.republishDeafened,
     required this.reportOpenMicrophone,
     required this.repeatQuiet,
@@ -61,6 +65,8 @@ class VoiceSessionSync {
   final VoiceShareResume shareResume;
   final VoiceInputSettings input;
   final VoiceVideoBlocking blocking;
+  final VoiceScreenShare share;
+  final CallActivityTracker activity;
 
   /// Tells a call this client just connected or reconnected to that it is still deafened.
   final void Function() republishDeafened;
@@ -89,6 +95,24 @@ class VoiceSessionSync {
     if (_current.microphoneEnabled && !input.pushToTalkEnabled) {
       reportOpenMicrophone();
     }
+  }
+
+  /// Applies the session's roster to the call state.
+  void onParticipants(List<VoiceParticipant> participants) {
+    activity.observe(participants);
+    unawaited(callClock.adoptServerStart(access));
+    // Trust the session's view of the local participant over the local toggle: the SFU is what actually decides whether a track is live.
+    final sharing = participants.any((x) => x.isLocal && x.isScreenSharing);
+    final camera = participants.any((x) => x.isLocal && x.isCameraOn);
+    if (sharing) share.cancelBroadcastDeadline();
+    foreground.media(camera: camera, sharing: sharing);
+    access.state = _current.copyWith(
+      participants: participants,
+      screenSharing: sharing,
+      shareAudio: sharing ? share.shareAudioNow() : ShareAudio.none,
+      cameraEnabled: camera,
+      awaitingBroadcast: sharing ? false : _current.awaitingBroadcast,
+    );
   }
 
   Timer? _removalHold;

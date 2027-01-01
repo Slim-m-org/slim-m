@@ -149,7 +149,7 @@ void main() {
 
     expect(find.text('Sign in or create an account'), findsOneWidget);
     expect(find.text('Create your account'), findsNothing);
-    expect(_button('Create an account instead'), findsOneWidget);
+    expect(_button('Create an account'), findsOneWidget);
   });
 
   testWidgets('a username with an account signs in', (tester) async {
@@ -176,13 +176,14 @@ void main() {
     expect(find.text('Create your account'), findsOneWidget);
     expect(
       find.text(
-        'No account named rbsheehy on Hearth. Check the spelling, or create '
-        'it here.',
+        'No account named rbsheehy on Hearth. Check the spelling, or choose a '
+        'password to create it.',
       ),
       findsOneWidget,
     );
 
-    await tester.tap(_button('I already have an account'));
+    await tester.ensureVisible(_button('I already have an account on Hearth'));
+    await tester.tap(_button('I already have an account on Hearth'));
     await _wait(tester);
     await _continueAs(
       tester,
@@ -213,19 +214,21 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Create your account'), findsNothing);
-    expect(_button('Create an account instead'), findsOneWidget);
+    expect(_button('Create an account'), findsOneWidget);
 
     await tester.enterText(_input('Username'), 'rbsheeh');
     await _wait(tester);
     expect(find.textContaining('No account named'), findsNothing);
   });
 
-  testWidgets('a new username creates the account with the password already '
+  testWidgets('a new username creates the account once a password for it is '
       'typed', (tester) async {
     final space = _Space();
     final container = await _open(tester, space);
     await _continueAs(tester, 'dana', 'long enough pw');
+    await tester.enterText(_input('Password'), 'long enough pw');
 
+    await tester.ensureVisible(_button('Create account'));
     await tester.tap(_button('Create account'));
     await _wait(tester);
 
@@ -242,12 +245,7 @@ void main() {
     await _continueAs(tester, 'rbsheeh', 'not the password');
 
     expect(container.read(sessionProvider).tokens, isNull);
-    expect(
-      find.text(
-        'Wrong password for rbsheeh. New here? That username is taken.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Wrong password for rbsheeh.'), findsOneWidget);
     expect(find.text('Create your account'), findsNothing);
   });
 
@@ -281,7 +279,8 @@ void main() {
 
       expect(find.text('Wrong username or password.'), findsOneWidget);
 
-      await tester.tap(_button('Create an account instead'));
+      await tester.ensureVisible(_button('Create an account'));
+      await tester.tap(_button('Create an account'));
       await _wait(tester);
 
       expect(find.text('Create your account'), findsOneWidget);

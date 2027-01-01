@@ -45,6 +45,11 @@ allow = ["LicenseRef-PolyForm-Noncommercial-1.0.0"]
 name = "slimm-supervisor"
 allow = ["LicenseRef-PolyForm-Noncommercial-1.0.0"]
 
+# The optional video transcoder beside the server (decision 0180).
+[[licenses.exceptions]]
+name = "slimm-video-transcoder"
+allow = ["LicenseRef-PolyForm-Noncommercial-1.0.0"]
+
 # And the sign-in portal its third (decision 0166).
 [[licenses.exceptions]]
 name = "slimm-portal"

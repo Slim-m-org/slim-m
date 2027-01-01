@@ -7,7 +7,7 @@ import 'package:slimm_api/api.dart';
 import 'package:test/test.dart';
 
 void main() {
-  test('a bot picture and banner go to the bot\'s own routes', () async {
+  test('a bot\'s pictures go to the bot\'s own routes', () async {
     final seen = <String>[];
     final api = SlimmApi(
       baseUrl: Uri.parse('http://localhost:8080'),
@@ -41,12 +41,16 @@ void main() {
     await api.uploadBotBanner('b', [1, 2, 3]);
     await api.deleteBotAvatar('b');
     await api.deleteBotBanner('b');
+    await api.uploadBotCallTilePicture('b', [1]);
+    await api.deleteBotCallTilePicture('b');
 
     expect(seen, [
       'POST /bots/b/avatar 2',
       'POST /bots/b/banner 3',
       'DELETE /bots/b/avatar 0',
       'DELETE /bots/b/banner 0',
+      'POST /bots/b/call-tile-picture 1',
+      'DELETE /bots/b/call-tile-picture 0',
     ]);
   });
 
@@ -70,7 +74,12 @@ void main() {
 
     await api.fetchAvatar('u2', version: 7);
     await api.fetchBanner('u2', version: 8);
+    await api.fetchCallTilePicture('u2', version: 9);
 
-    expect(seen, ['/users/u2/avatar?v=7', '/users/u2/banner?v=8']);
+    expect(seen, [
+      '/users/u2/avatar?v=7',
+      '/users/u2/banner?v=8',
+      '/users/u2/call-tile-picture?v=9',
+    ]);
   });
 }

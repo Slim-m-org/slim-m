@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../routing/routes.dart';
+import '../../../routing/space_panes.dart';
 import '../../../widgets/banner_host_layout.dart';
 import '../../../widgets/shell_callout.dart';
 import '../providers/join_requests.dart';
@@ -39,7 +40,8 @@ class JoinRequestsBannerHost extends ConsumerWidget {
                     ? '${list!.requests.first.displayName} waits to be let in.'
                     : '$total people wait to be let in.',
                 actionLabel: 'View',
-                onAction: () => context.push(Routes.adminJoining),
+                onAction: () =>
+                    context.push(Routes.spaceSettingsPane(SpacePane.joining)),
                 onDismiss: () =>
                     ref.read(dismissedJoinRequestProvider.notifier).state =
                         newest,

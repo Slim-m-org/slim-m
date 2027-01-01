@@ -16,6 +16,7 @@
 use std::collections::HashSet;
 use std::time::{Duration, SystemTime};
 
+use crate::media::originals::{ORIGINAL_SUFFIX, SMALL_SUFFIX};
 use crate::media::{self, Media};
 use crate::store::Store;
 
@@ -67,20 +68,57 @@ pub async fn collect_garbage(
         if name.ends_with(media::DAMAGED_SUFFIX) {
             continue;
         }
-        let base = name
-            .strip_suffix(media::originals::ORIGINAL_SUFFIX)
-            .unwrap_or(&name);
-        if age < ORPHAN_FILE_GRACE || !is_content_name(base) || sealed.contains(base) {
+        let (base, _) = parts(&name);
+        if age < ORPHAN_FILE_GRACE || !is_content_name(base) {
+            continue;
+        }
+        let leftover_of = replaced(store, &name).await?;
+        if sealed.contains(base) && leftover_of.is_none() {
             continue;
         }
         let _guard = media.blob_guard().await;
         if is_live(store, media, base).await? || store.sealed_blob_is_live(&name).await? {
-            continue;
+            let Some(sha256) = leftover_of else {
+                continue;
+            };
+            // The row can be from another moment than the files; then this is the only copy.
+            let is_whole = crate::smaller::agree(store, media, &sha256).await?;
+            if !is_whole || replaced(store, &name).await?.is_none() {
+                continue;
+            }
         }
         media.remove_attachment_file(&name).await?;
         removed += 1;
     }
     Ok(removed)
+}
+
+/// A content file's name without its suffix, and the suffix.
+fn parts(name: &str) -> (&str, &str) {
+    [ORIGINAL_SUFFIX, SMALL_SUFFIX]
+        .into_iter()
+        .find_map(|suffix| Some((name.strip_suffix(suffix)?, suffix)))
+        .unwrap_or((name, ""))
+}
+
+/// The attachment `name` belongs to, where that is stored as other files than this one: what a
+/// smaller file took the place of, or a smaller file whose row never came.
+async fn replaced(store: &Store, name: &str) -> anyhow::Result<Option<Vec<u8>>> {
+    let (base, suffix) = parts(name);
+    let recorded = store.content_of_sealed_file(name).await?;
+    let plain = || Some((media::from_hex(base)?, suffix.to_owned()));
+    let Some((sha256, suffix)) = recorded.or_else(plain) else {
+        return Ok(None);
+    };
+    let Some((small, original)) = store.stored_forms(&sha256).await? else {
+        return Ok(None);
+    };
+    let is_replaced = match suffix.as_str() {
+        ORIGINAL_SUFFIX => !original,
+        SMALL_SUFFIX => !small,
+        _ => small,
+    };
+    Ok(is_replaced.then_some(sha256))
 }
 
 /// [`has_row`], run under the blob guard, so the sealed names are recomputed too: an identical

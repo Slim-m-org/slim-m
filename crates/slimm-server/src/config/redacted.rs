@@ -62,6 +62,8 @@ impl fmt::Debug for Config {
             voice_bridge_url,
             voice_bridge_secret,
             voice_bridge_livekit_url,
+            video_transcoder_url,
+            video_transcoder_secret,
             discord_client_id,
             discord_client_secret,
             discord_redirect_uri,
@@ -74,12 +76,15 @@ impl fmt::Debug for Config {
             move_gate_url,
             move_gate_key,
             discord_link_url,
+            host_line_url,
+            host_reset_url,
             control_socket,
             control_fd,
             listen_fd,
             space_run,
             migrate,
             check,
+            space_list,
             slack_import,
             slack_import_max_bytes,
             slack_files_url,
@@ -144,6 +149,11 @@ impl fmt::Debug for Config {
             .field("voice_bridge_url", voice_bridge_url)
             .field("voice_bridge_secret", &Redacted(voice_bridge_secret))
             .field("voice_bridge_livekit_url", voice_bridge_livekit_url)
+            .field("video_transcoder_url", video_transcoder_url)
+            .field(
+                "video_transcoder_secret",
+                &Redacted(video_transcoder_secret),
+            )
             .field("discord_client_id", discord_client_id)
             .field("discord_client_secret", &Redacted(discord_client_secret))
             .field("discord_redirect_uri", discord_redirect_uri)
@@ -156,12 +166,15 @@ impl fmt::Debug for Config {
             .field("move_gate_url", move_gate_url)
             .field("move_gate_key", &Redacted(move_gate_key))
             .field("discord_link_url", discord_link_url)
+            .field("host_line_url", host_line_url)
+            .field("host_reset_url", host_reset_url)
             .field("control_socket", control_socket)
             .field("control_fd", control_fd)
             .field("listen_fd", listen_fd)
             .field("space_run", space_run)
             .field("migrate", migrate)
             .field("check", check)
+            .field("space_list", space_list)
             .field("slack_import", slack_import)
             .field("slack_import_max_bytes", slack_import_max_bytes)
             .field("slack_files_url", slack_files_url)

@@ -12,10 +12,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/providers/providers.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/space_voice_screen.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_toggle_row.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
+
+import '../../support/space_screens.dart';
 
 const _tokens = api.TokenPair(
   userId: 'admin',
@@ -86,7 +87,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final toggle = find.byWidgetPredicate(
-      (w) => w is SettingsToggleRow && w.label == 'Strong by default',
+      (w) => w is SettingsToggleRow && w.label == 'Strong noise removal',
     );
     await tester.ensureVisible(toggle);
     await tester.pumpAndSettle();

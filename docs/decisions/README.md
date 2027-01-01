@@ -180,3 +180,13 @@ Take the next free number from `origin/main` at the moment you open the PR, sinc
 | [0171](0171-end-to-end-encrypted-calls.md) | Calls are end-to-end encrypted with keys that live as long as the call | accepted |
 | [0172](0172-join-checks.md) | A new account can wait on one or several steps before it is in | accepted |
 | [0173](0173-raised-hand-and-soundboard-switch.md) | Raised hands in order, a soundboard switch, and one question about what a Space is for | accepted |
+| [0174](0174-your-spaces-follow-you.md) | Your Spaces follow you, kept locked in the official Space | accepted |
+| [0175](0175-the-way-into-a-space.md) | The way into a Space says that each Space has its own account | accepted |
+| [0176](0176-exact-role-colours.md) | A role can have any colour, and the screen keeps it readable | accepted |
+| [0177](0177-one-noise-filter-at-a-time.md) | Strong and Strongest run without libwebrtc's noise suppression in front of them | accepted |
+| [0180](0180-original-or-optimized-files.md) | Original or compressed files, when a server is copied and later | built, videos with an optional video transcoder; hosted Spaces have none yet |
+| [0181](0181-one-short-space-settings-list.md) | One short list of Space settings, with tabs inside a page | accepted |
+| [0182](0182-ready-made-bots.md) | The app writes the compose file for our own bots | accepted |
+| [0183](0183-online-in-another-space.md) | A green ring for somebody online with another Space on their screen | accepted |
+| [0184](0184-offline-view.md) | What is stored shows at once, offline or not | accepted |
+| [0185](0185-studio-microphone.md) | Studio sends the microphone unprocessed, at 192 kbps in the music mode | accepted |

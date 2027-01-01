@@ -17,6 +17,7 @@ class RailLobbyIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Tooltip(
     message: label,
+    excludeFromSemantics: true,
     child: Icon(
       AppIcons.voiceLobby,
       size: AppSizes.icon16,
@@ -36,6 +37,7 @@ class RailRoomLockedGlyph extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Tooltip(
       message: label,
+      excludeFromSemantics: true,
       child: Icon(
         AppIcons.roomLocked,
         size: AppSizes.icon16,

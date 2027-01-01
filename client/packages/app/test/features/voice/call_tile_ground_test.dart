@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// What a call tile stands on: its owner's banner, a colour or the plain
-/// surface, with the name and the speaking ring readable on each.
+/// What a call tile stands on: its owner's banner, a picture of its own, a
+/// colour or the plain surface, with the name and the speaking ring readable on each.
 library;
 
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -38,6 +39,7 @@ api.UserProfile _profile({
   int rgb = 0x336699,
   int? tileRgb,
   int? banner,
+  int? own,
 }) => api.UserProfile(
   id: 'u-ada',
   username: 'ada',
@@ -48,6 +50,7 @@ api.UserProfile _profile({
   callTile: ground,
   callTileRgb: tileRgb,
   bannerUpdatedAt: banner,
+  callTilePictureUpdatedAt: own,
 );
 
 Widget _app(
@@ -55,28 +58,35 @@ Widget _app(
   AppTokens tokens = AppTokens.dark,
   bool speaking = false,
   Uint8List? picture,
+  Uint8List? own,
   List<String>? asked,
 }) => ProviderScope(
   overrides: [
     userProfileProvider('u-ada').overrideWith((ref) async => profile),
     bannerBytesProvider.overrideWith((ref, key) async {
-      asked?.add(key.userId);
+      asked?.add('banner ${key.updatedAt}');
       return picture;
     }),
+    callTilePictureBytesProvider.overrideWith((ref, key) async {
+      asked?.add('own ${key.updatedAt}');
+      return own;
+    }),
   ],
-  child: MaterialApp(
-    theme: buildTheme(Brightness.dark, tokens),
-    home: Scaffold(
-      body: Center(
-        child: RepaintBoundary(
-          key: _edge,
-          child: CallParticipantTile(
-            participant: _ada(speaking: speaking),
-            width: _tile.width,
-            height: _tile.height,
-          ),
-        ),
-      ),
+  child: _page(
+    CallParticipantTile(
+      participant: _ada(speaking: speaking),
+      width: _tile.width,
+      height: _tile.height,
+    ),
+    tokens: tokens,
+  ),
+);
+
+Widget _page(Widget tile, {AppTokens tokens = AppTokens.dark}) => MaterialApp(
+  theme: buildTheme(Brightness.dark, tokens),
+  home: Scaffold(
+    body: Center(
+      child: RepaintBoundary(key: _edge, child: tile),
     ),
   ),
 );
@@ -186,30 +196,117 @@ void main() {
     expect(fill.b, greaterThan(fill.r));
   });
 
-  testWidgets('the banner picture fills the tile, and only that choice asks', (
+  testWidgets('each picture fills the tile for its own choice alone', (
     tester,
   ) async {
-    final red = await _flat(tester, const Color(0xFFCC2211));
+    const banner = Color(0xFFCC2211);
+    const own = Color(0xFF22CC11);
+    final red = await _flat(tester, banner);
+    final green = await _flat(tester, own);
     for (final ground in [null, ...api.CallTileGround.values]) {
       final asked = <String>[];
       await _show(tester, const SizedBox());
       await _show(
         tester,
         _app(
-          _profile(ground: ground, banner: 1),
+          _profile(ground: ground, banner: 1, own: 2),
           picture: red,
+          own: green,
           asked: asked,
         ),
       );
       final [fill] = await _painted(tester, const [_corner]);
-      final wanted = ground == api.CallTileGround.banner;
-      expect(asked, wanted ? ['u-ada'] : isEmpty, reason: '$ground');
-      expect(fill == const Color(0xFFCC2211), wanted, reason: '$ground');
+      final (wanted, from) = switch (ground) {
+        api.CallTileGround.banner => (banner, 'banner 1'),
+        api.CallTileGround.picture => (own, 'own 2'),
+        _ => (null, null),
+      };
+      expect(asked, [?from], reason: '$ground');
+      expect(
+        [banner, own].contains(fill) ? fill : null,
+        wanted,
+        reason: '$ground',
+      );
       expect(
         find.byKey(videoLabelPillKey),
-        wanted ? findsOneWidget : findsNothing,
+        wanted == null ? findsNothing : findsOneWidget,
       );
     }
+  });
+
+  testWidgets('a tile whose own picture is gone shows the banner', (
+    tester,
+  ) async {
+    const banner = Color(0xFFCC2211);
+    await _show(
+      tester,
+      _app(
+        _profile(ground: api.CallTileGround.picture, banner: 1),
+        picture: await _flat(tester, banner),
+      ),
+    );
+    expect((await _painted(tester, const [_corner])).single, banner);
+  });
+
+  testWidgets('a changed picture reaches a tile that is already up', (
+    tester,
+  ) async {
+    const green = Color(0xFF22CC11);
+    final red = await _flat(tester, const Color(0xFFCC2211));
+    final own = await _flat(tester, green);
+    var profile = _profile(ground: api.CallTileGround.banner, banner: 1);
+    final container = ProviderContainer(
+      overrides: [
+        userProfileProvider('u-ada').overrideWith((ref) async => profile),
+        bannerBytesProvider.overrideWith((ref, key) async => red),
+        callTilePictureBytesProvider.overrideWith((ref, key) async => own),
+      ],
+    );
+    addTearDown(container.dispose);
+    final app = UncontrolledProviderScope(
+      container: container,
+      child: _page(CallParticipantTile(participant: _ada(), width: 320)),
+    );
+    await _show(tester, app);
+    expect(
+      (await _painted(tester, const [_corner])).single,
+      const Color(0xFFCC2211),
+    );
+
+    // What a live profile.changed event does.
+    profile = _profile(ground: api.CallTileGround.picture, banner: 1, own: 2);
+    container.invalidate(userProfileProvider('u-ada'));
+    await _show(tester, app);
+    expect((await _painted(tester, const [_corner])).single, green);
+  });
+
+  testWidgets('a replaced picture stays up until the new one has arrived', (
+    tester,
+  ) async {
+    const red = Color(0xFFCC2211);
+    final old = await _flat(tester, red);
+    final next = Completer<Uint8List?>();
+    var profile = _profile(ground: api.CallTileGround.picture, own: 1);
+    final container = ProviderContainer(
+      overrides: [
+        userProfileProvider('u-ada').overrideWith((ref) async => profile),
+        callTilePictureBytesProvider.overrideWith(
+          (ref, key) => key.updatedAt == 1 ? Future.value(old) : next.future,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final app = UncontrolledProviderScope(
+      container: container,
+      child: _page(CallParticipantTile(participant: _ada(), width: 320)),
+    );
+    await _show(tester, app);
+
+    profile = _profile(ground: api.CallTileGround.picture, own: 2);
+    container.invalidate(userProfileProvider('u-ada'));
+    await _show(tester, app);
+
+    expect((await _painted(tester, const [_corner])).single, red);
   });
 
   testWidgets('the speaking line shows on a picture of its own colour', (
@@ -293,14 +390,20 @@ void main() {
     tester,
   ) async {
     const red = Color(0xFFCC2211);
-    final app = _app(
-      _profile(ground: api.CallTileGround.banner, banner: 1),
-      picture: animatedGif(const [red, Color(0xFF22CC11)]),
-    );
-    for (var shown = 0; shown < 6; shown++) {
-      await _show(tester, app);
-      final [corner] = await _painted(tester, const [Offset(300, 100)]);
-      expect(corner, red, reason: 'after $shown looks');
+    final gif = animatedGif(const [red, Color(0xFF22CC11)]);
+    for (final app in [
+      _app(
+        _profile(ground: api.CallTileGround.banner, banner: 1),
+        picture: gif,
+      ),
+      _app(_profile(ground: api.CallTileGround.picture, own: 1), own: gif),
+    ]) {
+      await _show(tester, const SizedBox());
+      for (var shown = 0; shown < 6; shown++) {
+        await _show(tester, app);
+        final [corner] = await _painted(tester, const [Offset(300, 100)]);
+        expect(corner, red, reason: 'after $shown looks');
+      }
     }
   });
 }

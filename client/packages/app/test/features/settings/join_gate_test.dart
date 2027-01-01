@@ -17,6 +17,8 @@ import 'package:slimm_app/src/features/settings/widgets/rules_gate_banner_host.d
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 
+import '../../support/async_wait.dart';
+
 const _tokens = api.TokenPair(
   userId: 'me',
   accessToken: 'access',
@@ -29,6 +31,8 @@ http.Response _json(Object body, [int status = 200]) => http.Response(
   status,
   headers: {'content-type': 'application/json'},
 );
+
+final _rulesField = find.byType(TextField);
 
 /// A fake server with the gate's routes; [requests] records every call.
 class _Server {
@@ -250,7 +254,7 @@ void main() {
 
     await tester.tap(find.byType(AppToggle).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
     expect(
       find.text('Write the rules before turning this on.'),
@@ -258,7 +262,7 @@ void main() {
     );
     expect(server.puts, isEmpty);
 
-    await tester.enterText(find.byType(TextField), '  Be kind.  ');
+    await tester.enterText(_rulesField, '  Be kind.  ');
     await tester.tap(find.text('Rules channel'));
     await tester.pumpAndSettle();
     expect(
@@ -268,7 +272,7 @@ void main() {
     );
     await tester.tap(find.text('#rules'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
 
     expect(server.puts.single, {
@@ -277,5 +281,25 @@ void main() {
       'rules_channel_id': 'c-rules',
       'joins_paused': false,
     });
+  });
+
+  testWidgets('the save bar comes with a change and goes with Discard', (
+    tester,
+  ) async {
+    final server = _Server();
+    await _pump(tester, server, const JoinGateSection(), scrolls: true);
+    expect(find.text('Save changes'), findsNothing);
+
+    await tester.enterText(_rulesField, 'Be kind.');
+    await pumpFrames(tester);
+    await tester.tap(find.bySemanticsLabel('Accept the rules first').last);
+    await pumpFrames(tester);
+    expect(find.text('2 unsaved changes'), findsOneWidget);
+
+    await tester.tap(find.text('Discard'));
+    await pumpFrames(tester);
+    expect(find.text('Save changes'), findsNothing);
+    expect(find.text('Be kind.'), findsNothing);
+    expect(server.puts, isEmpty);
   });
 }

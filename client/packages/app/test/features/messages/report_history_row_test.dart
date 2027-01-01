@@ -167,6 +167,45 @@ void main() {
     });
   }
 
+  for (final (wire, badge) in [
+    ('join_accept', 'LET IN'),
+    ('join_decline', 'TURNED DOWN'),
+  ]) {
+    testWidgets('a $wire row is named', (tester) async {
+      await _pumpRow(
+        tester,
+        api.AuditLogHistoryEntry.fromJson({
+          'kind': 'audit_log',
+          'id': '8',
+          'actor_id': 'actor-1',
+          'subject_id': 'subject-1',
+          'action': wire,
+          'created_at': 0,
+        }),
+        {'actor-1': 'Mod Actor', 'subject-1': 'Target User'},
+      );
+
+      expect(find.text(badge), findsOneWidget);
+    });
+  }
+
+  testWidgets('what the host did names the host', (tester) async {
+    await _pumpRow(
+      tester,
+      api.AuditLogHistoryEntry.fromJson({
+        'kind': 'audit_log',
+        'id': '9',
+        'actor_id': 'owner-1',
+        'subject_id': 'owner-1',
+        'action': 'host_reset_code',
+        'created_at': 0,
+      }),
+      {'owner-1': 'Maya'},
+    );
+    expect(find.text('NEW PASSWORD FOR THE OWNER'), findsOneWidget);
+    expect(find.text('The host of this Space'), findsOneWidget);
+  });
+
   testWidgets(
     'a resolved report shows the resolving moderator, its resolution, the '
     'subject and a timestamp',

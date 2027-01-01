@@ -12,6 +12,7 @@
 #include "flutter_view_focus.h"
 #include "gl_context_guard.h"
 #include "key_order_channel.h"
+#include "linux_call_audio_channel.h"
 #include "linux_screen_overlay_channel.h"
 #include "linux_second_instance_channel.h"
 #include "linux_tray_probe_channel.h"
@@ -130,6 +131,7 @@ static void my_application_activate(GApplication* application) {
 
   self->messenger = fl_engine_get_binary_messenger(fl_view_get_engine(view));
 
+  linux_call_audio_channel_register(self->messenger);
   key_order_channel_register(self->messenger);
 
   // The desktop half of composer_clipboard_image_stub.dart's channel; see

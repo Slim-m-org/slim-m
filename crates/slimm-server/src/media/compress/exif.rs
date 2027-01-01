@@ -8,6 +8,8 @@
 
 use std::collections::HashSet;
 
+use crate::arrange::Arrange as _;
+
 const TAG_ORIENTATION: u16 = 0x0112;
 const TAG_EXIF_IFD: u16 = 0x8769;
 const TAG_GPS_IFD: u16 = 0x8825;
@@ -231,7 +233,7 @@ const MAX_RANGES: usize = 100_000;
 
 /// `ranges` sorted with the overlapping ones joined, so blanking them touches each byte once.
 fn merged(mut ranges: Vec<std::ops::Range<usize>>) -> Vec<std::ops::Range<usize>> {
-    ranges.sort_by_key(|r| r.start);
+    ranges.arrange_by_key(|r| r.start);
     let mut out: Vec<std::ops::Range<usize>> = Vec::new();
     for range in ranges {
         match out.last_mut() {
@@ -483,7 +485,7 @@ fn layout(tiff: &Tiff, mut ifd0: Kept, mut exif: Kept) -> Vec<u8> {
             },
             None,
         ));
-        ifd0.sort_by_key(|(e, _)| e.tag);
+        ifd0.arrange_by_key(|(e, _)| e.tag);
     }
     let mut out = Vec::with_capacity(data_start + data.len());
     out.extend_from_slice(if tiff.little { b"II" } else { b"MM" });

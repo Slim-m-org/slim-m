@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT a.rowid AS \"place!: i64\", a.sha256 AS \"sha256!: Vec<u8>\"\n               FROM attachments a\n               WHERE a.rowid < ? AND a.content_type LIKE 'video/%'\n                 AND NOT EXISTS (SELECT 1 FROM attachment_video_sizes s WHERE s.sha256 = a.sha256)\n               ORDER BY a.rowid DESC LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "place!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "attachments",
+            "name": "rowid"
+          }
+        }
+      },
+      {
+        "name": "sha256!: Vec<u8>",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "attachments",
+            "name": "sha256"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "9d7016645bc4c833b345d4b3f72d95e93f8613f4da536c547e922429b8317e7c"
+}

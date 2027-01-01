@@ -19,6 +19,10 @@ class SignInActions extends StatelessWidget {
     required this.onUseDifferentSpace,
     this.onFullAccount,
     this.canCreate = true,
+    this.toggleLabel,
+    this.secondLabel,
+    this.onSecond,
+    this.showsToggle = true,
   });
 
   final String label;
@@ -33,6 +37,12 @@ class SignInActions extends StatelessWidget {
 
   /// See [SignInAlternatives.canCreate].
   final bool canCreate;
+  final String? toggleLabel;
+  final bool showsToggle;
+
+  /// The way to a new account at a Space met for the first time.
+  final String? secondLabel;
+  final VoidCallback? onSecond;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -45,9 +55,21 @@ class SignInActions extends StatelessWidget {
         variant: AppButtonVariant.primary,
         size: AppButtonSize.lg,
         full: true,
+        wrapLabel: true,
         busy: busy,
         onPressed: onPressed,
       ),
+      if (secondLabel case final second?) ...[
+        const SizedBox(height: AppSpacing.s8),
+        AppButton(
+          label: second,
+          size: AppButtonSize.lg,
+          full: true,
+          wrapLabel: true,
+          disabled: busy,
+          onPressed: onSecond,
+        ),
+      ],
       const SizedBox(height: AppSpacing.s12),
       // Alternatives to the action above, not a list under it.
       SignInAlternatives(
@@ -57,6 +79,8 @@ class SignInActions extends StatelessWidget {
         onUseDifferentSpace: onUseDifferentSpace,
         onFullAccount: onFullAccount,
         canCreate: canCreate,
+        toggleLabel: toggleLabel,
+        showsToggle: showsToggle,
       ),
     ],
   );

@@ -13,7 +13,7 @@ pub(super) const EMPTIED: &str = "emptied";
 pub(super) const EXPIRED: &str = "expired";
 
 #[derive(Debug, Clone)]
-pub(super) struct Problem {
+pub(in crate::discord) struct Problem {
     code: &'static str,
     words: String,
 }

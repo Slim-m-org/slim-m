@@ -14,6 +14,7 @@ import '../../../widgets/shortcut_label.dart';
 import '../providers/own_hand.dart';
 import '../providers/raised_hands.dart';
 import '../providers/voice_flags.dart';
+import '../providers/voice_settings_controller.dart';
 import 'call_dock_button.dart';
 import 'dock_item.dart';
 
@@ -21,6 +22,12 @@ import 'dock_item.dart';
 enum HandSlot {
   /// A button of its own beside the call's controls.
   row,
+
+  /// The same, where a More button to unpin it from would not fit beside it.
+  alone,
+
+  /// In the row on its own while it is up; what else was pinned waits in More until it is down.
+  ahead,
 
   /// In the camera's place, for a listener whose camera could do nothing.
   camera,
@@ -64,14 +71,25 @@ DockItem? raiseHandItem(
   WidgetRef ref,
   String? channelId, {
   required HandSlot slot,
+  String id = dockHandId,
 }) {
   if (channelId == null || slot == HandSlot.camera) return null;
   if (!ref.watch(handsOfferedProvider(channelId))) return null;
   final raised = ref.watch(ownHandRaisedProvider);
+  final pinned = ref.watch(
+    voiceSettingsControllerProvider.select((s) => s.dockPinned.contains(id)),
+  );
   return DockItem(
-    id: 'raise-hand',
+    id: id,
     name: 'Raise hand',
-    keepInline: slot == HandSlot.row,
+    keepInline: slot == HandSlot.alone,
+    aheadOfPins: slot == HandSlot.ahead,
+    placedNow: switch (slot) {
+      HandSlot.row || HandSlot.ahead => true,
+      // Pinned, and the row has no room for it.
+      _ when pinned => false,
+      _ => null,
+    },
     inline: RaiseHandButton(channelId: channelId),
     entries: [
       ControlOption(

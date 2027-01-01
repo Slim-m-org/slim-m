@@ -18,23 +18,70 @@ double contrastRatio(Color a, Color b) {
 
 /// [color] with its lightness moved just far enough from [surface] to reach
 /// [minRatio], keeping its hue and saturation; unchanged when it already does.
+/// Goes lighter on a dark surface and darker on a light one, and on one in
+/// between that not even white reads on, darker.
 Color nudgeForContrast(Color color, Color surface, {double minRatio = 3}) {
-  if (contrastRatio(color, surface) >= minRatio) return color;
   final hsl = HSLColor.fromColor(color);
-  final towardWhite = surface.computeLuminance() < 0.5;
-  var lo = hsl.lightness;
-  var hi = towardWhite ? 1.0 : 0.0;
+  return _untilItReads(
+    color,
+    [surface],
+    minRatio,
+    (goal, share) => hsl
+        .withLightness(hsl.lightness + (goal - hsl.lightness) * share)
+        .toColor()
+        .withValues(alpha: color.a),
+  );
+}
+
+/// [color] mixed with as much black or white as [minRatio] takes on all of
+/// [surfaces]; unchanged when it already reaches it. Unlike with
+/// [nudgeForContrast] a pale colour stays pale, so that it never ends as the
+/// vivid one of its hue.
+Color mixForContrast(
+  Color color,
+  List<Color> surfaces, {
+  double minRatio = 3,
+}) =>
+    _untilItReads(
+      color,
+      surfaces,
+      minRatio,
+      // As a screen gets it, so a rounding step never falls short.
+      (goal, share) => Color(
+        Color.lerp(
+          color,
+          Color.from(alpha: color.a, red: goal, green: goal, blue: goal),
+          share,
+        )!
+            .toARGB32(),
+      ),
+    );
+
+/// The least share of the way [towards] white, 1, or black, 0, that makes
+/// [color] read on all of [surfaces].
+Color _untilItReads(
+  Color color,
+  List<Color> surfaces,
+  double minRatio,
+  Color Function(double goal, double share) towards,
+) {
+  bool reads(Color shown) =>
+      surfaces.every((surface) => contrastRatio(shown, surface) >= minRatio);
+  if (reads(color)) return color;
+  final isTowardWhite = reads(const Color(0xFFFFFFFF)) &&
+      surfaces.every((surface) => surface.computeLuminance() < 0.5);
+  final goal = isTowardWhite ? 1.0 : 0.0;
+  var lo = 0.0;
+  var hi = 1.0;
   for (var i = 0; i < 24; i++) {
     final mid = (lo + hi) / 2;
-    final passes =
-        contrastRatio(hsl.withLightness(mid).toColor(), surface) >= minRatio;
-    if (passes) {
+    if (reads(towards(goal, mid))) {
       hi = mid;
     } else {
       lo = mid;
     }
   }
-  return hsl.withLightness(hi).toColor().withValues(alpha: color.a);
+  return towards(goal, hi);
 }
 
 /// The most [tint] that can be laid over [base] while [text] still reads on it

@@ -27,10 +27,13 @@ import 'audio_glitch_watch.dart';
 import 'broadcast_bridge.dart';
 import 'call_diagnostics.dart';
 import 'call_stats_sampler.dart';
+import 'call_return.dart';
+import 'call_seal.dart';
 import 'camera_devices.dart';
 import 'camera_join.dart';
 import 'camera_switching.dart';
 import 'desktop_sources.dart';
+import 'freed_memory.dart';
 import 'input_gate.dart';
 import 'join_timings.dart';
 import 'mic_failure.dart';
@@ -56,9 +59,10 @@ import 'voice_audio_session.dart';
 import 'voice_models.dart';
 import 'voice_processing.dart';
 import 'voice_session_core.dart';
+import 'voice_session_mic_fallback.dart' show MicFallback;
 
 export 'voice_first_audio.dart' show watchFirstAudio;
-export 'voice_session_core.dart' show RoomFactory;
+export 'voice_session_core.dart' show RoomFactory, SealedRoomFactory;
 
 /// A voice call in one channel.
 ///
@@ -69,6 +73,7 @@ export 'voice_session_core.dart' show RoomFactory;
 class VoiceSession {
   VoiceSession({
     RoomFactory? roomFactory,
+    SealedRoomFactory? sealedRoomFactory,
     BroadcastBridge? broadcast,
     DesktopSources? desktopSources,
     CameraDevices? cameraDevices,
@@ -92,8 +97,10 @@ class VoiceSession {
     VoiceAudioSession? audioSession,
     bool Function()? mayConfigureInputGate,
     ReplacedCaptures? replacedCaptures,
+    FreedMemory? freedMemory,
   }) : _core = VoiceSessionCore(
           roomFactory: roomFactory,
+          sealedRoomFactory: sealedRoomFactory,
           broadcast: broadcast,
           desktopSources: desktopSources,
           cameraDevices: cameraDevices,
@@ -117,17 +124,19 @@ class VoiceSession {
           audioSession: audioSession,
           mayConfigureInputGate: mayConfigureInputGate,
           replacedCaptures: replacedCaptures,
+          freedMemory: freedMemory,
         );
 
   final VoiceSessionCore _core;
-
-  // Call lifecycle and state.
 
   VoiceSessionState get state => _core.flow.state;
   Stream<VoiceSessionState> get states => _core.flow.states;
 
   List<VoiceParticipant> get participants => _core.roster.participants;
   Stream<List<VoiceParticipant>> get participantChanges => _core.roster.changes;
+
+  /// What a room asks before it joins its call again; see [CallReturn].
+  CallReturns get returns => _core.returns;
 
   /// Why the last attempt failed, when [state] is [VoiceSessionState.failed].
   Object? get lastError => _core.lastError;
@@ -137,6 +146,9 @@ class VoiceSession {
 
   /// Whether the call the SFU just ended was sharing a screen, read before the roster emptied.
   bool get droppedWhileSharing => _core.flow.droppedWhileSharing;
+
+  /// Starts what a [join] needs beside its token, for the moment the person asks for the call. Opens no microphone.
+  void prepareJoin() => _core.devices.checkAhead();
 
   /// Joins a room with a server-minted token; [canPublish] only stops a listen-only join from opening the microphone, and rejoining leaves the old connection first.
   /// Overlapping calls serialize, so a second tap or a channel switch mid-connect waits and the state ends as the last caller asked.
@@ -155,6 +167,26 @@ class VoiceSession {
         cameraEnabled: cameraEnabled,
         canPublish: canPublish,
         audio: audio,
+      );
+
+  /// [join] for an encrypted call: everything goes through [seal], or the join fails before it dials.
+  Future<void> joinSealed(
+    CallSeal seal, {
+    required String url,
+    required String token,
+    bool microphoneEnabled = true,
+    bool cameraEnabled = false,
+    bool canPublish = true,
+    CallAudioPlan audio = CallAudioPlan.standard,
+  }) =>
+      _core.flow.join(
+        url: url,
+        token: token,
+        microphoneEnabled: microphoneEnabled,
+        cameraEnabled: cameraEnabled,
+        canPublish: canPublish,
+        audio: audio,
+        seal: seal,
       );
 
   /// Brings the call's audio back after a phone call or alarm let go of the session.
@@ -204,8 +236,6 @@ class VoiceSession {
   void participantJoinedByServer(String identity) =>
       _core.roster.joinedByServer(identity);
 
-  // Microphone.
-
   /// Mutes or unmutes the local microphone; returns whether it ended in the requested state, since a token without SPEAK or a denied OS permission mean no and the UI must show what happened.
   Future<bool> setMicrophoneEnabled(bool enabled) => _core.joinProbe.noteToggle(
       'Mic ${enabled ? 'on' : 'off'}', _core.micRecovery.setEnabled(enabled));
@@ -221,14 +251,8 @@ class VoiceSession {
   /// Force-restarts the capture; the tap on a mic button that says it is unavailable.
   Future<bool> resetMicrophone() => _core.micRecovery.reset();
 
-  /// Whether a silent microphone is swapped for another, for this call only.
-  void setMicFallbackEnabled(bool enabled) =>
-      _core.micRecovery.fallback.enabled = enabled;
-
-  /// The microphone the call switched to on its own, until dismissed.
-  String? get micFallbackNotice => _core.micRecovery.fallback.notice;
-  Stream<String?> get micFallbackNotices => _core.micRecovery.fallback.notices;
-  void dismissMicFallbackNotice() => _core.micRecovery.fallback.dismissNotice();
+  /// Swapping a silent microphone for another; see [MicFallback].
+  MicFallback get micFallback => _core.micRecovery.fallback;
 
   /// Keeps the capture open while muted, so push to talk keys down instantly.
   Future<void> setKeepMicReady(bool keepReady) =>
@@ -277,6 +301,7 @@ class VoiceSession {
   /// Runs rnnoise on the microphone ahead of the gate; [strongest] adds DeepFilterNet.
   void setStrongNoiseSuppression(bool enabled, {bool strongest = false}) =>
       _core.micGate.setStrongNoiseSuppression(enabled, strongest: strongest);
+  void setStudioMicrophone(bool on) => _core.micGate.setStudio(on);
 
   // Audio devices.
 

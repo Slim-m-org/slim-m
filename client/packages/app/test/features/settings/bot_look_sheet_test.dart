@@ -13,7 +13,6 @@ import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/features/members/widgets/profile_banner.dart';
 import 'package:slimm_app/src/features/messages/widgets/system_photo_picker.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/bots_screen.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -23,6 +22,7 @@ import '../../support/async_wait.dart';
 import '../../support/bot_menu.dart';
 import '../../support/fake_api.dart';
 import '../composer/composer_harness.dart' show FakePlatformFile, usePicker;
+import '../../support/space_screens.dart';
 
 const _bot = 'bot-helper';
 
@@ -34,6 +34,10 @@ class _Server {
   final requests = <String>[];
   int? avatarAt;
   int? bannerAt;
+  int? tileAt;
+
+  /// The tile stands on something else, so only the bot list names the picture.
+  bool tilePutAway = false;
   int refusal = 200;
 
   /// Holds a bot upload's answer back until completed.
@@ -47,7 +51,17 @@ class _Server {
     'is_bot': true,
     'avatar_updated_at': avatarAt,
     'banner_updated_at': bannerAt,
+    'call_tile_picture_updated_at': tilePutAway ? null : tileAt,
   };
+
+  void _set(String path, int? at) => switch (path.split('/').last) {
+    'banner' => bannerAt = at,
+    'call-tile-picture' => tileAt = at,
+    _ => avatarAt = at,
+  };
+
+  /// Whether the signed-in account is told that call tiles may have a picture.
+  bool keepsTile = true;
 
   http.Response answer(http.Request request) {
     final path = request.url.path;
@@ -59,12 +73,22 @@ class _Server {
     );
     if (request.method == 'POST' && path.startsWith('/bots/$_bot/')) {
       if (refusal != 200) return json({'error': 'no'}, refusal);
-      path.endsWith('banner') ? bannerAt = 1 : avatarAt = 1;
+      _set(path, 1);
       return json(profile);
     }
     if (request.method == 'DELETE') {
-      path.endsWith('banner') ? bannerAt = null : avatarAt = null;
+      _set(path, null);
       return http.Response('', 204);
+    }
+    if (path == '/me') {
+      return json({
+        'id': 'user-1',
+        'username': 'root',
+        'display_name': 'Root',
+        'created_at': 0,
+        'permissions': 0,
+        if (keepsTile) 'call_tile_picture_updated_at': null,
+      });
     }
     if (path == '/bots') {
       return json([
@@ -77,6 +101,7 @@ class _Server {
           'role_id': 'role',
           'permissions': 0,
           'online': false,
+          'call_tile_picture_updated_at': tileAt,
         },
       ]);
     }
@@ -94,11 +119,17 @@ Future<_Server> _pump(
   Widget home = const BotsScreen(),
   Stream<ServerEvent> events = const Stream.empty(),
   int? avatarAt,
+  bool keepsTile = true,
+  int? putAwayTile,
 }) async {
   tester.view.physicalSize = const Size(900, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final server = _Server()..avatarAt = avatarAt;
+  final server = _Server()
+    ..avatarAt = avatarAt
+    ..tileAt = putAwayTile
+    ..tilePutAway = putAwayTile != null
+    ..keepsTile = keepsTile;
   final container = ProviderContainer(
     overrides: [
       systemPhotoPickerAvailableProvider.overrideWithValue(false),
@@ -159,7 +190,7 @@ void main() {
     usePicker(FakePlatformFile('a.gif', _gif));
     final server = await _pump(tester);
     await _openSheet(tester);
-    expect(find.text("helper's picture and banner"), findsOneWidget);
+    expect(find.text("helper's pictures"), findsOneWidget);
     expect(find.textContaining('The last upload wins'), findsOneWidget);
     expect(find.bySemanticsLabel('Remove helper\'s banner'), findsNothing);
 
@@ -173,6 +204,46 @@ void main() {
 
     expect(server.requests, contains('DELETE /bots/$_bot/banner'));
     expect(find.bySemanticsLabel('Remove helper\'s banner'), findsNothing);
+  });
+
+  testWidgets('a bot\'s call tile has a picture of its own, where the server '
+      'keeps one', (tester) async {
+    usePicker(FakePlatformFile('a.gif', _gif));
+    final server = await _pump(tester);
+    await _openSheet(tester);
+
+    await _tapAndRun(tester, 'Add helper\'s call tile picture');
+    expect(server.requests, contains('POST /bots/$_bot/call-tile-picture'));
+    expect(server.requests, isNot(contains('POST /bots/$_bot/banner')));
+
+    await _tapAndRun(tester, 'Remove helper\'s call tile picture');
+    await _tapAndRun(tester, 'Remove picture');
+    expect(server.requests, contains('DELETE /bots/$_bot/call-tile-picture'));
+  });
+
+  testWidgets('a picture the bot put away is said to be out of use and can '
+      'still be removed', (tester) async {
+    await _pump(tester, putAwayTile: 4);
+    await _openSheet(tester);
+
+    expect(find.text('Image, not in use'), findsOne);
+    expect(
+      find.bySemanticsLabel('How helper\'s tile looks in a call'),
+      findsOne,
+    );
+    expect(
+      find.bySemanticsLabel('Remove helper\'s call tile picture'),
+      findsOne,
+    );
+  });
+
+  testWidgets('an older server is not asked for a bot\'s call tile', (
+    tester,
+  ) async {
+    await _pump(tester, keepsTile: false);
+    await _openSheet(tester);
+    expect(find.text('Banner'), findsOne);
+    expect(find.text('Tile in calls'), findsNothing);
   });
 
   testWidgets('a refused upload stays on the row as an error', (tester) async {

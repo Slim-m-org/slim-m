@@ -14,6 +14,8 @@ class DockItem {
     required this.inline,
     required this.entries,
     this.keepInline = false,
+    this.aheadOfPins = false,
+    this.placedNow,
   });
 
   /// What this device remembers when the person pins the item out of More.
@@ -30,4 +32,14 @@ class DockItem {
 
   /// Stays in the dock whatever the person pinned, such as captions that are on.
   final bool keepInline;
+
+  /// Drawn in the dock even where the pinned ones have no room.
+  final bool aheadOfPins;
+
+  /// Where it is for now, whatever the person pinned: true in the dock, false in More. The pin list keeps offering it.
+  final bool? placedNow;
+
+  /// Whether a dock with room for its optional controls draws this one.
+  bool inDock(List<String> pinned) =>
+      keepInline || (placedNow ?? pinned.contains(id));
 }

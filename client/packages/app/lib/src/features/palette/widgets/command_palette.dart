@@ -33,12 +33,14 @@ import '../../members/providers/presence_view.dart' show aroundUserIdsProvider;
 import '../../messages/providers/message_search_query.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/store_stream.dart';
+import '../../../sync/providers/shown_sync_status.dart';
 import '../../members/providers/user_profiles.dart';
 import '../../channels/widgets/channel_rail.dart' show selectedChannelId;
 import '../../channels/widgets/category_tree.dart' show categoryPaths;
 import '../../modules/providers/app_launch.dart' show appLaunchProvider;
 import '../providers/conversation_search_memory.dart';
 import '../../messages/providers/author_is_bot.dart';
+import '../../messages/widgets/copied_mention_names.dart';
 import '../providers/palette_copied_people.dart';
 import '../providers/palette_message_search.dart';
 import 'palette_searches.dart';
@@ -147,6 +149,8 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
   }
 
   final _chips = GlobalKey<PaletteFilterChipsState>();
+  // The two widths place the field differently; keyed, it keeps its cursor across them.
+  final _inputKey = GlobalKey();
   final _channels = StoreStream<List<Channel>>((s) => s.watchChannels());
   final _categories = StoreStream<List<ChannelCategoryRow>>(
     (s) => s.watchCategories(),
@@ -324,6 +328,12 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
 
   @override
   Widget build(BuildContext context) {
+    // A search that got nowhere runs again by itself once the server answers.
+    ref.listen(saysOfflineProvider, (was, now) {
+      if (was == true && !now && (_messages.failed || _messages.loading)) {
+        unawaited(_messages.retry());
+      }
+    });
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final storeAsync = ref.watch(storeProvider);
     final members = ref.watch(membersProvider).valueOrNull ?? const [];
@@ -343,7 +353,8 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
       focusNode: _field.focusNode,
       autofocus: true,
       size: compact ? AppInputSize.lg : AppInputSize.md,
-      placeholder: label,
+      // A phone has no room for the whole hint; a screen reader still gets it.
+      placeholder: compact && !_messagesOnly ? 'Search' : label,
       icon: Icon(
         AppIcons.search,
         size: AppSizes.icon16,
@@ -404,7 +415,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
 
     final shell = CommandPaletteFrame(
       compact: compact,
-      input: input,
+      input: KeyedSubtree(key: _inputKey, child: input),
       chips: chips,
       results: results,
       footer: touch
@@ -447,6 +458,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
         currentChannelId: widget.currentChannelId,
         apps: ref.watch(appLaunchProvider).valueOrNull ?? const [],
         mentionNames: ref.watch(mentionNamesProvider),
+        nameOf: watchNamesOf(ref, _messages.mentions),
         around: ref.watch(aroundUserIdsProvider),
         bots: {
           for (final hit in _messages.results)
@@ -477,6 +489,9 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
     final asked =
         _filtering ||
         query.isNotEmpty && parsePaletteQuery(_query).scope == PaletteScope.all;
+    // Offline, a failed request is still a question nobody was asked.
+    final offline = ref.watch(saysOfflineProvider);
+    final unanswered = _messages.loading || offline && _messages.failed;
     return PaletteResultsList(
       sections: sections,
       highlighted: _highlighted,
@@ -489,9 +504,16 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
       menuHandle: _menu,
       notice: (
         forbidden: asked && _messages.forbidden,
-        failed: _messages.failed && !_field.typingValue,
+        failed: _messages.failed && !offline && !_field.typingValue,
+        waiting:
+            asked &&
+            unanswered &&
+            _messages.results.isEmpty &&
+            !_field.typingValue,
         retry: () => _messages.retry(),
-        announcement: paletteAnnouncement(_messages, _messagesOnly, query),
+        announcement: offline && unanswered
+            ? ''
+            : paletteAnnouncement(_messages, _messagesOnly, query),
       ),
     );
   }

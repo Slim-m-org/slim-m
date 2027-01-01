@@ -25,7 +25,7 @@ pub fn spawn_monitor(state: AppState) {
     let Some(runner) = state.dock.host_run() else {
         return;
     };
-    tokio::spawn(async move {
+    crate::blocking::detached(async move {
         let mut retry = FIRST_RETRY;
         loop {
             let working = crate::sleep::work::pass().await;

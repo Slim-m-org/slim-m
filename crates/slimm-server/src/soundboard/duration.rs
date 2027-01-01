@@ -2,12 +2,15 @@
 //! Reads a clip's length from its own bytes, without decoding any audio.
 //! Bytes a decoder might play but this cannot count are refused, not skipped.
 
-/// The length in milliseconds of an `audio/wav` or `audio/mpeg` clip, or None
+mod ogg;
+
+/// The length in milliseconds of an `audio/wav`, `audio/mpeg` or `audio/ogg` clip, or None
 /// when the bytes do not carry a length this can read.
 pub fn of(bytes: &[u8], content_type: &str) -> Option<i64> {
     match content_type {
         "audio/wav" => wav(bytes),
         "audio/mpeg" => mp3(bytes),
+        "audio/ogg" => ogg::length(bytes),
         _ => None,
     }
 }

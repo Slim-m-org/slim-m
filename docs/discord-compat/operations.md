@@ -141,11 +141,11 @@ Every operation Discord's published description offers to a bot token, and what 
 | get_guild_join_requests | `GET /guilds/{guild_id}/requests` | not planned: people decide who is let in; 403, code 0: People decide who is let in. |
 | action_guild_join_request | `PATCH /guilds/{guild_id}/requests/{request_id}` | not planned: people decide who is let in; 403, code 0: People decide who is let in. |
 | list_guild_roles | `GET /guilds/{guild_id}/roles` | done |
-| create_guild_role | `POST /guilds/{guild_id}/roles` | partly: ten colours, no icon |
+| create_guild_role | `POST /guilds/{guild_id}/roles` | partly: no icon, no gradient |
 | bulk_update_guild_roles | `PATCH /guilds/{guild_id}/roles` | done |
 | guild_role_member_counts | `GET /guilds/{guild_id}/roles/member-counts` | done |
 | get_guild_role | `GET /guilds/{guild_id}/roles/{role_id}` | done |
-| update_guild_role | `PATCH /guilds/{guild_id}/roles/{role_id}` | partly: ten colours, no icon |
+| update_guild_role | `PATCH /guilds/{guild_id}/roles/{role_id}` | partly: no icon, no gradient |
 | delete_guild_role | `DELETE /guilds/{guild_id}/roles/{role_id}` | done |
 | list_guild_scheduled_events | `GET /guilds/{guild_id}/scheduled-events` | missing |
 | create_guild_scheduled_event | `POST /guilds/{guild_id}/scheduled-events` | missing |
@@ -274,7 +274,7 @@ Every operation Discord's published description offers to a bot token, and what 
 - **Somebody who was kicked** comes back by signing in, without a new invite, and has lost their roles. While joins are paused they stay out. A bot that was kicked stays out until a person restores it.
 - **Lifting a ban** makes the person a member again at once, so a bot gets both GUILD_BAN_REMOVE and GUILD_MEMBER_ADD.
 - **Only people with an account here can be banned.** Any other id is an unknown user (10013), also in a bulk ban, where it is among those that failed.
-- **Role colours** are the nearest of this server's ten, chosen so that they can be read on every theme. A bot that asks for pure red gets the palette's soft red (`#C75B5B`), and the answer carries that colour, not the one asked for. Two colours that are close to each other can become the same one, so a bot that hands out a role per colour offers people at most ten different ones. There are no icons and no gradients.
+- **Role colours** are kept exactly as a bot sets them, and the answer carries them. The app draws a name lighter or darker where the colour would be hard to read on somebody's theme; what is stored and sent stays as it is. A colour chosen in the app from the short list has that list's value. Black comes as `#000001`, because zero is no colour. A colour outside 0 to 16777215 is refused (50035). There are no icons and no gradients: of `colors` only `primary_color` counts.
 - **Role names** are unique here and at most 64 characters long. A second role of the same name gets a number.
 - **A new role** has no permissions unless the bot names some; Discord copies those of the everyone role. A permission this server does not have is left out.
 - **Pruning** needs Manage Server beside Kick Members, because it shows who was away for how long.
@@ -341,7 +341,7 @@ Every operation Discord's published description offers to a bot token, and what 
 - **A poll is open for at most 31 days**; Discord's 32nd day is cut off. Its end is told by MESSAGE_UPDATE with `is_finalized` and the final counts, whether it was ended early or ran out, a few seconds later at most. No message with the result (type 46) is posted, so a bot has to go by MESSAGE_UPDATE.
   After a restart the first such ends are told after one minute, so that bots are back by then; a poll that ran out more than a day before is not told any more. A bot that was not connected fetches the message.
 - **There are no stickers** and none are planned; custom emoji and GIFs do the same. A message with text and a sticker is sent without the sticker; one with nothing else is 50081.
-- **Sounds** are the server's soundboard clips: mp3 or wav, at most 5 seconds and 512 KB, names taken once each. `volume` is always 1, as each listener sets their own. Discord's Ogg files are refused, since iPhones do not play them.
+- **Sounds** are the server's soundboard clips: mp3 or wav, at most 5 seconds and 512 KB, names taken once each. `volume` is what a copied sound had on Discord and else 1; it cannot be set. Ogg files are refused, since not every iPhone plays them.
 - **Playing a sound** needs the bot in that call; from outside it is 40032. In a Space that switched its soundboard off it is 50035 on `sound_id`, with that reason. No GUILD_SOUNDBOARD event is sent and gateway opcode 31 is not answered.
 - **Files of a message** are kept, added and removed by an edit as on Discord. The same bytes twice on one message are one file.
 - **A file on an answer only one person sees** can be fetched by that person and by the bot, and by nobody else. The address in the message works with the bot's token only, where Discord's works for whoever has it. The file is deleted with the answer, at the latest 15 minutes after the answer was last changed.

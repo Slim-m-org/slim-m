@@ -80,6 +80,7 @@ void main() {
       await tester.pumpWidget(
         harness(
           ThreadRow(
+            channelId: 'c1',
             thread: const api.ThreadListItem(
               id: 't1',
               parentMessageId: 'm1',

@@ -4,13 +4,10 @@
 /// the control rather than reading the size of its icon or text.
 library;
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
 import 'package:slimm_app/src/routing/close_screen.dart';
 import 'package:slimm_app/src/features/auth/screens/sign_in_alternatives.dart';
@@ -18,10 +15,8 @@ import 'package:slimm_app/src/features/messages/widgets/author_profile_tap_targe
 import 'package:slimm_app/src/features/messages/widgets/message_context_menu.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_row.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_row_callbacks.dart';
-import 'package:slimm_app/src/features/members/widgets/profile_colour_row.dart';
 import 'package:slimm_app/src/features/messages/widgets/reply_quote.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_select_row.dart';
-import 'package:slimm_app/src/widgets/color_swatch_row.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -197,20 +192,6 @@ void main() {
       find.byKey(ReplyQuote.quoteKey),
       alignment: Alignment.topLeft,
     );
-  });
-
-  testWidgets('every profile colour swatch', (tester) async {
-    await _pump(
-      tester,
-      const Scaffold(body: SingleChildScrollView(child: ProfileColourRow())),
-      overrides: [meProvider.overrideWith((ref) => Completer<api.Me>().future)],
-    );
-    final swatches = find.byWidgetPredicate((w) => w is SwatchTile);
-    final count = AppCanvasColors.cursors.length + 1;
-    expect(swatches, findsNWidgets(count));
-    for (var i = 0; i < count; i++) {
-      expectTouchTarget(tester, swatches.at(i), reason: 'swatch $i');
-    }
   });
 
   for (final creating in const [false, true]) {

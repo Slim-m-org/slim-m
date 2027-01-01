@@ -53,6 +53,12 @@ impl MemoryBudget {
         self.admit_within(estimate, self.wait).await
     }
 
+    /// Reserves `estimate` bytes only when they are free now and no other job waits for them.
+    pub fn admit_spare(&self, estimate: u64) -> Option<OwnedSemaphorePermit> {
+        let units = u32::try_from(estimate.div_ceil(UNIT).max(1)).ok()?;
+        self.semaphore.clone().try_acquire_many_owned(units).ok()
+    }
+
     /// Whether a job of `estimate` bytes could ever be admitted, however long it waits.
     pub fn can_ever_admit(&self, estimate: u64) -> bool {
         usize::try_from(estimate.div_ceil(UNIT)).is_ok_and(|units| units.max(1) <= self.total_units)
@@ -122,6 +128,21 @@ mod tests {
         assert!(!waiting.is_finished());
         drop(first);
         assert!(waiting.await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn spare_room_is_not_taken_from_a_job_that_waits() {
+        let budget = MemoryBudget::new(10 * MIB, Duration::from_secs(30));
+        let first = budget.admit(8 * MIB).await.unwrap();
+        assert!(budget.admit_spare(2 * MIB).is_some());
+        let mut waiting = std::pin::pin!(budget.admit(6 * MIB));
+        assert!(futures_util::poll!(&mut waiting).is_pending());
+        assert!(
+            budget.admit_spare(MIB).is_none(),
+            "the waiting job comes first"
+        );
+        drop(first);
+        assert!(waiting.await.is_some());
     }
 
     #[test]

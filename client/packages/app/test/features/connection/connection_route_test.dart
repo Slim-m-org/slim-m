@@ -49,7 +49,7 @@ void main() {
         [for (final l in legs) '${l.label}: ${l.value}'],
         [
           'Server: Cloudflare São Paulo, 80\u00a0ms',
-          'Call signalling: Cloudflare São Paulo, 90\u00a0ms',
+          'Call signaling: Cloudflare São Paulo, 90\u00a0ms',
           'Call audio: Direct, 4\u00a0ms',
         ],
       );

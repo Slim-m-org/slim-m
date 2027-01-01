@@ -8,6 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/accounts/providers/person_departure.dart';
+import 'package:slimm_app/src/features/members/providers/profile_copy_controller.dart'
+    show profileCopyLeftKey;
+import 'package:slimm_app/src/features/voice/providers/encrypted_before.dart';
 import 'package:slimm_app/src/features/voice/providers/jellyfin_credential_store.dart';
 import 'package:slimm_app/src/features/voice/providers/jellyfin_direct_client.dart';
 import 'package:slimm_app/src/providers/providers.dart';
@@ -29,7 +32,10 @@ void main() {
   late InMemoryKeyStore keys;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      profileCopyLeftKey('ann'): '{}',
+      encryptedBeforeKey('ann'): ['ben'],
+    });
     keys = InMemoryKeyStore();
     await SpotifyTokenStore(keys).saveAccount('Ann');
     await JellyfinCredentialStore(
@@ -56,6 +62,8 @@ void main() {
   }
 
   Future<void> settle() => pumpEventQueue(times: 50);
+  Future<bool> encryptedWith() async => (await SharedPreferences.getInstance())
+      .containsKey(encryptedBeforeKey('ann'));
   Future<bool> linked() async =>
       await SpotifyTokenStore(keys).loadAccount() != null;
   Future<bool> login() async =>
@@ -69,6 +77,7 @@ void main() {
     session.set(_as('ann'));
     await settle();
     expect((await linked(), await login()), (true, true));
+    expect(await encryptedWith(), isTrue);
   });
 
   test('somebody else signing in forgets it, after a restart too', () async {
@@ -77,11 +86,31 @@ void main() {
     start(null).set(_as('bob'));
     await settle();
     expect((await linked(), await login()), (false, false));
+    expect(await encryptedWith(), isFalse, reason: 'it says who called whom');
   });
 
   test('an account deleted on the server takes it at once', () async {
     start('ann').clear(end: api.SessionEnd.accountDeleted);
     await settle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(profileCopyLeftKey('ann')), isNull);
     expect((await linked(), await login()), (false, false));
   });
+
+  for (final returning in [false, true]) {
+    test('signing out ${returning ? 'to sign in again keeps' : 'forgets'} '
+        'who calls were encrypted with', () async {
+      final container = ProviderContainer(
+        overrides: [
+          keyStoreProvider.overrideWithValue(keys),
+          preferencesProvider.overrideWith(
+            (ref) => SharedPreferences.getInstance(),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await forgetPersonOnDevice(container.read, 'ann', returning: returning);
+      expect(await encryptedWith(), returning);
+    });
+  }
 }

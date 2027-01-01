@@ -9,7 +9,6 @@ class DataExportCopy {
   const DataExportCopy({
     required this.kind,
     this.title,
-    this.description,
     required this.rowTitle,
     required this.rowDetail,
     required this.startLabel,
@@ -21,7 +20,6 @@ class DataExportCopy {
 
   /// The card's heading; null only where the pane heading already names the card.
   final String? title;
-  final String? description;
   final String rowTitle;
   final String rowDetail;
   final String startLabel;
@@ -46,10 +44,9 @@ class DataExportCopy {
 
   static const space = DataExportCopy(
     kind: api.ExportKind.space,
-    title: 'Export this Space',
-    description: 'A full copy of channels, messages and files.',
     rowTitle: 'Download a copy',
-    rowDetail: 'Never includes direct messages or sign-in data.',
+    rowDetail:
+        'Channels, messages and files, never direct messages or sign-in data.',
     startLabel: 'Prepare export...',
     sheetDescription:
         'The archive holds channels, threads, roles, members, messages with '

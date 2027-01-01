@@ -17,15 +17,17 @@ import 'package:slimm_app/src/features/members/providers/activity_sharing_settin
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/spotify/spotify_config.dart';
 import 'package:slimm_app/src/spotify/spotify_link.dart';
-import 'package:slimm_app/src/features/members/widgets/activity_sharing_section.dart';
 import 'package:slimm_app/src/features/members/widgets/avatar_settings_section.dart';
 import 'package:slimm_app/src/features/members/widgets/profile_colour_row.dart';
 import 'package:slimm_app/src/features/members/widgets/profile_fields_section.dart';
+import 'package:slimm_app/src/features/settings/widgets/connections_section.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
 import 'package:slimm_platform/testing.dart';
 import '../../support/fake_api.dart';
 import '../../support/toast_host.dart';
+
+import '../../support/colour_picking.dart';
 
 const _tokens = TokenPair(
   userId: 'self',
@@ -134,16 +136,19 @@ void main() {
     expect(patches, isEmpty);
   });
 
-  testWidgets('tapping a Profile colour swatch saves that colour', (
+  testWidgets('keeping a colour in the Profile colour picker saves it', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
     final patches = await _pump(tester, const ProfileColourRow());
 
-    await tester.tap(find.bySemanticsLabel(RegExp('^Profile colour: Green\$')));
-    await tester.pumpAndSettle();
+    await pickHex(
+      tester,
+      'Profile color',
+      hexOfColour(AppCanvasColors.cursors[4]),
+    );
 
-    expect(patches, contains(equals({'profile_color': 4})));
+    expect(patches.single['profile_color'], 4);
     semantics.dispose();
   });
 
@@ -180,7 +185,7 @@ void main() {
     final linker = _FakeLinker();
     await _pump(
       tester,
-      const ActivitySharingSection(),
+      const ConnectionsSection(),
       overrides: [
         nowPlayingSourceProvider.overrideWithValue(_FakeNowPlaying()),
         spotifyClientIdProvider.overrideWithValue('client'),
@@ -206,9 +211,9 @@ void main() {
     }
 
     expect(
-      find.text('Show my Spotify track'),
+      find.text('Show my track'),
       findsNothing,
-      reason: 'Spotify lives in Connections',
+      reason: 'Spotify is not linked here',
     );
   });
 }

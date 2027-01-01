@@ -60,11 +60,12 @@ pub(super) async fn apply(
 }
 
 /// Deletes every module's rows about a member whose account is gone, and clears the pending
-/// record once every module reports success; a failure stays pending for [`retry_member_purges`].
-pub(crate) async fn purge_member(state: &AppState, user_id: crate::ids::UserId) {
+/// record once every module reports success; a failure stays pending for [`retry_member_purges`]
+/// and answers `false`.
+pub(crate) async fn purge_member(state: &AppState, user_id: crate::ids::UserId) -> bool {
     let data = files(state);
     let id = user_id.to_string();
-    let outcome = tokio::task::spawn_blocking(move || {
+    let outcome = crate::blocking::blocking(move || {
         let mut failed = Vec::new();
         for module in data.stored_module_ids() {
             if crate::module_runtime::purge_member(data.as_ref(), &module, &id).is_err() {
@@ -79,6 +80,7 @@ pub(crate) async fn purge_member(state: &AppState, user_id: crate::ids::UserId) 
             if let Err(err) = state.store.finish_module_data_purge(user_id).await {
                 tracing::warn!(%err, "could not record a finished module data purge");
             }
+            return true;
         }
         Ok(failed) => tracing::error!(
             ?failed,
@@ -86,16 +88,23 @@ pub(crate) async fn purge_member(state: &AppState, user_id: crate::ids::UserId) 
         ),
         Err(err) => tracing::error!(%err, "module data purge task failed; will retry"),
     }
+    false
 }
 
 /// How often members whose module data purge failed are tried again.
-const RETRY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+pub(crate) const RETRY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 /// Retries every pending purge once (what the sweep runs); returns how many members were attempted.
+/// The run is recorded only when none is left, so that admins hear of one that keeps failing.
 pub async fn retry_member_purges(state: &AppState) -> anyhow::Result<usize> {
     let pending = state.store.pending_module_data_purges().await?;
+    let mut left = 0;
     for user_id in &pending {
-        purge_member(state, *user_id).await;
+        left += usize::from(!purge_member(state, *user_id).await);
+    }
+    if left == 0 {
+        let purged = pending.len() as i64;
+        crate::sweeps::record_sweep_run(&state.store, "module_purges", purged).await;
     }
     Ok(pending.len())
 }

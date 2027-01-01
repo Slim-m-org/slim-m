@@ -15,6 +15,7 @@ CACHE_AWARE = ("apt-install", "linux-build-deps", "linux-tarball", "native-hooks
 RELEASE_FILES = [
     GH / "workflows" / "release.yml",
     GH / "workflows" / "desktop-clients.yml",
+    GH / "actions" / "release-server-image" / "action.yml",
     GH / "actions" / "release-linux-client" / "action.yml",
     GH / "actions" / "release-flatpak-remote" / "action.yml",
     GH / "actions" / "release-android-client" / "action.yml",

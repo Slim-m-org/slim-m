@@ -6,6 +6,7 @@ import 'package:clock/clock.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/settings/providers/flap_gate.dart';
 import 'package:slimm_app/src/features/voice/providers/call_arrivals.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_rtc/rtc.dart';
@@ -154,9 +155,26 @@ void main() {
     c.show(call(const ['Kiki']));
     c.wait(kArrivalSettle + const Duration(seconds: 1));
     c.show(call(const []));
-    c.wait(kArrivalLeaveGrace + const Duration(seconds: 1));
+    c.wait(kArrivalLeaveGrace + kFlapQuiet);
     c.show(call(const ['Kiki']));
     expect(c.announced, ['Kiki', 'Kiki']);
+  });
+
+  scripted('a connection that keeps dropping is not announced again', (c) {
+    c.show(call(const ['Kiki']));
+    c.wait(const Duration(seconds: 5));
+    c.show(call(const []));
+    c.wait(kArrivalLeaveGrace + const Duration(seconds: 1));
+    expect(c.left, ['Kiki']);
+    for (var i = 0; i < 3; i++) {
+      c.show(call(const ['Kiki']));
+      c.wait(const Duration(seconds: 2));
+      expect(c.joined, isEmpty);
+      c.show(call(const []));
+      c.wait(kArrivalLeaveGrace + const Duration(seconds: 1));
+      expect(c.left, isEmpty);
+    }
+    expect(c.announced, ['Kiki']);
   });
 
   scripted('dropping and coming back makes no noise', (c) {

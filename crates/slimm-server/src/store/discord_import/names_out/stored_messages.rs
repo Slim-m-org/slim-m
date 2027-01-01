@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Writes a removal into one stored message: its text, cards and forward, the forwards made of
+//! Writes other words into one stored message: its text, cards and forward, the forwards made of
 //! it, and the copies that reports hold.
 
 use serde_json::{Map, Value};
@@ -7,14 +7,24 @@ use slimm_discord::inbound_cards::{Card, Field};
 use sqlx::{Sqlite, SqliteConnection, Transaction};
 
 use super::super::lost::split_lost;
-use super::super::mentions::Who;
+use super::super::mentions::Found;
 use super::super::pages::PlacedMessage;
 use super::super::parts::insert_cards;
-use super::{Erased, Texts, numbers_out};
+use super::Texts;
 use crate::ids::{ChannelId, MessageId};
 use crate::store::message_ops::insert_message_op;
 use crate::store::report_copy::report_copy;
 use crate::store::{DetachedForward, now_ms};
+
+/// What is to change in a message.
+pub(in super::super) struct Rewrite<'a> {
+    /// The new form of a text, by how Discord sent it and what it is now.
+    pub text: &'a (dyn Fn(&str, &str) -> Found + Sync),
+    /// What stays beside the message from now on, by what was kept.
+    pub kept: &'a (dyn Fn(&str) -> String + Sync),
+    /// The message ends with this, unless somebody here wrote it anew.
+    pub line: Option<&'a str>,
+}
 
 /// What a report of `id` would keep now, when one was filed at all.
 async fn reported_copy(
@@ -57,24 +67,24 @@ async fn renew_report_copy(
     Ok(())
 }
 
-/// True when they are mentioned in it and it cannot be told where.
-pub(super) async fn forget_in_message(
+/// True when a text is not what was made of the one Discord sent, so that it stays as it is.
+pub(in super::super) async fn rewrite_message(
     tx: &mut Transaction<'_, Sqlite>,
     id: MessageId,
-    erased: &Erased,
+    change: &Rewrite<'_>,
     edited: &mut Vec<DetachedForward>,
 ) -> anyhow::Result<bool> {
     let before = reported_copy(tx, id).await?;
-    let is_lost = forget_in_texts(tx, id, erased, edited).await?;
+    let is_lost = rewrite_texts(tx, id, change, edited).await?;
     renew_report_copy(tx, id, before).await?;
     Ok(is_lost)
 }
 
-/// [`forget_in_message`] for its text, its cards and what it forwards.
-async fn forget_in_texts(
+/// [`rewrite_message`] for its text, its cards and what it forwards.
+async fn rewrite_texts(
     tx: &mut Transaction<'_, Sqlite>,
     id: MessageId,
-    erased: &Erased,
+    change: &Rewrite<'_>,
     edited: &mut Vec<DetachedForward>,
 ) -> anyhow::Result<bool> {
     let row: Option<(ChannelId, String, String, bool)> = sqlx::query_as(
@@ -95,11 +105,6 @@ async fn forget_in_texts(
     .bind(id)
     .fetch_optional(&mut **tx)
     .await?;
-    let is_them = |id| erased.ids.contains(&id);
-    let who = Who {
-        is: &is_them,
-        names: &erased.names,
-    };
     let kept: Map<String, Value> = serde_json::from_str(&body)?;
     // The note about lost files is no part of what was sent, which the text is compared with.
     let (words, note) = split_lost(&content, &kept);
@@ -113,15 +118,27 @@ async fn forget_in_texts(
         cards: cards_of(tx, id).await?,
         forwarded: forward.as_ref().map(|origin| origin.3.clone()),
     };
-    let changed = texts.take_out(&kept, &who);
+    let mut changed = texts.rewrite(&kept, change.text);
+    if let Some(line) = change.line.filter(|_| !is_edited_here)
+        && !texts.content.ends_with(line)
+    {
+        let gap = if texts.content.is_empty() { "" } else { "\n" };
+        texts.content.push_str(&format!("{gap}{line}"));
+        changed.content = true;
+    }
     if changed.content {
+        if !note.is_empty() && !note.starts_with('\n') && !texts.content.is_empty() {
+            texts.content.push('\n');
+        }
         texts.content.push_str(note);
     }
-    sqlx::query("UPDATE imported_message_extras SET body = ? WHERE message_id = ?")
-        .bind(numbers_out(&body, is_them))
-        .bind(id)
-        .execute(&mut **tx)
-        .await?;
+    sqlx::query(
+        "UPDATE imported_message_extras SET body = ?1 WHERE message_id = ?2 AND body != ?1",
+    )
+    .bind((change.kept)(&body))
+    .bind(id)
+    .execute(&mut **tx)
+    .await?;
     let now = now_ms();
     if changed.content {
         sqlx::query("UPDATE messages SET content = ? WHERE id = ?")
@@ -199,7 +216,8 @@ async fn forget_in_texts(
 /// What a forward came from: message, channel, time and text.
 type Origin = (MessageId, ChannelId, i64, String);
 
-async fn change_forward(
+/// Gives a forward another text of its original, also in the reports of it.
+pub(in super::super) async fn change_forward(
     tx: &mut Transaction<'_, Sqlite>,
     (message_id, channel_id): (MessageId, ChannelId),
     text: &str,

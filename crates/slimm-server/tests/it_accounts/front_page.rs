@@ -54,7 +54,7 @@ async fn a_claimed_space_is_named_and_says_an_invite_is_needed() {
     let html = text(response).await;
     assert!(html.contains("You need an invite to join."));
     assert!(html.contains("href=\"/app/\""));
-    assert!(html.contains("fetch('/app/version.json'"));
+    assert!(html.contains("fetch(\"/app/version.json\""));
     assert!(html.contains("slimm://join?server=https%3A%2F%2Fchat.example\""));
     assert!(
         !html.contains("zanzibar"),

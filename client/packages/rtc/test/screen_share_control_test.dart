@@ -198,7 +198,7 @@ void main() {
       expect(calls, isEmpty);
     });
 
-    test('a broadcast start after the request was cancelled publishes nothing',
+    test('a broadcast start after the request was canceled publishes nothing',
         () async {
       await start();
       await control.setEnabled(

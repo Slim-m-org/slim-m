@@ -12,11 +12,10 @@
 /// raw download; those are bounded separately and by count.
 library;
 
-import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../providers/phone_platform.dart';
 import '../../../providers/preference_controller.dart';
 import '../../../providers/providers.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
@@ -44,14 +43,10 @@ const List<int> imageCacheLimitChoicesMb = [
 /// The largest cap a phone may pick: past it the OS kills the app for memory.
 const int phoneImageCacheMaxMb = 500;
 
-bool get _isPhonePlatform =>
-    defaultTargetPlatform == TargetPlatform.iOS ||
-    defaultTargetPlatform == TargetPlatform.android;
-
 /// The caps offered here, without the ones a phone cannot hold.
 List<int> imageCacheLimitChoices() => [
   for (final mb in imageCacheLimitChoicesMb)
-    if (!_isPhonePlatform ||
+    if (!isPhonePlatform ||
         (mb != imageCacheNoLimitMb && mb <= phoneImageCacheMaxMb))
       mb,
 ];
@@ -59,7 +54,7 @@ List<int> imageCacheLimitChoices() => [
 /// [megabytes] brought inside what this device may hold, so a cap stored from
 /// a desktop or an older version never reaches a phone.
 int clampImageCacheLimitMb(int megabytes) {
-  if (!_isPhonePlatform) return megabytes;
+  if (!isPhonePlatform) return megabytes;
   if (megabytes == imageCacheNoLimitMb || megabytes > phoneImageCacheMaxMb) {
     return phoneImageCacheMaxMb;
   }

@@ -128,9 +128,10 @@ async fn add_bot(store: &Store, admin: UserId, name: &str) -> UserId {
         usage: None,
         permission: None,
         options: Vec::new(),
+        dm: true,
     };
     store
-        .set_bot_commands(bot, &format!("{name}!"), &[command])
+        .set_bot_commands(bot, &format!("{name}!"), &[command], None)
         .await
         .unwrap();
     let entry = UiEntry {
