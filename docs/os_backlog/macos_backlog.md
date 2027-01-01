@@ -47,6 +47,18 @@ The spike is explicit that this hook has **no Dart binding today**: "grepping ev
 Building it would be "genuinely buildable today with no new third-party dependency," in the spike's own words, and is described as the same shape of work as the existing `BroadcastBridge` Swift bridge already shipped for iOS screen share (the pre-trim `CLAUDE.md`, "The one-flag iOS screen share fix").
 *Action, if camera blur is ever prioritized*: macOS (bundled with the iOS-first work, since both use the same darwin native hook and the same Vision-framework model) is the platform most likely to be worth doing first, per the spike's own recommendation, once camera publishing itself ships.
 
+**The engine refuses semantics updates that the framework sends, and a screen reader's next question could end the app. Worked around in Dart.**
+Found 2027-01-01 from two crash reports of the lab's Mac: a null read at 0x48 in `FlutterPlatformNodeDelegate::ChildAtIndex` (`flutter_platform_node_delegate.cc:90`), called by `-[AXPlatformNodeCocoa AXChildrenInternal]`, in Flutter 3.47.0.
+The framework lists a node under a new parent without sending the node, or sends one that nobody lists, mostly for what an `OverlayPortal` (a slider's value, a tooltip, a menu) draws while a page fades in.
+`AXTree::Unserialize` then gives up halfway: the children are changed and the cached count of them is not, so the next question reads past the last child.
+From the first refusal on, the engine also sends no accessibility events, and parts of the tree stay old or missing.
+Windows has the same engine code and gets the same repair; Linux, the phones and the web have code of their own.
+`lib/src/desktop/semantics_update_repair.dart` keeps the last data per node and makes each update one the engine accepts: it adds what is missing, keeps back what nobody lists, and splits a nested move in two.
+It hides nothing that the framework lists, except a node that was never sent, for one frame.
+Upstream: flutter/flutter issues 182444, 193588, 196872 and 198684.
+*Remove it when* the Flutter in use has the engine changes #197435 and #195448 and no longer leaves the tree half changed after a refusal, and the stock half of `test/desktop/semantics_update_repair_test.dart` reports no refusals.
+No stable release had them on 2027-01-01 (3.50.4 has one of the framework's fixes, #193372).
+
 ## Suspected
 
 **No measured performance number exists anywhere for the Vision-framework segmentation path, on macOS or iOS.**
