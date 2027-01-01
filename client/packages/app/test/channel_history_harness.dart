@@ -192,6 +192,7 @@ Future<HistoryHarness> mountChannel(
   Set<int> unreadableSeqs = const {},
   List<Override> overrides = const [],
   Future<http.Response?> Function(http.Request request)? answerFirst,
+  Widget Function(Widget screen)? around,
 }) async {
   tester.view.physicalSize = const Size(500, 800);
   tester.view.devicePixelRatio = 1;
@@ -248,18 +249,18 @@ Future<HistoryHarness> mountChannel(
   );
   addTearDown(container.dispose);
 
+  Widget screen() {
+    const screen = Scaffold(body: ChannelScreen(channelId: 'c1'));
+    return around == null ? screen : around(screen);
+  }
+
   // A real GoRouter, not a bare MaterialApp: jumping from a tapped search result reads it.
   final router = GoRouter(
     routes: [
-      GoRoute(
-        path: '/',
-        builder: (context, state) =>
-            const Scaffold(body: ChannelScreen(channelId: 'c1')),
-      ),
+      GoRoute(path: '/', builder: (context, state) => screen()),
       GoRoute(
         path: Routes.channelPattern,
-        builder: (context, state) =>
-            const Scaffold(body: ChannelScreen(channelId: 'c1')),
+        builder: (context, state) => screen(),
       ),
     ],
   );

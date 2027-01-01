@@ -62,6 +62,7 @@ bool isAppliedToStore(api.ServerEvent event) => switch (event) {
   api.DmChanged() ||
   api.RoleChanged() ||
   api.MemberRoleChanged() ||
+  api.JoinGateChanged() ||
   api.CategoryChanged() ||
   api.SpaceSettingsChanged() ||
   api.ImportedPeopleChanged() ||

@@ -23,6 +23,7 @@ import '../support/async_wait.dart';
 import '../support/fake_sync.dart';
 import '../support/mock_app_version.dart';
 import '../support/sign_in_steps.dart';
+import '../support/start_from_steps.dart';
 import '../support/way_in_others.dart';
 import '../support/way_in_space.dart';
 import '../ui_snapshot_support.dart';
@@ -114,6 +115,11 @@ final _scenes = <String, _Scene>{
     ['See what is copied'],
   ], others: 1),
   '09_join_several': _scene(const [_create], others: 2),
+  '09_join_several_open': _scene(const [_create, #openStartFrom], others: 2),
+  '09_join_one_open': _scene(const [
+    ['Join as Ann of Maps', ..._create],
+    #openStartFrom,
+  ], others: 1),
   '10_reset_window': _scene(const [
     ['Forgot password?'],
     ['Reset password'],
@@ -181,6 +187,8 @@ Future<void> _run(WidgetTester tester, Object step) async {
       if (found == null) fail('None of these is on screen: $labels');
       await tester.ensureVisible(found.first);
       await tester.tap(found.first);
+    case #openStartFrom:
+      await openStartFrom(tester);
     case #reset:
       await tester.enterText(signInField('Reset code'), 'code');
       await tester.enterText(signInField('New password'), 'a fresh password');

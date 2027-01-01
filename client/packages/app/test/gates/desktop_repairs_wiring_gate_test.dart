@@ -29,6 +29,10 @@ void main() {
     expect(main.indexOf('startPlatform('), greaterThan(named));
   });
 
+  test('main starts on the binding that repairs semantics updates', () {
+    expect(_code('lib/main.dart'), contains('ensureAppBinding()'));
+  });
+
   test('main lets a link show the window a Mac has hidden', () {
     expect(
       _code('lib/main.dart'),

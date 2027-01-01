@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Puts a "read and accept the rules" banner above the shell while this
-/// account is waiting behind the join gate.
+/// account is waiting behind the join gate and no open screen says so itself.
 ///
 /// A banner rather than a screen, so a waiting member can still browse the
 /// rules channel the gate leaves open to them.
@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../providers/join_gate_providers.dart';
+import '../../channels/providers/channel_permissions.dart';
 import '../../../widgets/banner_host_layout.dart';
 import '../../../widgets/run_guarded.dart';
 import '../providers/settings_actions.dart';
@@ -22,7 +23,8 @@ class RulesGateBannerHost extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pending = ref.watch(spaceRulesProvider).valueOrNull?.pending ?? false;
+    final isSaidBelow = ref.watch(rulesBarsShownProvider) > 0;
+    final pending = ref.watch(rulesPending) && !isSaidBelow;
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return BannerHostLayout(
       banner: pending
@@ -54,20 +56,27 @@ class RulesGateBanner extends StatelessWidget {
             'Read and accept the rules to join the conversation.',
             style: TextStyle(color: tokens.textPrimary),
           ),
-          AppButton(
-            label: 'Read the rules',
-            variant: AppButtonVariant.primary,
-            size: AppButtonSize.sm,
-            onPressed: () => showAppSheet<void>(
-              context,
-              scrolls: true,
-              builder: (_) => const RulesSheet(),
-            ),
-          ),
+          const ReadRulesButton(),
         ],
       ),
     );
   }
+}
+
+class ReadRulesButton extends StatelessWidget {
+  const ReadRulesButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => AppButton(
+    label: 'Read the rules',
+    variant: AppButtonVariant.primary,
+    size: AppButtonSize.sm,
+    onPressed: () => showAppSheet<void>(
+      context,
+      scrolls: true,
+      builder: (_) => const RulesSheet(),
+    ),
+  );
 }
 
 /// The rules, with Accept pinned under them.
@@ -94,6 +103,8 @@ class _RulesSheetState extends ConsumerState<RulesSheet> {
     if (!mounted) return;
     if (error == null) {
       ref.invalidate(spaceRulesProvider);
+      // Asked here too, as the event that announces it can be missed.
+      ref.invalidate(channelPermissionsProvider);
       dismissAppSheet<void>(context);
       return;
     }

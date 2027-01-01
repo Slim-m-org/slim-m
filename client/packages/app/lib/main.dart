@@ -44,6 +44,8 @@ import 'src/desktop/desktop_quit_shortcut.dart';
 import 'src/desktop/desktop_window_shell.dart';
 import 'src/desktop/graphics_adapters.dart';
 import 'src/desktop/platform_startup.dart';
+import 'src/desktop/plain_binding.dart'
+    if (dart.library.io) 'src/desktop/repairing_binding.dart';
 import 'src/desktop/relaunch.dart'
     show forgetLaunchArguments, rememberLaunchArguments;
 import 'src/desktop/providers/desktop_splash_preference.dart';
@@ -101,7 +103,7 @@ export 'src/app_chrome.dart' show appChromeBuilder;
 Future<void> main([List<String> args = const []]) async {
   rememberLaunchArguments(args);
   linuxSessionBusEnabled = isLinuxHost;
-  final binding = WidgetsFlutterBinding.ensureInitialized();
+  final binding = ensureAppBinding();
   LocalNotifications.nameLinuxNotifications();
   final shell = await startPlatform(binding);
 

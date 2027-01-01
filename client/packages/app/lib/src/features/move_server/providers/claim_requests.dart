@@ -78,6 +78,9 @@ class ClaimOpenings {
   /// Where the caller is known to be somebody from.
   final Set<ImportOrigin> own;
 
+  /// Where the caller can still become somebody from: one person for each place.
+  Set<ImportOrigin>? get left => from?.difference(own);
+
   /// Whether an account from there is of any use here: it claims somebody, or
   /// keeps what a later copy brings of the caller theirs.
   bool allows(ImportOrigin origin) =>
@@ -97,13 +100,19 @@ final claimOpeningsProvider = Provider.autoDispose<ClaimOpenings>((ref) {
         : const ClaimOpenings(isOffered: false, from: {});
   }
   final from = asked.value?.claimableFrom;
+  final own = {
+    for (final place in asked.value?.copiedFrom ?? const <OldPlace>[])
+      if (place.isClaimed) place.origin,
+  };
+  final request = asked.value?.request?.state;
+  final isAnswered = request == ClaimRequestState.accepted && own.isNotEmpty;
   return ClaimOpenings(
-    isOffered: from == null || from.isNotEmpty || asked.value?.request != null,
+    isOffered:
+        from == null ||
+        from.difference(own).isNotEmpty ||
+        request != null && !isAnswered,
     from: from,
-    own: {
-      for (final place in asked.value?.copiedFrom ?? const <OldPlace>[])
-        if (place.isClaimed) place.origin,
-    },
+    own: own,
   );
 });
 

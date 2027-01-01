@@ -50,6 +50,7 @@ Future<T?> showSearchableChoiceMenu<T>(
   required RelativeRect position,
   required T? value,
   required List<SettingsChoice<T>> choices,
+  double? width,
 }) {
   final tokens = Theme.of(context).extension<AppTokens>()!;
   return showMenu<T>(
@@ -62,10 +63,7 @@ Future<T?> showSearchableChoiceMenu<T>(
       borderRadius: BorderRadius.circular(AppRadii.card),
       side: BorderSide(color: tokens.borderStrong),
     ),
-    constraints: const BoxConstraints(
-      minWidth: _dropdownWidth,
-      maxWidth: _dropdownWidth,
-    ),
+    constraints: BoxConstraints.tightFor(width: width ?? _dropdownWidth),
     items: [_SearchableEntry<T>(value: value, choices: choices)],
   );
 }
@@ -147,6 +145,8 @@ class _SearchableChoiceListState<T> extends State<SearchableChoiceList<T>> {
                   children: [
                     for (final c in matches)
                       AppMenuItem(
+                        // A reused row would animate between a fixed and a growing height, which asserts.
+                        key: ValueKey(c.value),
                         label: c.label,
                         detail: c.detail,
                         leadingWidget: c.leading,
@@ -234,6 +234,7 @@ class SettingsDropdownItem extends StatelessWidget {
         ],
         Expanded(
           child: Semantics(
+            selected: selected,
             label: defaultChoiceSemantics(label, isDefault: isDefault),
             hint: detail,
             excludeSemantics: true,

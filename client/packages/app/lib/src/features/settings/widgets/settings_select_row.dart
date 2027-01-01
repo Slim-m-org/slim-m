@@ -116,13 +116,15 @@ class SettingsSelectRow<T> extends StatelessWidget {
   /// without its [AppListRow] presentation. On desktop the choices drop down
   /// anchored to [context]'s box, and a phone gets a sheet, where there is no
   /// pointer to dismiss a dropdown by clicking away. [fromStart] hangs it under
-  /// a button instead, growing toward the window's middle.
+  /// a button instead, growing toward the window's middle. [matchWidth] makes the
+  /// dropdown of a field-shaped anchor exactly as wide as it.
   static Future<T?> pick<T>(
     BuildContext context, {
     required String title,
     required T? value,
     required List<SettingsChoice<T>> choices,
     bool fromStart = false,
+    bool matchWidth = false,
   }) {
     if (MediaQuery.sizeOf(context).width >= kCompactWidth) {
       return _pickDropdown<T>(
@@ -130,6 +132,7 @@ class SettingsSelectRow<T> extends StatelessWidget {
         value: value,
         choices: choices,
         fromStart: fromStart,
+        matchWidth: matchWidth,
       );
     }
     if (choicesNeedSearch(choices.length)) {
@@ -168,6 +171,7 @@ class SettingsSelectRow<T> extends StatelessWidget {
     required T? value,
     required List<SettingsChoice<T>> choices,
     required bool fromStart,
+    required bool matchWidth,
   }) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final anchor = context.findRenderObject()! as RenderBox;
@@ -182,7 +186,8 @@ class SettingsSelectRow<T> extends StatelessWidget {
       ancestor: overlay,
     );
     // A row's menu right-aligns to its value side; a button's hangs from whichever of its edges keeps it on screen.
-    final edge = fromStart
+    final width = matchWidth ? anchor.size.width : null;
+    final edge = fromStart || matchWidth
         ? Rect.fromLTRB(start.dx, end.dy + 4, end.dx, end.dy + 4)
         : Rect.fromLTWH(end.dx, end.dy + 4, 0, 0);
     final position = RelativeRect.fromRect(edge, Offset.zero & overlay.size);
@@ -192,6 +197,7 @@ class SettingsSelectRow<T> extends StatelessWidget {
         position: position,
         value: value,
         choices: choices,
+        width: width,
       );
     }
     return showMenu<T>(
@@ -204,7 +210,10 @@ class SettingsSelectRow<T> extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadii.card),
         side: BorderSide(color: tokens.borderStrong),
       ),
-      constraints: const BoxConstraints(minWidth: 200, maxWidth: 300),
+      constraints: BoxConstraints(
+        minWidth: width ?? 200,
+        maxWidth: width ?? 300,
+      ),
       items: [
         for (final choice in choices)
           PopupMenuItem<T>(
