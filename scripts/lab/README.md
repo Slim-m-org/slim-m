@@ -33,7 +33,7 @@ python3 -m unittest discover -s scripts/lab/tests
 `OUT` gets one folder for each round: `events.jsonl` (each act with its time and what was seen), a small picture and the visible names after each step, the whole screen reader tree after a failed one, the app's log, the servers' logs, and what each friend heard.
 When a field takes no cursor, the browser friend's folder gets `focus-..-no-cursor.json`: the last 300 moves of the focus on that page, with where each tap landed and who called `focus()` and `blur()`.
 `focus-..-worked.json` is the same from a time that went well after a picture.
-`only=paste` does just that part, `rounds` times, each on a freshly loaded page and taking turns to paste a picture, pick one from a file or add none; its table and `results.json` tell which kind failed.
+`only=paste` does just that part, `rounds` times, each on a freshly loaded page and taking turns to paste a picture, pick one from a file or add none, and each of these also after a reaction from the message menu; its table and `results.json` tell which kind failed.
 A try takes at least 20 s because of the server's limit on uploads, so up to 60 tries fit into the step's time.
 `only=first-click` clicks once while another window is the active one, and the same with the window under test active as the control.
 It does so in three small native windows (one whose view accepts the first mouse, one whose view refuses it, one that accepts it under a plain view), on three buttons of the app, and on "Stop sharing" with the shared window in front.
