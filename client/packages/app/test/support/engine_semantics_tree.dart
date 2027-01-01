@@ -124,7 +124,7 @@ class EngineSemanticsTree {
 
   /// Where a screen reader is told [id] is: `AXTree::RelativeToTreeBounds`,
   /// for which every node with children cuts off what is below it.
-  ui.Rect boundsOf(int id) {
+  ui.Rect boundsOf(int id, {bool clipped = true}) {
     var box = sent[id]![#rect] as ui.Rect;
     int? at = id;
     while (at != null) {
@@ -135,9 +135,23 @@ class EngineSemanticsTree {
       at = _parents[at];
       if (at == null) break;
       final container = sent[at]![#rect] as ui.Rect;
-      box = _clip(box.shift(container.topLeft), container);
+      box = box.shift(container.topLeft);
+      if (clipped) box = _clip(box, container);
     }
     return box;
+  }
+
+  /// What Windows answers a pointer with: the first child whose box, cut off
+  /// by nothing, holds the point (`flutter_platform_node_delegate_windows.cc`).
+  int at(ui.Offset point) {
+    var id = 0;
+    while (true) {
+      final under = children[id]!.where(
+        (child) => boundsOf(child, clipped: false).contains(point),
+      );
+      if (under.isEmpty) return id;
+      id = under.first;
+    }
   }
 
   ui.Rect _clip(ui.Rect box, ui.Rect container) {

@@ -8,11 +8,56 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_context_menu.dart';
+import 'package:slimm_app/src/features/messages/widgets/message_toolbar_anchor.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../features/messages/message_row_harness.dart';
 import '../support/engine_semantics_tree.dart';
 import '../support/repaired_semantics_binding.dart';
+
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 12; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+/// A list of messages whose first was hovered and left, which keeps its toolbar's overlay.
+Future<ScrollController> _hoverFirstRow(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(900, 700);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final hovered = ValueNotifier(false);
+  addTearDown(hovered.dispose);
+  final scroll = ScrollController();
+  addTearDown(scroll.dispose);
+
+  await tester.pumpWidget(
+    MaterialApp(
+      home: ListView(
+        controller: scroll,
+        children: [
+          for (var i = 1; i <= 20; i++)
+            ValueListenableBuilder(
+              valueListenable: hovered,
+              builder: (_, show, _) => MessageToolbarAnchor(
+                show: show && i == 1,
+                toolbar: const SizedBox(height: 32, child: Text('toolbar')),
+                child: Semantics(
+                  container: true,
+                  child: SizedBox(height: 60, child: Text('message $i')),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+  for (final show in [true, false]) {
+    hovered.value = show;
+    await _settle(tester);
+  }
+  return scroll;
+}
 
 void main() {
   final binding = RepairedBinding();
@@ -55,18 +100,12 @@ void main() {
           ),
         ),
       );
-      Future<void> settle() async {
-        for (var i = 0; i < 12; i++) {
-          await tester.pump(const Duration(milliseconds: 50));
-        }
-      }
-
       await tester.tapAt(
         click,
         buttons: kSecondaryButton,
         kind: PointerDeviceKind.mouse,
       );
-      await settle();
+      await _settle(tester);
 
       final owner = binding.renderViews.first.owner!.semanticsOwner!;
       int told(EngineSemanticsTree tree, String words) =>
@@ -98,9 +137,21 @@ void main() {
       expect(binding.engine.children, binding.stock.children);
       expect(binding.engine.refusals, isEmpty);
 
+      final anchor = binding.engine.children.keys.singleWhere(
+        (id) => binding.engine.children[id]!.any(
+          (child) => binding.engine.sent[child]![#traversalParent] == id,
+        ),
+      );
+      final open = binding.engine.boundsOf(anchor);
+      final row = binding.stock.boundsOf(anchor);
+      expect(open.expandToInclude(row), open);
+      expect(open.height, greaterThan(row.height));
+      expect(open.height, lessThan(700), reason: 'no more than the menu needs');
+
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await settle();
+      await _settle(tester);
       expect(find.text('Copy text'), findsNothing);
+      expect(binding.engine.boundsOf(anchor), binding.stock.boundsOf(anchor));
       for (final id in binding.engine.children.keys) {
         expect(owner.getSemanticsNode(id), isNotNull);
         for (final field in [#rect, #transform]) {
@@ -114,6 +165,73 @@ void main() {
       semantics.dispose();
     });
   }
+
+  testWidgets('a row that was hovered once keeps its own box', (tester) async {
+    await _hoverFirstRow(tester);
+    for (final id in binding.engine.children.keys) {
+      expect(
+        binding.engine.boundsOf(id, clipped: false),
+        binding.stock.boundsOf(id, clipped: false),
+        reason: 'node $id ${binding.engine.labels[id]}',
+      );
+    }
+  });
+
+  testWidgets('pointing at a message below a hovered one answers it', (
+    tester,
+  ) async {
+    await _hoverFirstRow(tester);
+    for (final i in [3, 5]) {
+      final point = tester.getCenter(find.text('message $i'));
+      expect(binding.engine.labels[binding.engine.at(point)], 'message $i');
+    }
+  });
+
+  testWidgets('an empty overlay adds no nodes to a scroll step', (
+    tester,
+  ) async {
+    final scroll = await _hoverFirstRow(tester);
+    binding.engine.sent.clear();
+    binding.stock.sent.clear();
+    scroll.jumpTo(30);
+    await _settle(tester);
+    expect(binding.engine.sent.keys, unorderedEquals(binding.stock.sent.keys));
+  });
+
+  testWidgets('an overlay that is one named node as large as the window', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final semantics = tester.ensureSemantics();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: AppOverlayPortal(
+            controller: OverlayPortalController()..show(),
+            overlayChildBuilder: (_) => Positioned.fill(
+              child: Semantics(
+                container: true,
+                label: 'everything',
+                child: const SizedBox.expand(),
+              ),
+            ),
+            child: const SizedBox(width: 100, height: 40),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final id = binding.engine.children.keys.singleWhere(
+      (id) => binding.engine.labels[id] == 'everything',
+    );
+    expect(binding.engine.boundsOf(id), const Rect.fromLTWH(0, 0, 900, 700));
+    semantics.dispose();
+  });
 
   testWidgets('a popover of a popover, each left of and above its anchor', (
     tester,

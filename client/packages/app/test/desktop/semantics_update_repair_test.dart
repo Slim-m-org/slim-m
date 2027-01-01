@@ -72,7 +72,12 @@ class _RenderReadAsOne extends RenderProxyBox {
 
 SemanticsNodeUpdate _node(List<int> children) => (
   children: Int32List.fromList(children),
-  place: (rect: Rect.zero, transform: Float64List(16), overlaid: false),
+  place: (
+    rect: Rect.zero,
+    transform: Float64List(16),
+    overlaid: false,
+    speaks: false,
+  ),
   send: (_, _, _, _) {},
 );
 

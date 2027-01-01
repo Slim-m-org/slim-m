@@ -66,7 +66,10 @@ The bridge marks every node with children as clipping them (`accessibility_bridg
 An `OverlayPortal`'s content (menu, submenu, toolbar, tooltip, popover) hangs under its anchor in that tree, so it was cut off at the message row.
 `lib/src/desktop/semantics_overlay_room.dart` widens the boxes above such content until they hold it, and takes the room back when it closes; no node moves, so the reading order is the framework's.
 While an overlay shows, a screen reader's frame around the anchor (and around the panes that do not already hold the overlay) is larger than what is drawn there.
-It adds nothing while no overlay shows, and measured about 10 µs an update at 400 nodes and 45 µs at 2400.
+Pointing beside an open menu, inside the widened box, answers the anchor's row rather than what is drawn there.
+A text field that anchors an overlay (the canvas note field's suggestions) is widened itself, and a Mac's native text field takes its frame from that node; left so, as the suggestions hang under it and would be cut off.
+Room is made only for nodes with words or actions, so an overlay that stays attached and empty (a hover toolbar after its first hover) changes nothing.
+With no overlay attached, or only empty ones, nothing extra is sent, though an attached one is still looked through on every update; with a menu open it measured about 10 µs an update at 400 nodes and 45 µs at 2400.
 Not yet confirmed on a Mac or on Windows: only against a model of the engine's rule (`test/support/engine_semantics_tree.dart`).
 *Remove it when* the engine no longer clips every parent's children (the TODO above `kClipsChildren`); the stock half of `test/desktop/semantics_overlay_room_test.dart` then fails.
 
