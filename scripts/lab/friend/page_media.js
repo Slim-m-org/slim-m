@@ -86,7 +86,7 @@
     process([input]) {
       const from = input[0];
       for (let i = 0; i < 128; i++) this.part[this.at++] = from ? Math.max(-1, Math.min(1, from[i])) * 32767 : 0;
-      if (this.at === this.part.length) { this.port.postMessage(this.part); this.at = 0; }
+      if (this.at === this.part.length) { this.port.postMessage({part: this.part, at: Date.now() / 1000}); this.at = 0; }
       return true;
     }
   });`;
@@ -94,14 +94,21 @@
   let tape = null, reels = null;
   const reel = name => {
     const node = new AudioWorkletNode(tape, 'lab-reel', {numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit'});
-    const kept = {node, parts: null, count: 0, start: Infinity, last: 0};
-    node.port.onmessage = ({data}) => {
+    const kept = {node, parts: null, count: 0, lost: 0, start: Infinity, last: 0};
+    node.port.onmessage = ({data: {part, at}}) => {
       if (!kept.parts) return;
-      kept.parts.push(data);
-      kept.count += data.length;
-      kept.last = Date.now() / 1000;
-      // Messages come late now and then but never early, so the earliest reckoning is the right one.
-      kept.start = Math.min(kept.start, kept.last - kept.count / RATE);
+      // A busy machine's sound clock stands still at times: silence in the gap keeps what follows at its own time.
+      const gap = Math.round((at - kept.start) * RATE) - kept.count - part.length;
+      if (gap > RATE / 4 && kept.count) {
+        kept.parts.push(new Int16Array(gap));
+        kept.count += gap;
+        kept.lost += gap;
+      }
+      kept.parts.push(part);
+      kept.count += part.length;
+      kept.last = at;
+      // The sound card takes several pieces at once now and then but never late ones early: the earliest reckoning is the right one.
+      kept.start = Math.min(kept.start, at - kept.count / RATE);
     };
     connect.call(node, tape.destination);
     return kept;
@@ -129,7 +136,8 @@
     },
     async record() {
       if (!tape) {
-        tape = new AudioContext({sampleRate: RATE});
+        // No sound card under the tape: its stalls are not the app's.
+        tape = new AudioContext({sampleRate: RATE, sinkId: {type: 'none'}});
         ours.add(tape);
         await tape.audioWorklet.addModule(URL.createObjectURL(new Blob([REEL], {type: 'text/javascript'})));
         reels = {ears: reel('ears'), mouth: reel('mouth')};
@@ -137,7 +145,7 @@
       }
       theMouth();
       await tape.resume();
-      for (const kept of Object.values(reels)) Object.assign(kept, {parts: [], count: 0, start: Infinity});
+      for (const kept of Object.values(reels)) Object.assign(kept, {parts: [], count: 0, lost: 0, start: Infinity});
       return tape.state;
     },
     async stop() {
@@ -146,7 +154,7 @@
         if (!kept.parts) continue;
         const whole = new Blob(kept.parts), read = new FileReader();
         await new Promise(done => { read.onload = done; read.readAsDataURL(whole); });
-        told[name] = {start: kept.start, missing: kept.last - kept.start - kept.count / RATE, data: read.result.split(',')[1] || ''};
+        told[name] = {start: kept.start, missing: kept.lost / RATE + kept.last - kept.start - kept.count / RATE, data: read.result.split(',')[1] || ''};
         kept.parts = null;
       }
       return told;

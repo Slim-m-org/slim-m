@@ -123,7 +123,7 @@ class Driver(Common):
         """Puts a picture on the clipboard and presses Ctrl+V."""
         data = base64.b64encode(Path(path).read_bytes()).decode()
         self.page.evaluate("""async d => navigator.clipboard.write([new ClipboardItem({'image/png': await (await fetch('data:image/png;base64,' + d)).blob()})])""", data)
-        self.page.keyboard.press("Control+V")
+        self.page.keyboard.press("ControlOrMeta+V")
 
     def copy(self, text):
         self.page.evaluate("t => navigator.clipboard.writeText(t)", text)

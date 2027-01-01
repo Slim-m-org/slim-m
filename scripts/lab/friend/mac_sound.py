@@ -9,6 +9,8 @@ import time
 RATE = 16000
 CHUNK = RATE * 2 // 50
 MOUTH, EARS = "BlackHole 2ch", "BlackHole 16ch"
+# sox keeps 4 times this for a device and throws away what does not fit: with 1024 the 16 channels had 1.3 ms.
+BUFFER = 262144
 
 
 class Recording:
@@ -16,7 +18,7 @@ class Recording:
 
     def __init__(self, device, path, command=None):
         self.path, self.start, self.count, self.last = path, None, 0, 0
-        command = command or ["sox", "-q", "--buffer", "1024", "-t", "coreaudio", device, "-t", "raw", "-r", str(RATE), "-e", "signed", "-b", "16", "-c", "1", "-", "remix", "1,2"]
+        command = command or ["sox", "-q", "--buffer", str(BUFFER), "-t", "coreaudio", device, "-t", "raw", "-r", str(RATE), "-e", "signed", "-b", "16", "-c", "1", "-", "remix", "1,2"]
         self.process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self.thread = threading.Thread(target=self._drain, daemon=True)
         self.thread.start()
