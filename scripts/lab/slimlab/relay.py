@@ -48,7 +48,9 @@ class Line:
     def stream(self, size, way):
         """When a piece of a TCP stream arrives: late when it was lost, but never missing."""
         self.passed[way] += size
-        again = RETRY_S if self.pick.random() * 100 < self.loss else 0.0
+        again = 0.0
+        if self.pick.random() * 100 < self.loss:
+            again, self.passed["lost"] = RETRY_S, self.passed["lost"] + 1
         return time.monotonic() + self._queue(size, way) + self._under_way() + again
 
     def packet(self, size, way):

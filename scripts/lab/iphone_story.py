@@ -112,7 +112,7 @@ def send_photo(friend, channel, code, caption):
     friend.tap(name="Photo library", role="button")
     friend.tap(name="Attach photo", timeout=30)  # The newest comes first.
     friend.find(name="Remove attachment", timeout=30)
-    friend.tap(name="Close photo strip", role="button")
+    # A tap on the field gives the strip's place back to the keyboard.
     friend.fill(name=f"Message #{channel}", role="field", text=caption)
     friend.tap(name="Send message", role="button")
 
@@ -153,9 +153,13 @@ class PhoneSteps(Steps):
 
     def pictures(self):
         """The page of the call with everybody's picture."""
+        self.leave_chat()
+        self.app.find(name="Leave call", role="button")
+
+    def leave_chat(self):
+        """The call's chat takes the place of the call's page and of the way back to the channels."""
         if "Back to call" in acts.names(self.app):
             self.app.tap(name="Back to call", role="button")
-        self.app.find(name="Leave call", role="button")
 
     def chat(self):
         """In a call people write in the call's own chat, which is another room than the text channel. On a phone it takes the place of the pictures."""
@@ -249,11 +253,13 @@ class PhoneSteps(Steps):
         """The browser shows its screen and the phone watches. The other way is tried too and only told: sending needs iOS to record the screen for an app."""
         self.pictures()
         self.web.tap(name="Share a screen", role="button")
-        self.app.tap(name=f"Watch {self.web.name}'s screen", timeout=20)
-        time.sleep(4)
-        told = self.seen(self.web)
-        self.app.look("watching")
-        self.web.tap(name="Stop sharing", role="button")
+        try:
+            self.app.tap(name=f"Watch {self.web.name}'s screen", timeout=20)
+            time.sleep(4)
+            told = self.seen(self.web)
+            self.app.look("watching")
+        finally:
+            with_care(self.web.tap, name="Stop sharing", role="button")
         time.sleep(2)
         if small := too_small(self.app.visible()):
             # Tapping the place a screen reader is told of would hit something else, so the phone's own share is not tried.
@@ -280,15 +286,21 @@ class PhoneSteps(Steps):
         """Other letter sizes, dark, and the phone on its side, in the call: its buttons stay, and nothing with a name leaves the screen."""
         self.pictures()
         told, good = {}, True
-        for title, what, how in [(size, "look_like", {"letters": size}) for size in LETTERS] + [(a, "look_like", {"appearance": a}) for a in ("dark", "light")] + [("on its side", "turn", {}), ("upright", "turn", {})]:
-            self.app.ask(what, **how)
-            time.sleep(3)
-            self.app.look(title.replace(" ", "-"))
-            items, screen = self.app.visible(), self.app.ask("view", quiet=True)["screen"]
-            outside = [i["name"][:40] for i in items if i["role"] == "button" and (i["x"] + i["w"] > screen["width"] + 2 or i["y"] + i["h"] > screen["height"] + 2 or min(i["x"], i["y"]) < -2)]
-            stays = any(i["name"] == "Leave call" for i in items)
-            told[title] = {"things": len(items), "buttons outside": outside[:5], "Leave call": stays}
-            good = good and stays and not outside
+        try:
+            for title, what, how in [(size, "look_like", {"letters": size}) for size in LETTERS] + [(a, "look_like", {"appearance": a}) for a in ("dark", "light")] + [("on its side", "turn", {}), ("upright", "turn", {})]:
+                self.app.ask(what, **how)
+                time.sleep(3)
+                self.app.look(title.replace(" ", "-"))
+                items, screen = self.app.visible(), self.app.ask("view", quiet=True)["screen"]
+                outside = [i["name"][:40] for i in items if i["role"] == "button" and (i["x"] + i["w"] > screen["width"] + 2 or i["y"] + i["h"] > screen["height"] + 2 or min(i["x"], i["y"]) < -2)]
+                stays = any(i["name"] == "Leave call" for i in items)
+                told[title] = {"things": len(items), "buttons outside": outside[:5], "Leave call": stays}
+                good = good and stays and not outside
+        except FriendError:
+            with_care(self.app.ask, "look_like", letters="large", appearance="light")
+            if self.app.ask("view", quiet=True)["screen"]["width"] > self.app.ask("view", quiet=True)["screen"]["height"]:
+                with_care(self.app.ask, "turn")
+            raise
         return {"ok": good, **told}
 
 

@@ -18,6 +18,7 @@ import iphone  # noqa: E402
 import iphone_story  # noqa: E402
 import ready  # noqa: E402
 from driver import NotSeen  # noqa: E402
+from slimlab import acts, relay  # noqa: E402
 from slimlab.friend import Friend  # noqa: E402
 
 
@@ -334,6 +335,27 @@ class Conclusion(unittest.TestCase):
                 with mock.patch.object(iphone_story, "play", play), mock.patch.object(iphone_story, "signal"), mock.patch.object(iphone_story, "summary"), mock.patch("builtins.print"), \
                         mock.patch.object(sys, "argv", ["story", folder, folder, str(place / "out")]):
                     self.assertEqual(iphone_story.main(), code)
+
+
+class Repairs(unittest.TestCase):
+    def test_after_a_failed_step_the_phone_app_is_started_anew(self):
+        friend = mock.Mock(phone=True)
+        acts.recover(friend)
+        self.assertEqual([mock.call("stop"), mock.call("start", within=300)], friend.ask.call_args_list)
+
+    def test_the_call_chat_is_left_before_asking_whether_the_app_is_in_the_call(self):
+        app, shows = mock.Mock(), ["Back to call"]
+        app.visible.side_effect = lambda: [{"name": name} for name in shows]
+        app.tap.side_effect = lambda **_: shows.__setitem__(0, "Leave call")
+        steps = iphone_story.PhoneSteps(mock.Mock(), app, mock.Mock())
+        self.assertTrue(steps.app_in_call())
+        app.tap.assert_called_once_with(name="Back to call", role="button")
+
+    def test_loss_on_a_stream_is_counted(self):
+        line = relay.Line()
+        line.loss = 100
+        line.stream(10, "up")
+        self.assertEqual(1, line.passed["lost"])
 
 
 if __name__ == "__main__":

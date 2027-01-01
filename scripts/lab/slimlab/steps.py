@@ -98,8 +98,16 @@ class Steps:
             friend.ask("record_stop")
         return media.report(self.story.recorder, [f.name for f in self.both], part, cut)
 
+    def leave_chat(self):
+        """Where a call's chat hides the call's own buttons, goes back to where they are."""
+
+    def app_in_call(self):
+        self.leave_chat()
+        return acts.in_call(self.app)
+
     def on_call(self):
         """Steps during a call can be played alone, too."""
+        self.leave_chat()
         for friend in self.both:
             if not acts.in_call(friend):
                 acts.join_call(friend)
@@ -179,22 +187,24 @@ class Steps:
         self.in_channel()
         text, own = self.line(), self.line()
         self.app.network("cut", how=how)
-        gone = time.time()
-        acts.write(self.web, "general", text)
-        time.sleep(max(0, GONE_S / 2 - (time.time() - gone)))
-        self.app.look("while-cut")
-        shown = acts.names(self.app)
-        if any(text in n for n in shown):
-            raise RuntimeError("the way was to be cut, but a message came through")
-        during = [n for n in shown if any(word in n.lower() for word in ("connect", "offline", "waiting", "trying"))][:5]
-        time.sleep(max(0, GONE_S - (time.time() - gone)))
-        self.app.network("back")
+        try:
+            gone = time.time()
+            acts.write(self.web, "general", text)
+            time.sleep(max(0, GONE_S / 2 - (time.time() - gone)))
+            self.app.look("while-cut")
+            shown = acts.names(self.app)
+            if any(text in n for n in shown):
+                raise RuntimeError("the way was to be cut, but a message came through")
+            during = [n for n in shown if any(word in n.lower() for word in ("connect", "offline", "waiting", "trying"))][:5]
+            time.sleep(max(0, GONE_S - (time.time() - gone)))
+        finally:
+            self.app.network("back")
         back = time.time()
         self.app.find(name=text, timeout=60)
         caught_up = round(time.time() - back, 1)
         acts.write(self.app, "general", own)
         self.web.find(name=own, timeout=max(20, self.arrive_s))
-        in_call = [acts.in_call(f) for f in self.both]
+        in_call = [self.app_in_call(), acts.in_call(self.web)]
         heard = self.talk("after-the-cut", 1)
         return {"ok": heard.pop("ok") and all(in_call), "how": how, "app said": during, "caught up after s": caught_up, "still in the call": in_call, **heard}
 
@@ -211,7 +221,7 @@ class Steps:
                 text = self.line()
                 sent = acts.write(self.web, "general", text)
                 self.app.find(name=text, timeout=30)
-                in_call = acts.in_call(self.app)
+                in_call = self.app_in_call()
                 moved = {key: now - before[key] for key, now in self.app.way.line.passed.items()}
                 if how.get("loss") and not moved["lost"]:
                     raise RuntimeError(f"the relay was to lose packets but lost none: {moved}")
@@ -229,7 +239,10 @@ class Steps:
         self.on_call()
         self.app.ask("background")
         time.sleep(2)
-        shown = self.app.ask("shown")
+        # The system may tell the app's new state seconds late.
+        end = time.time() + 10
+        while (shown := self.app.ask("shown")) and time.time() < end:
+            time.sleep(1)
         try:
             heard = self.talk("away", 1)
         finally:

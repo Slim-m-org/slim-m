@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 """What people do in slim-m, on every platform alike. Each act waits for what a person would wait for."""
+import contextlib
 import time
 
 from .friend import FriendError
@@ -101,8 +102,10 @@ def camera(friend, on):
 def recover(friend):
     """After a failed step: closes what lies open, so that the next steps are not spoiled."""
     if friend.phone:
-        if not friend.ask("shown"):  # Bringing it to the front costs a slow Mac half a minute.
-            friend.ask("foreground")
+        # A phone app has no one key that closes all; started anew it stands on a known screen.
+        with contextlib.suppress(FriendError):  # It may not be running.
+            friend.ask("stop")
+        friend.ask("start", within=300)
     else:
         friend.key(key="Escape")
 
