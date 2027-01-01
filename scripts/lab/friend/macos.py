@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
 from pathlib import Path
 
 import psutil
@@ -51,6 +52,7 @@ class Driver(Common):
         self.pid = self.app = self.pattern = self.native = None
         self.log, self.since, self.asked_at = self.folder / "app.log", time.time(), 0
         self.size = mac_api.enlarge(1280, 800)
+        self.refused_to = 0
 
     # The app's life.
     def do_start(self, width=None, height=None, fresh=True, path=None):
@@ -344,6 +346,16 @@ class Driver(Common):
 
     def do_record_stop(self):
         return self.sound.stop()
+
+    def do_refused(self):
+        """The semantics updates that the engine refused since the last question, by its words."""
+        text = self.log.read_text(errors="replace") if self.log.exists() else ""
+        begin = self.refused_to if self.refused_to <= len(text) else 0  # A new start may begin the file anew.
+        self.refused_to = len(text)
+        return dict(Counter(line.split("ui::AXTree, error: ")[1] for line in text[begin:].splitlines() if "ui::AXTree, error: " in line))
+
+    def do_pid(self):
+        return self.pid if self.do_alive() else None
 
     def do_log(self):
         """What the app wrote, and what macOS wrote down about it."""

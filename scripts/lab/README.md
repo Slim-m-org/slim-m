@@ -19,6 +19,8 @@ gh workflow run client-macos-ci.yml --ref lab/apple-mac -f rounds=3 -f steps=1-6
 gh workflow run client-macos-ci.yml --ref lab/apple-mac -f only=keys -f built_run=<an earlier run>
 gh workflow run client-macos-ci.yml --ref lab/apple-mac -f only=paste -f rounds=30 -f built_run=<an earlier run>
 gh workflow run client-macos-ci.yml --ref lab/apple-mac -f only=first-click -f rounds=5 -f built_run=<an earlier run>
+gh workflow run client-macos-ci.yml --ref lab/apple-mac-reader -f only=reader -f rounds=8 -f built_run=<an earlier run>
+gh workflow run client-macos-ci.yml --ref lab/apple-mac-reader -f only=reader-new -f rounds=8 -f built_run=<an earlier run>
 ```
 
 On any PC with Chrome, `espeak-ng` and the server's programs, two browsers play the same story, which tries the lab itself:
@@ -38,6 +40,9 @@ A try takes at least 20 s because of the server's limit on uploads, so up to 60 
 `only=first-click` clicks once while another window is the active one, and the same with the window under test active as the control.
 It does so in three small native windows (one whose view accepts the first mouse, one whose view refuses it, one that accepts it under a plain view), on three buttons of the app, and on "Stop sharing" with the shared window in front.
 Read the table, then `results.json`: "only on a second" means that the first click was swallowed, "not set up" that the window could not be made inactive.
+`only=reader` reads the whole tree without a pause for `rounds` minutes while pictures come, get opened and go and menus open and close.
+It counts crashes, updates of the tree that the engine refused (the cause, present from the first minute even when nothing crashes), and acts after which something was missing from the tree; any crash or refusal turns the run red.
+It takes the app out of `built_run`; `only=reader-new` builds the app from the branch and takes only the rest from there, so the two compare before and after.
 
 `OUT/private` holds the database and what is on its way, and is never uploaded.
 
@@ -50,6 +55,7 @@ Read the table, then `results.json`: "only on a second" means that the first cli
 | `mac_signup.py` | typing on our sign-up page and in bare Flutter forms, screen reader on and off (`only=signup`) |
 | `mac_paste.py` | the browser's message box after a picture, many times over (`only=paste`) |
 | `mac_first_click.py` | one click into a window that is not the active one: native windows, the app's buttons, "Stop sharing" (`only=first-click`) |
+| `mac_reader.py`, `friend/mac_reader.py` | the app while its tree is read without a pause (`only=reader`) |
 | `mac_probe.py` | what the helper can see and do on this Mac, tried before the story |
 | `slimlab/native.py` | the Space: server, LiveKit and web app as plain programs, on 127.0.0.1 only |
 | `slimlab/relay.py` | one friend's own way to the Space, which can be cut, slowed and made lossy |

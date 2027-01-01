@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+"""The reading run, against an app that lives, one that ends and one whose updates are refused."""
+import itertools
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(HERE))
+
+import mac_reader
+
+
+class App:
+    def __init__(self, ends_at=(), refused=None):
+        self.ends_at, self.words, self.count, self.starts = set(ends_at), refused or {}, 0, 0
+
+    def ask(self, what, quiet=False, **given):
+        if what == "alive":
+            self.count += 1
+            return self.count not in self.ends_at
+        return {"pid": 7, "refused": self.words}[what]
+
+    def start(self, fresh):
+        self.starts += 1
+
+    def key(self, key):
+        pass
+
+
+class Reading:
+    def __init__(self, pid, folder, number):
+        pass
+
+    def end(self):
+        return 500
+
+
+def watched(app, act=lambda: None, minutes=3):
+    ticks = itertools.count(0, 10)
+    with mock.patch.object(mac_reader, "rounds", lambda *_: (("a picture comes", act) for _ in itertools.count())), mock.patch.object(mac_reader.acts, "open_channel"):
+        return mac_reader.watch(app, None, None, None, minutes, clock=lambda: next(ticks), reader=Reading)
+
+
+class Watched(unittest.TestCase):
+    def test_an_app_that_lives_held(self):
+        text, held = mac_reader.verdict(watched(App()))
+        self.assertTrue(held, text)
+
+    def test_an_app_that_ends_is_started_again_and_counted(self):
+        app = App(ends_at=(2, 5))
+        told = watched(app)
+        self.assertEqual((len(told["crashes"]), app.starts, told["reads"]), (2, 2, 1500))
+        self.assertFalse(mac_reader.verdict(told)[1])
+
+    def test_a_refused_update_is_enough_to_fail(self):
+        told = watched(App(refused={"Nodes left pending by the update: 9": 1}))
+        self.assertIn("BROKE", mac_reader.verdict(told)[0])
+
+    def test_acts_that_never_worked_prove_nothing(self):
+        def fails():
+            raise mac_reader.FriendError("not seen")
+
+        text, held = mac_reader.verdict(watched(App(), fails))
+        self.assertFalse(held)
+        self.assertIn("too little was tried", text)
+
+    def test_an_app_that_does_not_come_back_still_has_its_table(self):
+        app = App(ends_at=(2,))
+        app.start = mock.Mock(side_effect=mac_reader.FriendError("no window"))
+        told = watched(app)
+        self.assertEqual((len(told["crashes"]), told["reads"], told["not started again"]), (1, 500, "no window"))
+        self.assertFalse(mac_reader.verdict(told)[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

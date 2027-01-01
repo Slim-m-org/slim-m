@@ -18,7 +18,7 @@ on:
         required: false
         default: '1'
       only:
-        description: keys plays just the key and menu sequences, signup just the sign-up fields, both with the app of built_run; paste tries the browser's message box after a picture, rounds times, with no Mac app; first-click clicks once into the Mac app while another window is the active one, rounds times each kind (at least 5).
+        description: keys plays just the key and menu sequences, signup just the sign-up fields, both with the app of built_run; paste tries the browser's message box after a picture, rounds times, with no Mac app; first-click clicks once into the Mac app while another window is the active one, rounds times each kind (at least 5); reader reads the Mac app's whole tree without a pause for rounds minutes (3 to 12) while pictures and menus come and go, reader-new does so with the app built anew from this branch.
         required: false
         default: ''
       built_run:
@@ -95,10 +95,13 @@ jobs:
           github-token: ${{ github.token }}
       - name: which parts are there already
         id: have
+        env:
+          ONLY: ${{ inputs.only }}
         run: |
           set -euo pipefail
           ls -la "$RUNNER_TEMP/parts"
           test -f "$RUNNER_TEMP/parts/web.tar"
+          if [ "$ONLY" = reader-new ]; then rm -f "$RUNNER_TEMP/parts/app-mac.tar"; fi
           for part in servers app-mac; do
             if [ -f "$RUNNER_TEMP/parts/$part.tar" ]; then echo "$part=yes"; else echo "$part=no"; fi
           done | tee -a "$GITHUB_OUTPUT"
@@ -228,6 +231,14 @@ jobs:
         run: |
           "$RUNNER_TEMP/venv/bin/python" -u scripts/lab/mac_first_click.py "$RUNNER_TEMP/built" "$RUNNER_TEMP/out/first-click" \
             --tries "$ROUNDS"
+      - name: the app while a screen reader reads it without a pause
+        if: startsWith(inputs.only, 'reader')
+        timeout-minutes: 20
+        env:
+          MINUTES: ${{ inputs.rounds }}
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -u scripts/lab/mac_reader.py "$RUNNER_TEMP/built" "$RUNNER_TEMP/out/reader" \
+            --minutes "$MINUTES"
       - name: the story
         if: inputs.only == ''
         timeout-minutes: 65
@@ -253,5 +264,6 @@ jobs:
             !${{ runner.temp }}/out/story/private
             !${{ runner.temp }}/out/paste/private
             !${{ runner.temp }}/out/first-click/private
+            !${{ runner.temp }}/out/reader/private
             !${{ runner.temp }}/out/private-signup
           retention-days: 7
