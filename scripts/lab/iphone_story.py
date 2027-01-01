@@ -154,7 +154,9 @@ class PhoneSteps(Steps):
     arrive_s, reaction_s = 60, 45  # A rented Mac with a simulator and a browser; the answer tells how long it really took.
 
     def pictures(self):
-        """The page of the call with everybody's picture."""
+        """The page of the call with everybody's picture. A failed step leaves the app started anew and out of the call."""
+        self.on_call()
+        acts.to_call(self.app)
         self.leave_chat()
         self.app.find(name="Leave call", role="button")
 
@@ -274,6 +276,7 @@ class PhoneSteps(Steps):
 
     def locked(self):
         """In the pocket: the screen is off and the call goes on."""
+        self.on_call()
         self.app.ask("lock")
         try:
             heard = self.talk("locked", 1)
