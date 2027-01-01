@@ -289,7 +289,7 @@ class BusyMac(unittest.TestCase):
         phone = Scrolls(hidden)
         with mock.patch.object(iphone.time, "sleep"):
             self.assertEqual(phone.do_reveal("Create account", "button"), 1)
-        self.assertEqual(phone.did, [("drag", 543, 343)])
+        self.assertEqual(phone.did, [("drag", 349.8, 149.8)])
 
     def test_without_a_keyboard_nothing_is_pushed(self):
         phone = Phone([TOP])

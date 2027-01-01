@@ -154,8 +154,9 @@ class Driver(Common):
             board = next(below(self.tree(), KEYBOARD), None)
             if not board:
                 return done
+            # The strip above the keys (passwords, suggestions) is not in this measure, and a drag that starts on it moves nothing.
             top = board[0]["y"]
-            self.do_drag(12, top - 40, 12, top - 240, speed=500)
+            self.do_drag(12, top * 0.6, 12, top * 0.6 - 200, speed=500)
             time.sleep(0.7)
         return drags
 
