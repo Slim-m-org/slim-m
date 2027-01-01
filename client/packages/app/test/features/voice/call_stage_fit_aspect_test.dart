@@ -55,15 +55,20 @@ Future<void> _pumpStage(WidgetTester tester, {required bool isLocal}) async {
 Rect _tile(WidgetTester tester) =>
     tester.getRect(find.byKey(const ValueKey('share:u1')));
 
+Future<void> _reportShape(WidgetTester tester, double aspect) async {
+  tester
+      .widget<VideoShapeScope>(
+        find.byWidgetPredicate((w) => w is VideoShapeScope),
+      )
+      .onShape(aspect);
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+}
+
 void main() {
   testWidgets('a share that reports 3.5:1 gets a 3.5:1 tile', (tester) async {
     await _pumpStage(tester, isLocal: false);
-    final scope = tester.widget<VideoShapeScope>(
-      find.byWidgetPredicate((w) => w is VideoShapeScope),
-    );
-    scope.onShape(3.5);
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    await _reportShape(tester, 3.5);
     final size = _tile(tester).size;
     expect(size.width / size.height, closeTo(3.5, 0.05));
   });
@@ -77,12 +82,7 @@ void main() {
     final paused = _tile(tester);
     expect(paused.width / paused.height, closeTo(2.5, 0.05));
 
-    final scope = tester.widget<VideoShapeScope>(
-      find.byWidgetPredicate((w) => w is VideoShapeScope),
-    );
-    scope.onShape(2.5);
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    await _reportShape(tester, 2.5);
     expect(_tile(tester), paused);
   });
 
