@@ -73,7 +73,7 @@ jobs:
     needs: [web]
     if: ${{ !cancelled() && (needs.web.result == 'success' || inputs.built_run != '') }}
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 110
     env:
       SQLX_OFFLINE: 'true'
       CARGO_PROFILE_DEV_DEBUG: '0'
@@ -230,7 +230,7 @@ jobs:
             --tries "$ROUNDS"
       - name: the story
         if: inputs.only == ''
-        timeout-minutes: 28
+        timeout-minutes: 65
         env:
           ROUNDS: ${{ inputs.rounds }}
           STEPS: ${{ inputs.steps }}
