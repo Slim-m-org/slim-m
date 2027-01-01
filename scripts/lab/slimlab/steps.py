@@ -214,7 +214,7 @@ class Steps:
         acts.write(self.app, "general", own)
         self.web.find(name=own, timeout=max(20, self.arrive_s))
         in_call = [self.app_in_call(), acts.in_call(self.web)]
-        heard = self.talk("after-the-cut", 1)
+        heard = self.talk("after-the-cut", 2)
         return {"ok": heard.pop("ok") and all(in_call), "how": how, "app said": during, "caught up after s": caught_up, "still in the call": in_call, **heard}
 
     def bad_line(self):
@@ -254,7 +254,7 @@ class Steps:
         while (shown := self.app.ask("shown")) and time.time() < end:
             time.sleep(1)
         try:
-            heard = self.talk("away", 1)
+            heard = self.talk("away", 2)
         finally:
             self.app.ask("foreground")
         self.app.find_any(names=["Leave call", "Back to the call"])

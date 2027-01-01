@@ -16,6 +16,7 @@ WORDS = "river candle seven marble garden wooden yellow thunder pocket window si
 KINDS = ["en+m3", "en+f2", "en+m7", "en+f4"]
 MAC_KINDS = ["Daniel", "Samantha", "Fred", "Karen"]
 HOP, FRAME, BANDS = 160, 400, 24
+CLEAR = 0.55  # The match a sentence needs to be clear; under it, it is looked for squeezed and at other rates.
 
 
 def say(path, seed, kind):
@@ -71,18 +72,43 @@ def by_pieces(clip, around, size=100, latest=400):
     return float(np.median(best))
 
 
-RATES = (0.89, 0.9, 0.91, 44100 / 48000, 48000 / 44100, 1.11)  # Lengths as shares of what was said; runs showed 0.89 to 0.92.
+SQUEEZED = np.arange(0.8, 0.9951, 0.005)  # Lengths as shares of what was said, here and below.
+RATES = (*np.arange(0.85, 0.981, 0.01), *np.arange(1.02, 1.151, 0.01), 44100 / 48000, 48000 / 44100)
+# Tried on recorded runs: a sentence squeezed or played wrong reaches 0.82 or more, a truly lost one stays under 0.4.
+FOUND, BETTER = 0.75, 0.08
 
 
-def off_rate(said, heard):
-    """The length, as a share of what was said, at which a poorly matching sentence is there after all; None when it is not."""
-    found = (0.6, None)
-    for long in RATES:
-        want = normal(spectrum(np.interp(np.arange(0, len(said), 1 / long), np.arange(len(said)), said)))
-        best = max(((want * normal(heard[i:i + len(want)])).mean() for i in range(len(heard) - len(want) + 1)), default=0)
-        if best > found[0]:
-            found = (float(best), round(long, 3))
-    return found[1]
+def scores(want, around):
+    """How well `want` matches at every place in `around`; empty when it does not fit."""
+    if len(around) < len(want):
+        return np.zeros(0)
+    windows = np.lib.stride_tricks.sliding_window_view(around, want.shape)[:, 0]
+    shape = np.log(windows + 1e-7)
+    shape = (shape - shape.mean(1, keepdims=True)) / (shape.std(1, keepdims=True) + 1e-3)
+    return (normal(want) * shape).mean((1, 2))
+
+
+def squeeze(spec, long):
+    """Shorter in time with every frame's tones as they were, which is what a call does to catch up."""
+    at = np.arange(0, len(spec) - 1, 1 / long)
+    return np.stack([np.interp(at, np.arange(len(spec)), band) for band in spec.T], 1)
+
+
+def resample(samples, long):
+    """Shorter or longer with the pitch moving along, which is what a wrong sample rate does."""
+    return spectrum(np.interp(np.arange(0, len(samples), 1 / long), np.arange(len(samples)), samples))
+
+
+def changed(samples, around, plain):
+    """("caught up" or "wrong rate", length share, its spectrum) for a sentence that matches much better that way than as it is; else None."""
+    ways = {"caught up": (SQUEEZED, lambda long, clip=spectrum(samples): squeeze(clip, long)), "wrong rate": (RATES, lambda long: resample(samples, long))}
+    best = (max(FOUND, plain + BETTER), None)
+    for way, (shares, made) in ways.items():
+        for long in shares:
+            want = made(long)
+            if (score := scores(want, around).max(initial=0)) > best[0]:
+                best = (float(score), (way, round(float(long), 3), want))
+    return best[1]
 
 
 def compare(mouth, ears, latest=4.0):
@@ -97,9 +123,12 @@ def compare(mouth, ears, latest=4.0):
         if len(around) <= len(clip):
             results.append({"t": said_at + begin, "long": end - begin, "heard": False, "why": "no recording"})
             continue
-        want = normal(clip)
-        scores = np.array([(want * normal(around[i:i + len(clip)])).mean() for i in range(len(around) - len(clip) + 1)])
-        best = int(scores.argmax())
+        found = scores(clip, around)
+        how = changed(said[int(begin * rate):int(end * rate)], around, found.max()) if found.max() < CLEAR else None
+        if how:
+            clip = how[2]  # Delay and gaps are measured where the sentence really is.
+            found = scores(clip, around)
+        best = int(found.argmax())
         got = around[best:best + len(clip)].sum(1)
         loud = clip.sum(1) > np.percentile(clip.sum(1), 90) * 0.02
         missing = loud & (got < max(np.percentile(got, 90) * 1e-4, 1e-6))
@@ -112,12 +141,11 @@ def compare(mouth, ears, latest=4.0):
                 run = 0
         gaps = [r for r in runs if r >= 60]
         pieces = by_pieces(clip, around)
-        results.append({"t": round(said_at + begin, 3), "long": round(end - begin, 2), "heard": bool(scores[best] > 0.45 or pieces > 0.6), "score": round(float(scores[best]), 3), "pieces": round(pieces, 2),
+        results.append({"t": round(said_at + begin, 3), "long": round(end - begin, 2), "heard": bool(how or found[best] > 0.45 or pieces > 0.6), "score": round(float(found[best]), 3), "pieces": round(pieces, 2),
                         "delay_ms": round((max(0, int(first * rate)) / rate + best * HOP / rate + heard_at - said_at - begin) * 1000),
                         "missing_ms": int(missing.sum() * 10), "gaps_ms": gaps, "level_db": round(float(10 * np.log10((got.mean() + 1e-12) / (clip.sum(1).mean() + 1e-12))), 1)})
-        # A wrong rate leaves the sentence whole and fools the match; the verdict stays, and this says what happened.
-        if scores[best] < 0.55 and (long := off_rate(said[int(begin * rate):int(end * rate)], around)):
-            results[-1]["length_share"] = long
+        if how:
+            results[-1].update({"faster_pct": round((1 / how[1] - 1) * 100)} if how[0] == "caught up" else {"wrong_rate": how[1]})
     return results
 
 

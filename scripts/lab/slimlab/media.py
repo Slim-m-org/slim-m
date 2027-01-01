@@ -65,17 +65,48 @@ def clip_heard(folder):
     return round(voices.by_pieces(voices.spectrum(clip[int(first * 16000) : int(last * 16000)]), voices.spectrum(ears), latest=1000), 2)
 
 
-def verdict(sentence, cut):
-    """clear, choppy or lost; `cut` when it was said while one of the two had no network."""
+BREAKS = ("after-the-cut", "bad-", "away", "locked")  # Parts said right after a break, where a call may speed up to catch up.
+FASTEST_PCT, DELAY_MS = 15, 800
+
+
+def verdict(sentence, cut, broke=False):
+    """clear, choppy, lost, fast or wrong rate; `cut` when it was said while one of the two had no network, `broke` when a break came just before."""
     begin, end = sentence["t"], sentence["t"] + sentence["long"]
     if cut and end > cut[0] and begin < (cut[1] or end):
         return "cut"
+    if "wrong_rate" in sentence:
+        return "wrong rate"
+    if "faster_pct" in sentence and not (broke and sentence["faster_pct"] <= FASTEST_PCT):
+        return "fast"
     if not sentence["heard"]:
         return "lost"
     return "choppy" if sentence["score"] < 0.55 or sentence["gaps_ms"] else "clear"
 
 
 SILENT_DB, LOUD = -80, 1000  # Of a recording with nothing in it, and of 32767 for what an app hands to its loudspeaker.
+
+
+def caught_up(sentences):
+    """What the report says about sentences that arrived changed."""
+    told = ""
+    if faster := [s["faster_pct"] for s in sentences if "faster_pct" in s]:
+        span = f"{min(faster)}" if min(faster) == max(faster) else f"{min(faster)} to {max(faster)}"
+        told += f"; {len(faster)} caught up, {span} % faster, pitch kept"
+        if fault := sum(s["verdict"] == "fast" for s in sentences):
+            told += f" ({fault} a fault: no break just before, or over {FASTEST_PCT} %)"
+    if wrong := [s["wrong_rate"] for s in sentences if "wrong_rate" in s]:
+        told += f"; {len(wrong)} wrong rate, pitch moved, in {min(wrong):.0%} of the time said"
+    return told
+
+
+def delay_after_break(sentences):
+    """Whether the delay went down again, and the words for it; one sentence cannot show that."""
+    delays = [s["delay_ms"] for s in sentences if s.get("heard")]
+    if len(sentences) < 2 or not delays:
+        return True, "; too few sentences to tell whether the delay goes down"
+    if delays[-1] < DELAY_MS:
+        return True, ""
+    return False, f"; the delay did not go down: the last sentence came after {delays[-1]} ms, {DELAY_MS} allowed"
 
 
 UNSAID = "nothing that was said is on the speaker's own recording, so nothing was measured"
@@ -97,21 +128,23 @@ def report(recorder, names, part, cut=None, handed=None):
     import voices
     table = voices.table(recorder.folder, names, part)
     missing = table.pop("recording_missing_s")
-    told, good = {}, True
+    told, good, broke = {}, True, part.startswith(BREAKS)
     for pair, sentences in table.items():
         for sentence in sentences:
-            sentence["verdict"] = verdict(sentence, cut)
+            sentence["verdict"] = verdict(sentence, cut, broke)
         listener = pair.split(">")[1]
         if handed and any(s["verdict"] == "lost" and s.get("level_db", 0) < SILENT_DB for s in sentences) and (gave := handed(listener)) is not None:
             unrecorded(sentences, gave)
         verdicts, delays = [s["verdict"] for s in sentences], [s["delay_ms"] for s in sentences if s.get("heard")]
-        good = good and bool(sentences) and "lost" not in verdicts
+        good = good and bool(sentences) and not {"lost", "fast", "wrong rate"} & set(verdicts)
         told[pair] = f"{len(delays)} of {len(sentences)} recognised, {verdicts.count('clear')} clear" + (f", after {min(delays)} to {max(delays)} ms" if delays else "")
         if levels := [s["handed_level"] for s in sentences if s["verdict"] == "unrecorded"]:
             told[pair] += (f"; {len(levels)} NOT recognised: the recording of this device holds no call sound, the only proof is that the app's WebRTC"
                            f" handed incoming sound to its loudspeaker (peak {max(levels)} of 32767)")
-        if shares := [s["length_share"] for s in sentences if "length_share" in s]:
-            told[pair] += f"; {len(shares)} arrived whole but {'fast' if min(shares) < 1 else 'slow'}, in {min(shares):.0%} of the time said"
+        told[pair] += caught_up(sentences)
+        if broke and sentences:
+            down, words = delay_after_break(sentences)
+            good, told[pair] = good and down, told[pair] + words
         if not sentences:
             told[pair] = UNSAID
     lacks = {who: gone for who, gone in missing.items() if max(gone.values(), default=0) > 0.3}

@@ -281,7 +281,7 @@ class PhoneSteps(Steps):
         self.on_call()
         self.app.ask("lock")
         try:
-            heard = self.talk("locked", 1)
+            heard = self.talk("locked", 2)
             stays = self.app.ask("locked")
         finally:
             self.app.ask("unlock")
