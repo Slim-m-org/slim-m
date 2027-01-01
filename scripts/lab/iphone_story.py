@@ -21,7 +21,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops
 
-from slimlab import acts
+from slimlab import acts, media
 from slimlab.friend import HELPERS, Friend, FriendError
 from slimlab.native import Space
 from slimlab.recorder import Recorder
@@ -380,6 +380,8 @@ def broke_off(given):
 def play(number, given):
     seed, wanted = given.seed + number - 1, given.steps
     recorder = Recorder(given.out / f"round-{number}", given.out / "private" / f"round-{number}", seed=seed, platform="iphone simulator")
+    # Made during a call, they keep the Mac so busy that the call itself falls seconds behind.
+    media.sentences(recorder, 6)
     story = Story(recorder, seed)
     given.told.append(story.steps)
     env = lambda name: {"FILES": str(recorder.folder / name)}
