@@ -3,12 +3,19 @@
 microphone of every app, what apps play goes into the other. Only this friend uses them; the browser friend has its own inside the page."""
 import json
 import subprocess
+import sys
 import threading
 import time
 
 RATE = 16000
 CHUNK = RATE * 2 // 50
 MOUTH, EARS = "BlackHole 2ch", "BlackHole 16ch"
+CHANNELS = {MOUTH: 2, EARS: 16}
+
+
+def mix(device):
+    """A sound of one channel need not land on the first two of a wide device, so all of them are listened to. Each at half, as two were before."""
+    return ["remix", "-m", ",".join(f"{channel}v0.5" for channel in range(1, CHANNELS.get(device, 2) + 1))]
 # sox keeps 4 times this for a device and throws away what does not fit: with 1024 the 16 channels had 1.3 ms.
 BUFFER = 262144
 
@@ -18,7 +25,7 @@ class Recording:
 
     def __init__(self, device, path, command=None):
         self.path, self.start, self.count, self.last = path, None, 0, 0
-        command = command or ["sox", "-q", "--buffer", str(BUFFER), "-t", "coreaudio", device, "-t", "raw", "-r", str(RATE), "-e", "signed", "-b", "16", "-c", "1", "-", "remix", "1,2"]
+        command = command or ["sox", "-q", "--buffer", str(BUFFER), "-t", "coreaudio", device, "-t", "raw", "-r", str(RATE), "-e", "signed", "-b", "16", "-c", "1", "-", *mix(device)]
         self.process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self.thread = threading.Thread(target=self._drain, daemon=True)
         self.thread.start()
@@ -39,13 +46,20 @@ class Recording:
         self.thread.join(5)
 
 
+def tell_failed(voices):
+    """A sentence that sox could not play looks like one nobody heard, so the log has to tell them apart."""
+    for voice in voices:
+        if voice.poll() not in (None, 0):
+            print(f"sox ended with {voice.returncode} instead of saying {voice.args[2]}", file=sys.stderr, flush=True)
+
+
 class Sound:
     def __init__(self):
         self.recordings, self.folder, self.voices = {}, None, []
 
     def say(self, path):
         self.voices = [v for v in self.voices if v.poll() is None]
-        self.voices.append(subprocess.Popen(["sox", "-q", path, "-t", "coreaudio", MOUTH, "gain", "-3"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        self.voices.append(subprocess.Popen(["sox", "-q", path, "-t", "coreaudio", MOUTH, "gain", "-3"], stdout=subprocess.DEVNULL))
         return time.time()
 
     def record(self, folder):
@@ -55,6 +69,7 @@ class Sound:
         self.recordings = {name: Recording(device, folder / f"{name}.s16") for name, device in (("ears", EARS), ("mouth", MOUTH))}
 
     def stop(self):
+        tell_failed(self.voices)
         facts = {"rate": RATE, "starts": {}, "missing_s": {}}
         for name, recording in self.recordings.items():
             recording.stop()

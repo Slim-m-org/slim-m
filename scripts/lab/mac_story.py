@@ -6,9 +6,13 @@
 BUILT holds slimm-server, livekit, web/, slimm_app.app and, for step 16, before/slim-m.app. `--platform web` plays the same story with two browsers, to try the lab itself.
 """
 import argparse
+import contextlib
 import json
+import os
 import random
 import shutil
+import socket
+import subprocess
 import sys
 import time
 import traceback
@@ -55,6 +59,21 @@ def first_space(story, recorder, built, env, platform):
                 shutil.copy(log, recorder.folder / f"first-{log.name}")
 
 
+@contextlib.contextmanager
+def short_computer_name(host=None, run=subprocess.run):
+    """The version before sends the computer's whole name at sign-up, and the server takes 64 characters; GitHub's Macs have longer ones."""
+    host = host or socket.gethostname()
+    if len(f"Mac - {host}") <= 64 or not os.environ.get("GITHUB_ACTIONS"):
+        yield False
+        return
+    rename = lambda name: run(["sudo", "-n", "scutil", "--set", "HostName", name], check=True, timeout=30)
+    rename("lab-mac")
+    try:
+        yield True
+    finally:
+        rename(host)
+
+
 def update(story, recorder, space, built, env):
     """Step 16: the version before is in use, the new one is put in its place, and the person goes on where they were."""
     place = recorder.private / "Applications/slim-m.app"
@@ -63,18 +82,19 @@ def update(story, recorder, space, built, env):
     host, old = story.friends[-1], Friend("eve", "macos", recorder, space.way(), 3, {**env, "LAB_APP": str(place)})
     try:
         acts.to_channels(host)
-        try:
-            acts.join(old, space.link(acts.invite(host), old.way), "lab-pass-eve-1")
-        except FriendError as error:
-            if "ended by itself" not in str(error):
-                raise
-            # Once or every time, and whether a window of the system was answered just before: the log alone told neither.
+        with short_computer_name() as renamed:
             try:
-                old.start(fresh=False)
-                second = "a second start stays"
-            except FriendError:
-                second = "a second start ends too"
-            raise FriendError(f"{error}; {second}; answered: {old.ask('around')['asked']}") from error
+                acts.join(old, space.link(acts.invite(host), old.way), "lab-pass-eve-1")
+            except FriendError as error:
+                if "ended by itself" not in str(error):
+                    raise
+                # Once or every time, and whether a window of the system was answered just before: the log alone told neither.
+                try:
+                    old.start(fresh=False)
+                    second = "a second start stays"
+                except FriendError:
+                    second = "a second start ends too"
+                raise FriendError(f"{error}; {second}; answered: {old.ask('around')['asked']}") from error
         had = old.ask("version")
         acts.open_channel(old)
         words = [f"{when} {random.Random(story.seed).randrange(10**6)}" for when in ("before", "after")]
@@ -92,7 +112,7 @@ def update(story, recorder, space, built, env):
         old.find(name=words[0], timeout=15)
         acts.write(old, "general", words[1])
         host.find(name=words[1], timeout=15)
-        return {"from": had, "to": new, "still signed in": True, "messages before and after": True, "asked by macOS": old.ask("around")["asked"]}
+        return {"from": had, "to": new, "still signed in": True, "messages before and after": True, "signed up under a shortened computer name": renamed, "asked by macOS": old.ask("around")["asked"]}
     finally:
         with_care(old.tree, "update")
         with_care(old.end)

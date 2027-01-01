@@ -36,7 +36,14 @@ def judge(looks, live=True):
     return {"picture": "frozen" if longest >= STILL else "moving", **told}
 
 
-CLIPS = {"plain": ("plain.wav", "audio/wav"), "Ogg with Vorbis": ("vorbis.ogg", "audio/ogg"), "Ogg with Opus": ("opus.ogg", "audio/ogg")}  # The same words in all three.
+CLIPS = {"plain": ("plain.wav", "audio/wav"), "Ogg with Vorbis": ("vorbis.ogg", "audio/ogg"), "Ogg with Opus": ("opus.ogg", "audio/ogg"),
+         "plain again": ("plain.wav", "audio/wav")}  # The same words in all; the last tells a first play from a kind of file.
+
+
+def clip_trouble(lines):
+    """What the app wrote about a clip it could not play, with the two lines after, where the reason stands."""
+    found = [at for at, line in enumerate(lines) if "A soundboard clip could not play" in line or "play_failed" in line]
+    return [line[-300:] for at in found[-4:] for line in lines[at : at + 3]]
 
 
 def clip_heard(folder):
@@ -64,6 +71,9 @@ def verdict(sentence, cut):
 
 
 SILENT_DB, LOUD = -80, 1000  # Of a recording with nothing in it, and of 32767 for what an app hands to its loudspeaker.
+
+
+UNSAID = "nothing that was said is on the speaker's own recording, so nothing was measured"
 
 
 def unrecorded(sentences, handed):
@@ -95,6 +105,8 @@ def report(recorder, names, part, cut=None, handed=None):
         if levels := [s["handed_level"] for s in sentences if s["verdict"] == "unrecorded"]:
             told[pair] += (f"; {len(levels)} NOT recognised: the recording of this device holds no call sound, the only proof is that the app's WebRTC"
                            f" handed incoming sound to its loudspeaker (peak {max(levels)} of 32767)")
+        if not sentences:
+            told[pair] = UNSAID
     lacks = {who: gone for who, gone in missing.items() if max(gone.values(), default=0) > 0.3}
     with (recorder.folder / "sound.jsonl").open("a") as out:
         out.write(json.dumps({"part": part, "recording_missing_s": missing, "pairs": table}) + "\n")
