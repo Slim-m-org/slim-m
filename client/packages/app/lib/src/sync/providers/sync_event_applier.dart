@@ -145,6 +145,8 @@ class SyncEventApplier {
           when movesOwnPermissions(event, api.session.tokens?.userId):
       case OwnerChanged()
           when movesOwnPermissions(event, api.session.tokens?.userId):
+      case JoinGateChanged(:final userId)
+          when userId == null || userId == api.session.tokens?.userId:
         // None say which channel (or category) changed, or who joined a group; a refresh finds it.
         await _channelRefresher.refreshAfterChange(
           api,

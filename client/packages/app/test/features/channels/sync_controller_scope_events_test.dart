@@ -189,6 +189,8 @@ void main() {
       'member.role_changed',
       const MemberRoleChanged(userId: 'irrelevant', roleId: 'irrelevant'),
     ),
+    // Accepting the rules is what opens every other channel.
+    ('join_gate.changed', const JoinGateChanged(userId: 'alice')),
   ]) {
     final (label, event) = trigger;
     test('$label refreshes the channel list, adding what is newly visible '

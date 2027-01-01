@@ -42,6 +42,8 @@ import '../../composer/widgets/composer_autofocus.dart';
 import '../../composer/widgets/composer_read_only_bar.dart';
 import '../../../permissions.dart';
 import '../providers/channel_permissions.dart';
+import '../../settings/providers/join_gate_providers.dart';
+import '../../settings/widgets/rules_composer_bar.dart';
 import '../../messages/widgets/message_selection_bar.dart';
 import '../../messages/widgets/reply_banner.dart';
 import '../../members/widgets/timeout_banner.dart';
@@ -230,7 +232,8 @@ class _ChannelComposerAreaState extends ConsumerState<ChannelComposerArea> {
     final wasReadOnly = _readOnly;
     // The banner above the shell already says why, so no bar takes the composer's place.
     final spaceReadOnly = ref.watch(readOnlySpaceProvider);
-    final readOnly = _readOnlyNow(channelId) || spaceReadOnly;
+    final mustAccept = ref.watch(rulesPending);
+    final readOnly = _readOnlyNow(channelId) || spaceReadOnly || mustAccept;
     if (readOnly) _refuseShare(channelId);
     if (readOnly && !wasReadOnly) _dropCaret();
     final composer = Composer(
@@ -299,6 +302,8 @@ class _ChannelComposerAreaState extends ConsumerState<ChannelComposerArea> {
               // No composer at all while read-only, so no drop or share can stage into it; the staging and the draft outlive it.
               child: spaceReadOnly
                   ? const SizedBox(height: AppSpacing.s16)
+                  : mustAccept
+                  ? const RulesComposerBar()
                   : (readOnly ? const ComposerReadOnlyBar() : composer),
             ),
           ),
