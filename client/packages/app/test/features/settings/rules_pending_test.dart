@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_app/src/features/settings/widgets/rules_gate_banner_host.dart';
 import 'package:slimm_app/src/permissions.dart';
+import 'package:slimm_design_system/design_system.dart';
 
 import '../../channel_history_harness.dart';
 
@@ -82,6 +83,10 @@ void main() {
     expect(find.text('Read the rules'), findsOneWidget);
     expect(find.text(_banner), findsNothing);
     expect(find.text(_readOnly), findsNothing);
+    expect(
+      tester.getCenter(find.byIcon(AppIcons.shield)).dy,
+      closeTo(tester.getCenter(find.text('Read the rules')).dy, 1),
+    );
     await _done(tester);
   });
 

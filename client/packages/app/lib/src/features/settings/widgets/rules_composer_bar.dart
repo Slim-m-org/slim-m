@@ -57,6 +57,7 @@ class _RulesComposerBarState extends ConsumerState<RulesComposerBar> {
         child: AppCallout(
           tone: AppCalloutTone.accent,
           icon: AppIcons.shield,
+          centred: true,
           child: Wrap(
             spacing: AppSpacing.s12,
             runSpacing: AppSpacing.s8,
