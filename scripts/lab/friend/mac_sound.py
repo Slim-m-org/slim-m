@@ -46,11 +46,12 @@ class Recording:
         self.thread.join(5)
 
 
-def tell_failed(voices):
+def settle(voices):
     """A sentence that sox could not play looks like one nobody heard, so the log has to tell them apart."""
     for voice in voices:
         if voice.poll() not in (None, 0):
             print(f"sox ended with {voice.returncode} instead of saying {voice.args[2]}", file=sys.stderr, flush=True)
+    return [voice for voice in voices if voice.poll() is None]
 
 
 class Sound:
@@ -58,7 +59,7 @@ class Sound:
         self.recordings, self.folder, self.voices = {}, None, []
 
     def say(self, path):
-        self.voices = [v for v in self.voices if v.poll() is None]
+        self.voices = settle(self.voices)
         self.voices.append(subprocess.Popen(["sox", "-q", path, "-t", "coreaudio", MOUTH, "gain", "-3"], stdout=subprocess.DEVNULL))
         return time.time()
 
@@ -69,7 +70,7 @@ class Sound:
         self.recordings = {name: Recording(device, folder / f"{name}.s16") for name, device in (("ears", EARS), ("mouth", MOUTH))}
 
     def stop(self):
-        tell_failed(self.voices)
+        self.voices = settle(self.voices)
         facts = {"rate": RATE, "starts": {}, "missing_s": {}}
         for name, recording in self.recordings.items():
             recording.stop()
