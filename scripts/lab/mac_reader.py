@@ -63,6 +63,18 @@ class Messages:
                 self._ask("DELETE", f"/messages/{message['id']}")
 
 
+def settle(friend, tries=3):
+    """Into the channel. The tree can already be broken here, so a try that fails tells what was in it and what the engine refused."""
+    for left in reversed(range(tries)):
+        try:
+            return acts.open_channel(friend)
+        except FriendError as error:
+            print(json.dumps({"no channel yet": str(error)[:200], "refused": friend.ask("refused", quiet=True), "in the tree": acts.names(friend)[:60]}), flush=True)
+            if not left:
+                raise
+            friend.key(key="Escape")
+
+
 def in_tree(friend, name, role=None):
     friend.find(name=name, role=role, by="tree", timeout=8)
 
@@ -140,7 +152,7 @@ def watch(cas, dee, messages, folder, minutes, clock=time.monotonic, reader=Read
             life += 1
             try:
                 cas.start(fresh=False)
-                acts.open_channel(cas)
+                settle(cas)
             except FriendError as error:
                 told["not started again"] = str(error)[:300]
                 reading = None
@@ -173,7 +185,7 @@ def play(given, recorder):
         try:
             acts.found_space(dee, PASSWORD)
             acts.join(cas, space.link(acts.invite(dee), cas.way), "lab-pass-cas-1")
-            acts.open_channel(cas)
+            settle(cas)
             acts.open_channel(dee)
             return watch(cas, dee, Messages(dee.way.url), recorder.folder, given.minutes)
         finally:

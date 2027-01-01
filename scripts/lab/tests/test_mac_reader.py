@@ -43,6 +43,17 @@ def watched(app, act=lambda: None, minutes=3):
         return mac_reader.watch(app, None, None, None, minutes, clock=lambda: next(ticks), reader=Reading)
 
 
+class Settled(unittest.TestCase):
+    def test_a_channel_that_opens_late_is_tried_again_and_one_that_never_does_fails(self):
+        missed = mac_reader.FriendError("not seen")
+        with mock.patch.object(mac_reader.acts, "names", return_value=["general"]), mock.patch.object(mac_reader.acts, "open_channel", side_effect=[missed, None]) as opened:
+            mac_reader.settle(App())
+            self.assertEqual(opened.call_count, 2)
+            opened.side_effect = missed
+            with self.assertRaises(mac_reader.FriendError):
+                mac_reader.settle(App())
+
+
 class Watched(unittest.TestCase):
     def test_an_app_that_lives_held(self):
         text, held = mac_reader.verdict(watched(App()))
