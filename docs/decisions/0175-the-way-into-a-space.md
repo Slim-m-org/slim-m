@@ -24,7 +24,8 @@ At a first contact:
 - A refused password, or "Forgot password?", first names the likely reason and offers creating an account. Resetting stays one press away.
 - A password typed to sign in is emptied when the form turns into the one for creating an account, so the password of another Space is not sent to this one as a new one.
 
-With exactly one other Space signed in, its profile is chosen already under "Join as", with its username filled in.
+With exactly one other Space signed in, its profile is chosen already in the "Start from" field, with its username filled in.
+That field is one dropdown (desktop-vs-mobile rule 2) offering "New profile" first and then one row for each Space, so the choices never stand open on the page.
 The way on under a refused password is then worded "Join as" too.
 On the first screen "Join as" is the second button, not the main one: the main button belongs to the two fields above it (decision 0130), so joining as the same person is not the first offer there.
 With several, or a name the app does not hold, nothing is chosen.
