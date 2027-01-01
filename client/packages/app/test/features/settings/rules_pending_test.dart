@@ -83,6 +83,16 @@ void main() {
     expect(find.text('Read the rules'), findsOneWidget);
     expect(find.text(_banner), findsNothing);
     expect(find.text(_readOnly), findsNothing);
+    await _done(tester);
+  });
+
+  testWidgets('the shield sits level with the button on one row', (
+    tester,
+  ) async {
+    await _mount(tester, _Gate());
+    tester.view.physicalSize = const Size(1200, 700);
+    await flush(tester);
+
     expect(
       tester.getCenter(find.byIcon(AppIcons.shield)).dy,
       closeTo(tester.getCenter(find.text('Read the rules')).dy, 1),
