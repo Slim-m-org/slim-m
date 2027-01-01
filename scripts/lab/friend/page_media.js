@@ -91,7 +91,8 @@
   let taping = null;
   const sources = new Map();
   const follow = (key, name, track, level) => {
-    if (sources.has(key)) return;
+    // A track of someone who left stays ended in the page, and a reader for it cannot be made.
+    if (sources.has(key) || track.readyState === 'ended') return;
     const reader = new MediaStreamTrackProcessor({track, maxBufferSize: 6000}).readable.getReader();
     // `first` and `start` are the track's own time and the wall time of its first sample.
     const source = {name, track, reader, parts: [], first: null, start: Infinity, end: 0, lost: 0};
