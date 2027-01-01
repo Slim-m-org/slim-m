@@ -22,6 +22,7 @@ pub(crate) async fn export_calls(c: &mut Contract, root: &str) {
         )
         .await;
     let id = text(&started, "id");
+    space_list_calls(c, root).await;
     wait_until_ready(c, root, &id).await;
     c.get("listExports", "/exports", root).await;
     c.get("downloadExport", &format!("/exports/{id}/download"), root)
@@ -65,4 +66,19 @@ async fn wait_until_ready(c: &mut Contract, root: &str, id: &str) {
         }
     }
     panic!("the member export never finished");
+}
+
+/// The sealed list of Spaces, which the archive above has a file for.
+async fn space_list_calls(c: &mut Contract, root: &str) {
+    c.get("getSpaceList", "/me/space-list", root).await;
+    let proof = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
+    let body = json!({ "sealed": "bG9ja2Vk", "proof": proof, "password": PASSWORD });
+    c.json("putSpaceList", "PUT", "/me/space-list", root, body)
+        .await;
+    c.get("getSpaceList", "/me/space-list", root).await;
+    let body = json!({ "proof": proof });
+    c.json("openSpaceList", "POST", "/me/space-list/open", root, body)
+        .await;
+    c.bare("deleteSpaceList", "DELETE", "/me/space-list", root)
+        .await;
 }

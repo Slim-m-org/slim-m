@@ -250,7 +250,7 @@ impl Logging {
 
     /// Says once a minute how many lines the throttle or a full queue dropped.
     pub fn spawn_drop_report(&'static self) {
-        tokio::spawn(async move {
+        crate::blocking::detached(async move {
             let mut every = tokio::time::interval(Duration::from_secs(60));
             loop {
                 every.tick().await;

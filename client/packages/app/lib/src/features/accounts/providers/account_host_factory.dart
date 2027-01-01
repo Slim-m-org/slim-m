@@ -30,6 +30,7 @@ import '../../../push/providers/push_channel_providers.dart';
 import '../../modules/providers/web_app_host.dart';
 import '../../video/providers/native_video_host.dart';
 import '../../video/providers/video_host_capability.dart';
+import '../../space_list/providers/space_list_providers.dart';
 import '../../voice/providers/shortcut_overrides.dart';
 import 'account_databases.dart';
 import 'account_host.dart';
@@ -59,6 +60,8 @@ AccountHost createAccountHost(DesktopWindowShell shell, Uri official) {
   final linkPreviewCache = createLinkPreviewCache();
   final accounts = AccountStore(keyStore);
   late final AccountHost host;
+  // One for every account, as it is the list of all of them.
+  late final spaceList = createSpaceListKeeper(keyStore, host, official);
   // The error hooks are global, so one router hands each record to its own account's log.
   final debugLogs = DebugLogRouter(
     onScreenOrigin: () => host.active?.account?.origin,
@@ -121,6 +124,7 @@ AccountHost createAccountHost(DesktopWindowShell shell, Uri official) {
         keyStoreProvider.overrideWithValue(keyStore),
         accountSlotProvider.overrideWithValue(slot),
         accountHostProvider.overrideWith((ref) => host),
+        spaceListKeeperProvider.overrideWith((ref) => spaceList),
         callStartYieldsProvider.overrideWithValue(callStartYields),
         callKeybindsStoreProvider.overrideWithValue(callKeybinds),
         appLockControllerProvider.overrideWith((ref) => appLock),

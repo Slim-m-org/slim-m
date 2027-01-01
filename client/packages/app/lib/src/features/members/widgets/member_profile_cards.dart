@@ -191,22 +191,6 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
     final canMessage = widget.actions.contains(ParticipantAction.message);
     final canCall = widget.actions.contains(ParticipantAction.call);
     if (!canMessage && hasNote && more.isEmpty) return const SizedBox.shrink();
-    final message = canMessage
-        ? ProfileTouchTarget(
-            child: AppButton(
-              label: 'Message',
-              icon: AppIcons.chat,
-              variant: AppButtonVariant.primary,
-              full: true,
-              onPressed: () {
-                widget.memberPaneScaffold?.closeEndDrawer();
-                widget.run(
-                  (container) => messageMember(widget.host, container, profile),
-                );
-              },
-            ),
-          )
-        : null;
     final icons = [
       if (canCall)
         ProfileSquareButton(
@@ -229,26 +213,66 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
         ),
       if (more.isNotEmpty) _moreButton(more),
     ];
-    final large = profileTextIsLarge(context);
     return Padding(
       padding: memberCardActionInset(context),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.s8,
-        children: [
-          if (large) ?message,
-          if (!large || icons.isNotEmpty)
-            Row(
-              spacing: AppSpacing.s8,
-              children: [
-                if (!large && message != null) Expanded(child: message),
-                ...icons,
-              ],
-            ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final beside =
+              box.maxWidth -
+              icons.length *
+                  (ProfileSquareButton.extentOf(context) + AppSpacing.s8);
+          double needed({required bool icon}) => AppButton.widthOf(
+            context,
+            _messageLabel,
+            variant: AppButtonVariant.primary,
+            leading: icon,
+          );
+          // The word is never cut: the picture gives way first, then the button takes a row of its own.
+          final alone =
+              profileTextIsLarge(context) || beside < needed(icon: false);
+          final message = canMessage
+              ? _messageButton(
+                  profile,
+                  icon: alone || beside >= needed(icon: true),
+                )
+              : null;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpacing.s8,
+            children: [
+              if (alone) ?message,
+              if (!alone || icons.isNotEmpty)
+                Row(
+                  spacing: AppSpacing.s8,
+                  children: [
+                    if (!alone && message != null) Expanded(child: message),
+                    ...icons,
+                  ],
+                ),
+            ],
+          );
+        },
       ),
     );
   }
+
+  static const _messageLabel = 'Message';
+
+  Widget _messageButton(api.UserProfile profile, {required bool icon}) =>
+      ProfileTouchTarget(
+        child: AppButton(
+          label: _messageLabel,
+          icon: icon ? AppIcons.chat : null,
+          variant: AppButtonVariant.primary,
+          full: true,
+          onPressed: () {
+            widget.memberPaneScaffold?.closeEndDrawer();
+            widget.run(
+              (container) => messageMember(widget.host, container, profile),
+            );
+          },
+        ),
+      );
 
   Widget _moreButton(List<ProfileAct> acts) {
     final inSheet = memberCardIsSheet(context);

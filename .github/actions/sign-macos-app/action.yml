@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+name: sign-macos-app
+description: Signs a built Mac app with the Developer ID certificate and has Apple notarize it.
+inputs:
+  app:
+    description: The .app to sign in place.
+    required: true
+  certificate_p12:
+    description: The Developer ID Application certificate with its key, base64. Empty leaves the app as it was built.
+    required: false
+  certificate_password:
+    required: false
+  api_key_id:
+    required: false
+  api_issuer_id:
+    required: false
+  api_private_key:
+    required: false
+runs:
+  using: composite
+  steps:
+    - name: sign and notarize
+      shell: "bash -e {0}"
+      env:
+        APP: ${{ inputs.app }}
+        CERTIFICATE_P12: ${{ inputs.certificate_p12 }}
+        CERTIFICATE_PASSWORD: ${{ inputs.certificate_password }}
+        API_KEY_ID: ${{ inputs.api_key_id }}
+        API_ISSUER_ID: ${{ inputs.api_issuer_id }}
+        API_PRIVATE_KEY: ${{ inputs.api_private_key }}
+      run: bash scripts/sign-macos-app.sh "$APP" client/packages/app/macos/Runner/Release.entitlements

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! When a member's avatar and banner were last set or cleared. The bytes themselves belong to
+//! When a member's avatar, banner and call tile picture were last set or cleared. The bytes themselves belong to
 //! `Media`; only the version a reader sees is kept here.
 
 use crate::ids::UserId;
@@ -66,12 +66,7 @@ impl Store {
         Ok(affected == 1)
     }
 
-    /// Clears the caller's banner so the profile colour shows again; the file is removed by the caller.
-    pub async fn clear_banner(&self, user_id: UserId) -> anyhow::Result<Option<User>> {
-        let turn = self.turn().await?;
-        self.clear_banner_in(turn, user_id).await
-    }
-
+    /// Clears a banner so the profile colour shows again; the file is removed by the caller.
     pub async fn clear_banner_in(
         &self,
         Turn { mut tx, .. }: Turn,
@@ -79,6 +74,62 @@ impl Store {
     ) -> anyhow::Result<Option<User>> {
         let affected = sqlx::query!(
             "UPDATE users SET banner_updated_at = NULL WHERE id = ? AND deleted_at IS NULL",
+            user_id
+        )
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        tx.commit().await?;
+        if affected == 0 {
+            return Ok(None);
+        }
+        self.user_profile(user_id).await
+    }
+
+    /// Stamps the call tile's own picture after its bytes are written, as for a banner, and puts it on the tile.
+    pub async fn set_call_tile_picture_updated(
+        &self,
+        user_id: UserId,
+    ) -> anyhow::Result<Option<User>> {
+        let mut turn = self.turn().await?;
+        if !self.stamp_call_tile_picture(&mut turn, user_id).await? {
+            return Ok(None);
+        }
+        turn.commit().await?;
+        self.user_profile(user_id).await
+    }
+
+    /// [`Store::stamp_banner`] for the call tile's own picture, which the tile stands on from then
+    /// on: nobody sends one for a tile that is to show something else.
+    pub async fn stamp_call_tile_picture(
+        &self,
+        turn: &mut Turn,
+        user_id: UserId,
+    ) -> anyhow::Result<bool> {
+        let now = crate::store::now_ms();
+        let affected = sqlx::query!(
+            "UPDATE users SET call_tile_picture_updated_at = ?, call_tile_picture_chosen = 1,
+                 call_tile = 'banner'
+             WHERE id = ? AND deleted_at IS NULL",
+            now,
+            user_id
+        )
+        .execute(&mut *turn.tx)
+        .await?
+        .rows_affected();
+        Ok(affected == 1)
+    }
+
+    /// Takes the call tile's own picture away. A tile that stood on it is the banner again, and
+    /// one that is a colour or plain stays that.
+    pub async fn clear_call_tile_picture_in(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        user_id: UserId,
+    ) -> anyhow::Result<Option<User>> {
+        let affected = sqlx::query!(
+            "UPDATE users SET call_tile_picture_updated_at = NULL, call_tile_picture_chosen = 0
+             WHERE id = ? AND deleted_at IS NULL",
             user_id
         )
         .execute(&mut *tx)

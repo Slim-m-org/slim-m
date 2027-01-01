@@ -72,16 +72,19 @@ import 'canvas_typing.dart';
 import '../../members/providers/member_presence.dart' show membersProvider;
 import '../../members/providers/mention_names.dart' show mentionNamesProvider;
 import '../../channels/providers/channel_permissions.dart';
+import '../providers/canvas_join_hold.dart';
 import '../../channels/providers/threads.dart'
     show closeDockedThread, dockedThreadBeside, dockedThreadsProvider;
 import '../../../providers/server_info.dart';
 import '../../../providers/providers.dart';
+import '../../voice/providers/own_share_preview.dart';
 import '../../voice/providers/share_watch.dart';
 import '../../voice/providers/video_interest_relay.dart';
 import '../../voice/providers/voice_controller.dart';
 import '../../voice/providers/voice_elsewhere.dart'
     show voiceRejoinRequestProvider;
 import '../../voice/providers/voice_flags.dart';
+import '../../voice/widgets/own_share_panel.dart';
 import '../../voice/widgets/participant_call_menu.dart';
 import '../../voice/widgets/unwatched_feed.dart';
 import 'canvas_activity_log.dart';
@@ -377,7 +380,9 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
           document: _document,
           onClear: _onClear,
           scopedClear: partialClear ? _scopedClear : null,
-          onAddImageFile: () => unawaited(_pickImageFile()),
+          onAddImageFile: ref.watch(mayAttachFilesProvider(widget.channelId))
+              ? () => unawaited(_pickImageFile())
+              : null,
           onRecenter: _onRecenter,
           onBringIntoBoard: () => unawaited(_onBringIntoBoard()),
           error: engineState.error,
@@ -468,16 +473,14 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
           toolsHidden: ref.watch(canvasToolsHiddenProvider),
           onToggleToolsHidden: _onToggleToolsHidden,
           readOnly: spectating,
-          callError: joinHold?.message ?? _callFailure(voiceFlags),
+          callError: joinHold ?? _callFailure(voiceFlags),
           onRetryCall: _callFailure(voiceFlags) != null && voiceFlags.retryable
               ? () => unawaited(joinCanvasCall(context, ref, widget.channelId))
               : null,
           callRetrying: joinBusy,
-          onDismissCall: () =>
-              ref
-                      .read(canvasJoinHoldProvider(widget.channelId).notifier)
-                      .state =
-                  null,
+          onDismissCall: () => ref
+              .read(canvasJoinHoldProvider(widget.channelId).notifier)
+              .clear(),
           callDock: callDockDataFor(
             ref.watch(voiceFlagsProvider),
             ref.read(voiceControllerProvider.notifier),

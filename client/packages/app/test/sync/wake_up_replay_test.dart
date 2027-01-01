@@ -8,6 +8,7 @@ import 'package:slimm_app/src/features/voice/providers/join_when_back.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
+import 'package:slimm_app/src/routing/call_press.dart';
 import 'package:slimm_app/src/routing/routes.dart';
 
 import '../support/wake_up_phone.dart';
@@ -36,7 +37,7 @@ void main() {
     final server = WakeUpServer(voiceChannels: 12);
     final phone = await launchWakeUpPhone(tester, server);
     await phone.untilLive();
-    phone.router.go(Routes.channel('voice-3'));
+    phone.router.go(Routes.channel('voice-3'), extra: CallPress());
     await phone.pass(const Duration(seconds: 3));
 
     _expectNoVoiceError(tester);
@@ -113,7 +114,7 @@ void main() {
     await phone.pass(const Duration(seconds: 10));
     server.spendReads();
     server.served.clear();
-    phone.router.go(Routes.channel('voice-1'));
+    phone.router.go(Routes.channel('voice-1'), extra: CallPress());
     for (var i = 0; i < 100; i++) {
       await phone.pass(const Duration(milliseconds: 100));
       _expectNoHold(tester);

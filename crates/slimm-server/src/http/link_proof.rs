@@ -80,6 +80,8 @@ pub(super) struct CallbackQuery {
     /// In place of a code: what the host of this server says about who came, and its proof.
     pub who: Option<String>,
     pub proof: Option<String>,
+    /// The proof of a host that is on the line, the only one that counts there.
+    pub host_proof: Option<String>,
 }
 
 /// What the browser tab shows when there is nothing to hand back. Fixed text
@@ -125,7 +127,7 @@ where
     if query.error.is_some() {
         return Ok(page(
             StatusCode::OK,
-            "Linking was cancelled. You can close this tab.",
+            "Linking was canceled. You can close this tab.",
         ));
     }
     let Some(code) = query

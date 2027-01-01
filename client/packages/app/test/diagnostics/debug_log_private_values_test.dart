@@ -2,6 +2,8 @@
 /// Values an error carries with it stay out of the log and the report.
 library;
 
+import 'dart:convert';
+
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -120,5 +122,49 @@ void main() {
       '"detail":null,"context":{},"count":1}]',
     );
     expect(saved.single.message, 'FormatException: Unexpected character');
+  });
+
+  test('an older saved entry loses the device names and ids it held', () {
+    const zz = "zzAnna's AirPods";
+    final lines = {
+      'Audio devices (join): mic "$zz", follows system default; speaker "$zz"':
+          'Audio devices',
+      'Microphones: $zz | Desk mic': 'Microphones',
+      'Switching microphone to $zz for this call only': 'Switching microphone',
+      'Could not reopen the microphone on $zz': 'Could not',
+      'Microphone $zz is not capturing either': 'Microphone',
+      'Microphone fallback to $zz could not be verified': 'Microphone fallback',
+      'Microphone fallback worked: $zz': 'Microphone fallback',
+      'voice-ns: capture options device={zz-0.0.1}.{zz} webrtc_ns=on aec=on':
+          'webrtc_ns=on aec=on',
+      'Windows mic effects: {zz-guid} enhancements=on apos=0':
+          'Windows mic effects',
+    };
+    lines.forEach((line, kept) {
+      final entry = {
+        'v': 2,
+        'at': '2026-12-01T10:00:00.000',
+        'level': 'info',
+        'tag': 'voice',
+        'message': line,
+        'detail': null,
+        'context': <String, Object?>{},
+        'count': 1,
+      };
+      final saved = decodeEvents(jsonEncode([entry])).single;
+      expect(saved.message, isNot(contains('zz')), reason: line);
+      expect(saved.message, contains(kept), reason: line);
+      final again = decodeEvents(encodeEvents([saved])).single;
+      expect(again.message, saved.message);
+    });
+    // What this version writes is already without names.
+    const now = 'Microphones: AirPods | unnamed';
+    final event = DiagnosticEvent(
+      at: DateTime(2026),
+      level: LogLevel.info,
+      source: 'voice',
+      message: now,
+    );
+    expect(decodeEvents(encodeEvents([event])).single.message, now);
   });
 }

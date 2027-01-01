@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../routing/routes.dart';
+import '../../../routing/space_panes.dart';
 import '../../../widgets/banner_host_layout.dart';
 import '../../../widgets/shell_callout.dart';
 import '../providers/move_server_news.dart';
@@ -55,7 +56,14 @@ class _NewsBanner extends StatelessWidget {
     actionLabel: news.isGood ? 'Next steps' : 'See why',
     onAction: () {
       _saw(context);
-      unawaited(context.push(Routes.adminMoveServer));
+      unawaited(
+        context.push(
+          Routes.spaceSettingsPane(
+            SpacePane.importExport,
+            page: SpaceSubPage.import,
+          ),
+        ),
+      );
     },
     onDismiss: () => _saw(context),
   );

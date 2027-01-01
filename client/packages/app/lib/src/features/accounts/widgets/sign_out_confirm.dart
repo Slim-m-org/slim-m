@@ -9,7 +9,11 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/providers.dart';
 import '../../../widgets/confirm_dialog.dart';
+import '../../space_list/providers/space_list_providers.dart';
+import '../../space_list/widgets/remove_space_question.dart';
 import '../providers/account_services.dart' show ProviderReader;
+import '../providers/account_providers.dart' show accountHostProvider;
+import '../providers/account_slot.dart';
 
 /// Whether to go ahead: true at once with nothing unsent in the store [read]
 /// reaches, otherwise what the person answers when told how many would go.
@@ -76,10 +80,46 @@ Future<void> askAndSignOut(
       notDeleted: notDeleted,
     );
     if (choice == SignOutChoice.cancel) return;
+    if (choice == SignOutChoice.signOut && !keepsUnsent) {
+      if (!context.mounted) return;
+      return _signOutOfListed(context, read, () => signOut(deleteTrial: false));
+    }
     if (await signOut(deleteTrial: choice == SignOutChoice.deleteTrial)) return;
     if (!context.mounted) return;
     notDeleted = true;
   }
+}
+
+/// Signs out, and for a Space on the person's list first asks where from (decision 0174).
+Future<void> _signOutOfListed(
+  BuildContext context,
+  ProviderReader read,
+  Future<bool> Function() signOut,
+) async {
+  final keeper = read(spaceListKeeperProvider);
+  final host = read(accountHostProvider);
+  final origin = read(accountSlotProvider)?.account?.origin;
+  final listed = keeper?.listed.where((space) => space.origin == origin);
+  if (keeper == null || host == null || origin == null || listed!.isEmpty) {
+    await signOut();
+    return;
+  }
+  var everywhere = false;
+  if (keeper.saved.on) {
+    final answer = await askWhereToRemove(
+      context,
+      name: listed.first.name,
+      signedIn: read(sessionProvider).isSignedIn,
+    );
+    if (answer == null) return;
+    everywhere = answer;
+  }
+  await removeListedSpace(
+    host,
+    origin,
+    everywhere: everywhere,
+    signOut: signOut,
+  );
 }
 
 /// [confirmSignOutLosingUnsent], and for a trial account first the question

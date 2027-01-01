@@ -45,6 +45,7 @@ import UserNotifications
   private var protectedDataChannel: FlutterMethodChannel?
   private var holdMusicChannel: FlutterMethodChannel?
   private var soundClipChannel: FlutterMethodChannel?
+  private var audioFactsChannel: FlutterMethodChannel?
   private var clipboardImageChannel: FlutterMethodChannel?
   private var appLockWindowChannel: FlutterMethodChannel?
   private var voiceCallChannel: VoiceCallChannel?
@@ -188,6 +189,12 @@ import UserNotifications
       BroadcastChannel.handle(call, result: result)
     }
     broadcastChannel = broadcast
+
+    let audioFacts = FlutterMethodChannel(name: AudioFactsChannel.name, binaryMessenger: messenger)
+    audioFacts.setMethodCallHandler { call, result in
+      AudioFactsChannel.handle(call, result: result)
+    }
+    audioFactsChannel = audioFacts
 
     let appBadge = FlutterMethodChannel(name: AppBadgeChannel.name, binaryMessenger: messenger)
     appBadge.setMethodCallHandler { call, result in

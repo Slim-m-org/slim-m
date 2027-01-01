@@ -31,7 +31,7 @@ Future<void> _open(WidgetTester tester, {required int permissions}) async {
         ),
       ),
       GoRoute(
-        path: Routes.adminDock,
+        path: Routes.spaceSettings,
         builder: (context, state) => const Scaffold(body: Text('Dock screen')),
       ),
     ],

@@ -53,6 +53,44 @@ pub fn sanitize_display_filename(name: &str) -> String {
     }
 }
 
+/// `filename` with the ending of the type its smaller file is, where it says another one.
+pub fn name_for_type(filename: &str, content_type: &str) -> String {
+    let endings: &[&str] = match content_type {
+        "image/jpeg" => &["jpg", "jpeg", "jpe", "jfif"],
+        "image/png" => &["png"],
+        "video/mp4" => &["mp4", "m4v", "mov"],
+        _ => return filename.to_owned(),
+    };
+    let (stem, ending) = filename.rsplit_once('.').unwrap_or((filename, ""));
+    let ending = ending.to_ascii_lowercase();
+    if endings.contains(&ending.as_str()) {
+        return filename.to_owned();
+    }
+    let is_known =
+        super::compress::supported_extensions().contains(&ending.as_str()) || ending == "webm";
+    let stem = if is_known && !stem.is_empty() {
+        stem
+    } else {
+        filename
+    };
+    format!("{stem}.{}", endings[0])
+}
+
+/// The bytes behind a percent-encoded text; a `%` that begins no escape stays one.
+pub fn percent_decoded(text: &[u8]) -> String {
+    let hex = |at: usize| {
+        let digit = |at: usize| char::from(*text.get(at)?).to_digit(16);
+        u8::try_from(digit(at + 1)? * 16 + digit(at + 2)?).ok()
+    };
+    let (mut bytes, mut at) = (Vec::with_capacity(text.len()), 0);
+    while at < text.len() {
+        let escaped = (text[at] == b'%').then(|| hex(at)).flatten();
+        bytes.push(escaped.unwrap_or(text[at]));
+        at += if escaped.is_some() { 3 } else { 1 };
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
 /// RFC 5987 `ext-value` encoding for a `filename*=UTF-8''...` parameter: every
 /// byte outside `attr-char` is percent-encoded, so the result is plain ASCII.
 pub fn rfc5987_encode(value: &str) -> String {
@@ -127,6 +165,13 @@ mod tests {
     }
 
     #[test]
+    fn escapes_are_decoded_and_a_lone_percent_sign_stays() {
+        assert_eq!(percent_decoded(b"%C3%A9%20a.pdf"), "\u{e9} a.pdf");
+        assert_eq!(percent_decoded(b"100% sure%2"), "100% sure%2");
+        assert_eq!(percent_decoded(b"50%+1.txt"), "50%+1.txt");
+    }
+
+    #[test]
     fn hex_roundtrips() {
         let bytes = vec![0u8, 1, 255, 16, 128];
         let hex = to_hex(&bytes);
@@ -134,5 +179,21 @@ mod tests {
         assert_eq!(from_hex(&hex), Some(bytes));
         assert_eq!(from_hex("not-hex"), None);
         assert_eq!(from_hex("abc"), None, "odd length is rejected");
+    }
+
+    #[test]
+    fn a_smaller_file_is_named_after_the_type_it_is_now() {
+        for (name, kind, wanted) in [
+            ("a.b.PNG", "image/jpeg", "a.b.jpg"),
+            ("scan.tiff", "image/png", "scan.png"),
+            ("a.JPEG", "image/jpeg", "a.JPEG"),
+            ("v1.2", "image/jpeg", "v1.2.jpg"),
+            ("noending", "image/jpeg", "noending.jpg"),
+            ("clip.mp4", "video/mp4", "clip.mp4"),
+            ("IMG_1.MOV", "video/mp4", "IMG_1.MOV"),
+            ("clip.webm", "video/mp4", "clip.mp4"),
+        ] {
+            assert_eq!(name_for_type(name, kind), wanted);
+        }
     }
 }

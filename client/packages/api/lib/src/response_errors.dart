@@ -85,6 +85,8 @@ extension SlimmApiErrors on SlimmApi {
         ),
       501 => NotConfiguredException(reason),
       503 => UnavailableException(reason),
+      // Without a code it is a body the server could not read, which is no answer to a person.
+      422 when code != null => BadRequestException(reason, code: code),
       _ => ServerException(reason, response.statusCode),
     };
   }

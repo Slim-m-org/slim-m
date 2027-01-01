@@ -65,10 +65,7 @@ VoiceParticipant _toParticipant(
     isMuted: muted,
     isLocal: isLocal,
     isScreenSharing: isSharingScreen(p),
-    // The sharer's own tile names the source it picked, so only others need the track's word.
-    shareSurface: ShareSurface.fromTrackName(
-      isLocal ? null : _shareTrackName(p),
-    ),
+    shareSurface: ShareSurface.fromTrackName(_shareTrackName(p)),
     isCameraOn: hasCameraTrack(p),
     hasShareAudio: hasShareAudioTrack(audio.map((t) => t.source)),
     audioLevel: p.audioLevel,

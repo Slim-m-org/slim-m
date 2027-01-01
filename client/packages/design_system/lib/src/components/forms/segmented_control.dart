@@ -71,7 +71,7 @@ class AppSegmentedControl extends StatelessWidget {
 
   final bool fill;
 
-  /// Wraps onto more rows when the labels fit one row at no width, instead of scrolling sideways.
+  /// Wraps onto more rows when the labels do not fit one, instead of cutting them or scrolling sideways.
   final bool wrapWhenTight;
 
   /// The trough's padding and border on both sides, so a filled control on touch totals a full touch row.
@@ -165,7 +165,8 @@ class AppSegmentedControl extends StatelessWidget {
           : _natural(context, tokens);
     }
     final compact = _naturalWidth(context, options, AppSpacing.s4);
-    if (compact <= room || room / options.length >= _segmentFloor) {
+    if (compact <= room ||
+        !wrapWhenTight && room / options.length >= _segmentFloor) {
       return _filled(context, tokens, AppSpacing.s4);
     }
     if (wrapWhenTight) return _wrapped(context, tokens, room);
@@ -312,26 +313,22 @@ class AppSegmentedControl extends StatelessWidget {
             ),
             borderRadius: BorderRadius.circular(AppRadii.control),
           ),
-          // A filled segment's tap target already names it.
-          child: ExcludeSemantics(
-            excluding: fill || option.isDefault,
-            child: Text(
-              option.label,
-              textAlign: TextAlign.center,
-              maxLines: ellipsis ? 1 : null,
-              overflow: ellipsis ? TextOverflow.ellipsis : null,
-              style: AppText.caption.copyWith(
-                color: switch ((option.disabled, selected)) {
-                  (true, _) => tokens.textDisabled,
-                  (false, true) => tokens.textPrimary,
-                  (false, false) => tokens.textSecondary,
-                },
-                fontWeight: selected ? AppWeights.medium : AppWeights.regular,
-                fontFamily: AppFonts.sans,
-                // Grey alone read as merely unselected beside a selected neighbour.
-                decoration: option.disabled ? TextDecoration.lineThrough : null,
-                decorationColor: tokens.textDisabled,
-              ),
+          child: Text(
+            option.label,
+            textAlign: TextAlign.center,
+            maxLines: ellipsis ? 1 : null,
+            overflow: ellipsis ? TextOverflow.ellipsis : null,
+            style: AppText.caption.copyWith(
+              color: switch ((option.disabled, selected)) {
+                (true, _) => tokens.textDisabled,
+                (false, true) => tokens.textPrimary,
+                (false, false) => tokens.textSecondary,
+              },
+              fontWeight: selected ? AppWeights.medium : AppWeights.regular,
+              fontFamily: AppFonts.sans,
+              // Grey alone read as merely unselected beside a selected neighbour.
+              decoration: option.disabled ? TextDecoration.lineThrough : null,
+              decorationColor: tokens.textDisabled,
             ),
           ),
         );

@@ -15,7 +15,7 @@ use super::rules::{LeftOut, OF_CATEGORIES, OF_CHANNELS, has_rules_of_its_categor
 use super::{FIRST_LIVE_SEQ, to_column};
 use crate::ids::{ChannelId, RoleId};
 use crate::store::role_reorder::{bots_role_at_the_bottom, keep_at_the_bottom};
-use crate::store::{Store, now_ms};
+use crate::store::{RoleColor, Store, now_ms};
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct NewChannelRow {
@@ -43,7 +43,7 @@ pub(crate) struct NewRole {
     pub snowflake: Snowflake,
     pub name: String,
     pub permissions: i64,
-    pub color: Option<i64>,
+    pub color: RoleColor,
     pub hoist: bool,
     pub mentionable: bool,
 }
@@ -160,8 +160,9 @@ impl Store {
             .await?;
         for (n, (id, role)) in new.iter().enumerate() {
             sqlx::query(
-                "INSERT INTO roles (id, name, permissions, position, created_at, mentionable, hoist, color)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO roles (id, name, permissions, position, created_at, mentionable, hoist, color,
+                                    color_rgb)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(id)
             .bind(&role.name)
@@ -170,7 +171,8 @@ impl Store {
             .bind(role.snowflake.unix_ms() as i64)
             .bind(role.mentionable)
             .bind(role.hoist)
-            .bind(role.color)
+            .bind(role.color.index())
+            .bind(role.color.rgb())
             .execute(&mut *tx)
             .await?;
             note_here(&mut tx, ("role_here", guild), role.snowflake, *id).await?;

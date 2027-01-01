@@ -38,6 +38,14 @@ pub async fn busiest(side: &Side) -> (i64, UserId, i64) {
 }
 
 pub async fn links(side: &Side, member: UserId, discord: i64) -> Vec<String> {
+    link_only(side, member, discord).await;
+    import::claimed(&side.state, member, &discord.to_string())
+        .await
+        .unwrap()
+}
+
+/// The link is stored, and nobody has looked yet what it claims.
+pub async fn link_only(side: &Side, member: UserId, discord: i64) {
     let account = LinkedAccount {
         provider: "discord".to_owned(),
         external_id: discord.to_string(),
@@ -53,9 +61,6 @@ pub async fn links(side: &Side, member: UserId, discord: i64) -> Vec<String> {
         .save_linked_account(member, &account)
         .await
         .unwrap();
-    import::claimed(&side.state, member, &account.external_id)
-        .await
-        .unwrap()
 }
 
 pub async fn written_by(side: &Side, user: UserId) -> i64 {

@@ -69,7 +69,7 @@ class EndpointEffects {
     return EndpointEffects(guid: guid, enhancements: enhancements, apos: apos);
   }
 
-  String get summary => '$guid enhancements=${enhancements ? 'on' : 'off'} '
+  String get summary => 'enhancements=${enhancements ? 'on' : 'off'} '
       'apos=${apos.length}${apos.isEmpty ? '' : ' [${apos.join(',')}]'}';
 }
 

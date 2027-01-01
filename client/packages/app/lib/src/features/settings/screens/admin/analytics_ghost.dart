@@ -49,8 +49,6 @@ class AnalyticsGhostPreview extends StatelessWidget {
           _GhostOverview(),
           _GhostChartCard(title: 'Messages, last 30 days'),
           _GhostChartCard(title: 'Active hours, last 30 days (UTC)'),
-          _GhostChartCard(title: 'Server memory use'),
-          _GhostMemberList(),
         ],
       ),
     ),
@@ -62,7 +60,6 @@ class _GhostOverview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const SettingsSectionCard(
-    title: 'Overview',
     children: [_GhostRow(), _GhostRow(), _GhostRow(), _GhostRow()],
   );
 }
@@ -127,16 +124,6 @@ class _GhostBars extends StatelessWidget {
       ),
     );
   }
-}
-
-class _GhostMemberList extends StatelessWidget {
-  const _GhostMemberList();
-
-  @override
-  Widget build(BuildContext context) => const SettingsSectionCard(
-    title: 'Attachment storage by member',
-    children: [_GhostRow(), _GhostRow()],
-  );
 }
 
 class _GhostRow extends StatelessWidget {

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 """The invite landing page, set by an admin, then used by someone signed out.
 
-The admin fills the description, banner and icon in Space settings > Invites.
+The admin fills the description, banner and icon in Space settings > Name and look.
 A browser with its storage wiped then opens "I have an invite" with a fresh
 code, and the form that follows must name the Space and let them join with it.
 The server is asked what it holds at both ends, so a card that renders from
@@ -16,32 +16,32 @@ from e2e_api import Api, wait_until
 
 # Composed in the app from "Choose"/"Replace" and the row's name, so not in e2e_labels.
 CHOOSE_BANNER = "Choose banner"
-CHOOSE_ICON = "Choose icon"
+CHOOSE_PICTURE = "Choose Space picture"
 REPLACE_BANNER = "Replace banner"
-REPLACE_ICON = "Replace icon"
+REPLACE_PICTURE = "Replace Space picture"
 
 
-def _open_customize(client):
+def _open_name_and_look(client):
     client.click(L.SPACE_MENU, settle=2)
     client.click(L.SPACE_SETTINGS, settle=3)
-    client.click(L.CUSTOMIZE, settle=3)
+    client.click(L.NAME_AND_LOOK, settle=3)
 
 
 def _set_pictures(client, picture):
     client.wait_for(CHOOSE_BANNER)
     client.attach_file(CHOOSE_BANNER, picture, settle=0.1)
     client.wait_for(REPLACE_BANNER)
-    client.attach_file(CHOOSE_ICON, picture, settle=0.1)
+    client.attach_file(CHOOSE_PICTURE, picture, settle=0.1)
     client.wait_for(L.CROP_TITLE)
     client.click(L.USE_PICTURE, settle=4)
-    client.wait_for(REPLACE_ICON)
+    client.wait_for(REPLACE_PICTURE)
 
 
 def admin_sets_the_landing_page(admin_client, admin_api, picture):
     """Returns the description saved, after the server confirms it and both pictures."""
     text = f"A small corner for e2e {int(time.time())}"
-    _open_customize(admin_client)
-    # The Space profile card opens the Customize pane, so the field is already in view.
+    _open_name_and_look(admin_client)
+    # The Space profile card opens Name and look, so the field is already in view.
     admin_client.wait_for(L.DESCRIPTION_FIELD)
     admin_client.type_into(L.DESCRIPTION_FIELD, text)
     admin_client.click(L.SAVE_CHANGES, settle=3)

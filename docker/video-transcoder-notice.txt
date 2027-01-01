@@ -1,0 +1,25 @@
+Notice
+
+This image holds two separate programs that only start each other.
+
+1. slimm-video-transcoder, slim-m's own, under the licence in LICENSE beside this file.
+
+2. ffmpeg and ffprobe, with x264, dav1d and, on amd64, Intel's media driver.
+   ffmpeg is configured with --enable-gpl and linked with x264, so ffmpeg and x264 are under the
+   GNU General Public License, version 2 or, at your option, any later version.
+   They come with no warranty.
+   The licence is in /usr/share/source/ffmpeg-COPYING.GPLv2.txt and /usr/share/source/x264-COPYING.txt.
+
+   The complete source of both is in this image, in /usr/share/source:
+   Debian's signed source packages, unchanged, the script that built ffmpeg from them (build.sh)
+   and the configuration it was built with (built-as.txt).
+   To copy it out: docker run --rm --entrypoint tar <this image> -C /usr/share -c source > source.tar
+   Whoever passes this image on passes the source on with it.
+
+   libx264 is Debian's own build of the x264 source above.
+   dav1d is under the BSD 2-clause licence, libva and libdrm are under the MIT licence, and Intel's media driver
+   is under the MIT and BSD 3-clause licences.
+   Their notices, like those of every other Debian package in the image, are in /usr/share/doc/<package>/copyright.
+
+H.264, HEVC and other formats can be covered by patents in some countries.
+The licences above give no right to those.

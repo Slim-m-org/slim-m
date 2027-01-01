@@ -27,7 +27,7 @@ use super::super::link_preview::LinkPreviews;
 use super::super::own_pictures;
 use crate::ids::{MessageId, UserId};
 use crate::permissions::Permissions;
-use crate::store::{ForwardSource, ForwardSummary, Store};
+use crate::store::{CopiedMention, ForwardSource, ForwardSummary, Store};
 
 /// What a message was forwarded from, or absent on a message that forwards
 /// nothing.
@@ -60,6 +60,9 @@ pub(crate) struct ForwardedDto {
     /// The original was deleted or aged out. The snapshot fields are then
     /// blank and the client shows "original message was deleted" instead.
     pub removed: bool,
+    /// Whom `content` means; see [`super::MessageDto::copied_mentions`].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub copied_mentions: Vec<CopiedMention>,
 }
 
 impl ForwardedDto {
@@ -76,6 +79,7 @@ impl ForwardedDto {
             created_at: summary.origin.created_at,
             content: summary.origin.content,
             removed: summary.removed,
+            copied_mentions: summary.mentions,
         }
     }
 }

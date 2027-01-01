@@ -26,7 +26,7 @@ pub(super) async fn retire_bot_role(
                   mentionable AS "mentionable!: bool", created_at AS "created_at!",
                   managed_bot_id AS "managed_bot_id: UserId",
                   is_bots_role AS "is_bots_role!: bool",
-                  position AS "position!: i64", hoist AS "hoist!: bool", color
+                  position AS "position!: i64", hoist AS "hoist!: bool", color, color_rgb
            FROM roles WHERE managed_bot_id = ?"#,
         user_id
     )

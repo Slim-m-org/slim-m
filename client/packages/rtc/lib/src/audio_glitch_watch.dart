@@ -60,7 +60,6 @@ class AudioGlitchWatch {
     this.nameOf = _same,
     this.local,
     this.shareSources,
-    this.localIdOf = _localName,
     VoiceHealth? health,
     this.interval = kGlitchWatchInterval,
   }) : health = health ?? VoiceHealth();
@@ -73,9 +72,6 @@ class AudioGlitchWatch {
   /// Every remote person's screen-share audio, by identity.
   final Map<String, AudioStatsSource> Function()? shareSources;
 
-  /// Read at each sample: the room's local identity does not exist yet when
-  /// the watch is built.
-  final String Function() localIdOf;
   final VoiceHealth health;
   final VoiceLog log;
 
@@ -89,15 +85,14 @@ class AudioGlitchWatch {
   bool _sampling = false;
 
   static String _same(String identity) => identity;
-  static String _localName() => 'local';
-
-  String get localId => localIdOf();
 
   /// Whether the sampling timer is live.
   bool get running => _timer != null;
 
-  void start() =>
-      _timer ??= Timer.periodic(interval, (_) => unawaited(sample()));
+  void start() => _timer ??= Timer.periodic(interval, (_) {
+        health.noteTimer(interval);
+        unawaited(sample());
+      });
 
   /// Stops sampling; a call that is only reconnecting keeps its history.
   void stop() {
@@ -105,7 +100,9 @@ class AudioGlitchWatch {
     _timer = null;
     _previous.clear();
     _ticks = 0;
-    health.clearPing();
+    health
+      ..clearPing()
+      ..pause();
   }
 
   /// Ends the call: logs its summary and keeps it in [VoiceHealth.lastCall].
@@ -119,9 +116,11 @@ class AudioGlitchWatch {
   Future<void> sample() async {
     if (_sampling) return;
     _sampling = true;
+    health.beginRound();
     try {
       await _sampleAll();
     } finally {
+      health.endRound();
       _sampling = false;
     }
   }
@@ -140,6 +139,7 @@ class AudioGlitchWatch {
       await _sampleRemote(entry.key, entry.value);
     }
     await _sampleLocal();
+    health.endRound();
     final line = health.takeMinuteLine();
     if (line == null) return;
     if (health.minuteIsNotable()) {
@@ -185,7 +185,7 @@ class AudioGlitchWatch {
     if (source == null) return;
     try {
       final now = await source().timeout(kPollReadTimeout);
-      if (now != null) health.observeLocal(localIdOf(), now);
+      now == null ? health.skipLocal() : health.observeLocal(now);
     } on Object catch (error, stack) {
       AppLog.swallowed(
         LogTag.voice,

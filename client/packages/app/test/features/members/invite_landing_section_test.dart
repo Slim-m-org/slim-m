@@ -14,6 +14,8 @@ import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/features/messages/widgets/system_photo_picker.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
+import 'package:slimm_app/src/permissions.dart';
+import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/messages/widgets/attachment_picker.dart';
 import 'package:slimm_app/src/features/messages/widgets/image_drop_zone.dart';
@@ -117,6 +119,7 @@ Future<void> _pump(
   _Server server,
   double width, {
   Future<FakePlatformFile?> Function()? picker,
+  int permissions = 0,
 }) async {
   tester.view.physicalSize = Size(width, 1400);
   tester.view.devicePixelRatio = 1;
@@ -132,6 +135,7 @@ Future<void> _pump(
         (ref, source) => picker ?? () async => file,
       ),
       mockApiOverride((request) async => server.handle(request)),
+      myPermissionsProvider.overrideWithValue(permissions),
     ],
   );
   addTearDown(container.dispose);
@@ -165,6 +169,7 @@ Finder get _descriptionField =>
 
 Finder _button(String semanticLabel) => find.byWidgetPredicate(
   (w) =>
+      (w is FocusableTapTarget && w.semanticLabel == semanticLabel) ||
       (w is AppButton && w.semanticLabel == semanticLabel) ||
       (w is AppIconButton && w.semanticLabel == semanticLabel),
 );
@@ -244,7 +249,7 @@ void main() {
     expect(find.text('Save changes'), findsNothing);
   });
 
-  for (final label in ['banner', 'icon']) {
+  for (final label in ['banner', 'Space picture']) {
     testWidgets('a picker that throws says so for the $label', (tester) async {
       final server = _Server();
       await _pump(
@@ -280,6 +285,29 @@ void main() {
     expect(find.byType(AspectRatio), findsNothing);
   });
 
+  testWidgets('banner and icon sit above the name', (tester) async {
+    await _pump(tester, _Server(), 390);
+    final banner = tester.getRect(_button('Choose banner'));
+    final icon = tester.getRect(_button('Choose Space picture'));
+    expect(banner.bottom, lessThan(icon.top));
+    expect(icon.bottom, lessThan(tester.getRect(_nameField).top));
+  });
+
+  testWidgets('the preview offers a banner to somebody who may set one', (
+    tester,
+  ) async {
+    final server = _Server();
+    await _pump(tester, server, 390, permissions: Perm.manageServer);
+    await tester.tap(_button('Add a banner'));
+    await _untilCalled(tester, server, 'POST /space/banner');
+    expect(_button('Add a banner'), findsNothing);
+  });
+
+  testWidgets('nobody else is offered a banner slot', (tester) async {
+    await _pump(tester, _Server(), 390);
+    expect(_button('Add a banner'), findsNothing);
+  });
+
   testWidgets('a refused banner shows a persistent error, not a toast', (
     tester,
   ) async {
@@ -294,13 +322,13 @@ void main() {
   testWidgets('cancelling the icon crop uploads nothing', (tester) async {
     final server = _Server();
     await _pump(tester, server, 390);
-    await tester.tap(_button('Choose icon'));
+    await tester.tap(_button('Choose Space picture'));
     await _untilCrop(tester);
     expect(find.text('Crop your picture'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(server.calls, isNot(contains('POST /space/icon')));
-    expect(_button('Choose icon'), findsOneWidget);
+    expect(_button('Choose Space picture'), findsOneWidget);
   });
 
   testWidgets('a cropped icon uploads, previews and can be removed', (
@@ -308,17 +336,17 @@ void main() {
   ) async {
     final server = _Server();
     await _pump(tester, server, 1280);
-    await tester.tap(_button('Choose icon'));
+    await tester.tap(_button('Choose Space picture'));
     await _untilCrop(tester);
     await tester.tap(find.text('Use picture'));
     await _untilCalled(tester, server, 'POST /space/icon');
     expect(server.calls, contains('POST /space/icon'));
-    expect(_button('Replace icon'), findsOneWidget);
+    expect(_button('Replace Space picture'), findsOneWidget);
 
-    await tester.tap(_button('Remove icon'));
+    await tester.tap(_button('Remove Space picture'));
     await tester.pumpAndSettle();
     expect(server.calls, contains('DELETE /space/icon'));
-    expect(_button('Choose icon'), findsOneWidget);
+    expect(_button('Choose Space picture'), findsOneWidget);
     expect(find.byType(SpaceIcon), findsNothing);
   });
 
@@ -331,7 +359,7 @@ void main() {
           ..icon = 9;
         await _pump(tester, server, width);
         final field = tester.getRect(_descriptionInput);
-        for (final name in ['banner', 'icon']) {
+        for (final name in ['banner', 'Space picture']) {
           final choose = tester.getRect(_button('Replace $name'));
           final remove = tester.getRect(_button('Remove $name'));
           expect(remove.center.dy, closeTo(choose.center.dy, 0.5));
@@ -340,7 +368,7 @@ void main() {
         }
         expect(
           tester.getRect(_button('Replace banner')).left,
-          tester.getRect(_button('Replace icon')).left,
+          tester.getRect(_button('Replace Space picture')).left,
         );
       },
     );
@@ -391,7 +419,7 @@ void main() {
     await _pump(tester, _Server(), 1280);
     final zone = tester.widget<ImageDropZone>(
       find.byWidgetPredicate(
-        (w) => w is ImageDropZone && w.label == 'Drop to set the icon',
+        (w) => w is ImageDropZone && w.label == 'Drop to set the Space picture',
       ),
     );
     zone.onRejected('Drop one PNG, JPEG or WebP picture.');

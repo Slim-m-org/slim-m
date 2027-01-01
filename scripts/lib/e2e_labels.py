@@ -40,14 +40,13 @@ CHANGE_STATUS = "Change your status"
 DND = "Do not disturb"
 
 # Space settings
-INVITES = "Invites"
-JOINING = "Joining"
-CUSTOMIZE = "Customize"
+JOINING = "Joining and invites"
+NAME_AND_LOOK = "Name and look"
 # The row on Joining; its accessible name goes on with the current value.
 WHO_CAN_JOIN_ROW = "Who can join"
 JOIN_OPEN = "Anyone with the address"
 JOIN_INVITE = "People with an invite"
-ROLES = "Roles"
+ROLES = "Roles and permissions"
 NEW_ROLE = "Create role"
 ROLE_NAME = "Role name"
 CREATE_ROLE = "Create role"
@@ -113,7 +112,7 @@ GENERATE_CODE = "Generate code"
 RESET_CODE_SHOWN = "Shown once"
 COPY_CODE = "Copy code"
 
-# Space settings > Customize > Space profile (invite_landing_section.dart)
+# Space settings > Name and look > Space profile (invite_landing_section.dart)
 DESCRIPTION_FIELD = "Description"
 SAVE_CHANGES = "Save changes"
 
@@ -145,6 +144,7 @@ IN_CALL = re.compile(r"\b\d+ in call\b")
 CALLING = "Calling\u2026"
 SHARING_NOTICE = "You are sharing your screen"
 STOP_SHARING = "Stop sharing"
+SHOW_PREVIEW = "Show preview"
 MUTE = "Mute"
 UNMUTE = "Unmute"
 CANNOT_SPEAK = "You can't speak in this channel"

@@ -11,9 +11,10 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/providers/providers.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/emoji_screen.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
+
+import '../../support/space_screens.dart';
 
 const _tokens = TokenPair(
   userId: 'self',
@@ -117,6 +118,12 @@ void main() {
       ]);
       await _pump(tester, server, size: size);
       expect(find.text(':ok_hand:'), findsOneWidget);
+      expect(
+        tester.getBottomLeft(_search).dy,
+        lessThan(tester.getTopLeft(find.text('Custom emoji')).dy),
+        reason: 'above the card, as on every page with a list',
+      );
+      expect(tester.widget<AppInput>(_search).quiet, isTrue);
 
       await tester.enterText(_search, ':PARR');
       await tester.pumpAndSettle();

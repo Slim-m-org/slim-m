@@ -11,12 +11,13 @@ use serde::Deserialize;
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{AuthedLimited, Json, WRITE};
-use super::link_proof::Service;
+use super::link_proof::{Proven, Service};
 use super::linked_accounts::{DISCORD, DiscordLinks, LinkedAccountDto, STEAM, store_avatar};
-use super::page_shell::{WEB_PROBE, escape, percent_encode, shell};
+use super::open_buttons::{Help, open_buttons, open_script};
+use super::page_shell::{escape, percent_encode, shell};
 use super::slack_link::SLACK;
 use crate::ids::UserId;
-use crate::store::{AccountLinkError, LinkedAccount, PendingLink, now_ms};
+use crate::store::{AccountLinkError, LinkedAccount, PendingLink, SessionContext, now_ms};
 
 /// A code that is wrong, expired, spent or another member's all read the same.
 const REFUSED: &str = "that link code is not valid, or it has expired";
@@ -43,6 +44,35 @@ async fn complete_discord(
     Json(body): Json<CompleteBody>,
 ) -> Result<Json<LinkedAccountDto>, ApiError> {
     let pending = take_pending(&state, ctx.user_id, DISCORD, &body.code).await?;
+    let account = link_pending_discord(&state, &ctx, discord, pending).await?;
+    Ok(Json(account.into()))
+}
+
+/// Links who the host of this server says the member is at Discord.
+pub(super) async fn link_discord(
+    state: &AppState,
+    ctx: &SessionContext,
+    discord: Option<Extension<DiscordLinks>>,
+    who: Proven,
+) -> Result<(), ApiError> {
+    let pending = PendingLink {
+        user_id: ctx.user_id,
+        external_id: who.external_id,
+        username: who.username,
+        display_name: who.display_name,
+        workspace: who.workspace,
+        avatar_hash: who.avatar_hash,
+    };
+    link_pending_discord(state, ctx, discord, pending).await?;
+    Ok(())
+}
+
+async fn link_pending_discord(
+    state: &AppState,
+    ctx: &SessionContext,
+    discord: Option<Extension<DiscordLinks>>,
+    pending: PendingLink,
+) -> Result<LinkedAccount, ApiError> {
     let avatar = match (discord, pending.avatar_hash.as_deref()) {
         (Some(Extension(discord)), Some(hash)) => {
             discord.fetch_avatar(&pending.external_id, hash).await
@@ -50,16 +80,16 @@ async fn complete_discord(
         _ => None,
     };
     let account = account_from(DISCORD, pending, avatar.is_some());
-    save(&state, ctx.user_id, &account).await?;
-    store_avatar(&state, ctx.user_id, avatar).await;
+    save(state, ctx.user_id, &account).await?;
+    store_avatar(state, ctx.user_id, avatar).await;
     // First, because nothing is claimed for somebody who still waits.
-    super::joining::links_changed(&state, &ctx).await?;
+    super::joining::links_changed(state, ctx).await?;
     let held_back =
-        crate::discord::import::claimed(&state, ctx.user_id, &account.external_id).await?;
+        crate::discord::import::claimed(state, ctx.user_id, &account.external_id).await?;
     if !held_back.is_empty() {
         tracing::info!(user = %ctx.user_id, roles = ?held_back, "an admin has to give these roles of a copied Discord server");
     }
-    Ok(Json(account.into()))
+    Ok(account)
 }
 
 async fn complete_steam(
@@ -155,20 +185,20 @@ pub(super) fn handoff_page(
     let server_param = origin
         .map(|origin| format!("&amp;server={}", percent_encode(origin)))
         .unwrap_or_default();
+    let app = format!("slimm://{provider}-link?code={code_param}{server_param}");
+    let web = format!("/app/#/link/{provider}?code={code_param}{server_param}");
     let place = origin.and_then(|origin| origin.split_once("://"));
     let place = place.map(|(_, host)| format!(" on {}", escape(host)));
     let inner = format!(
         "<h1>Finish in slim-m</h1>\
          <p>This links your {label} account to <strong>@{member}</strong>{place}.</p>\
          <p class=\"muted note\">Not you? Close this page. Give the code below to nobody.</p>\
-         <div class=\"actions\">\
-         <a class=\"btn primary\" href=\"slimm://{provider}-link?code={code_param}{server_param}\">Open slim-m</a>\
-         <a class=\"btn\" id=\"web\" hidden href=\"/app/#/link/{provider}?code={code_param}{server_param}\">Open in browser</a>\
-         </div>\
-         <p class=\"muted foot\">Or paste this code in Settings, Connections.</p>\
+         {open}\
+         <p class=\"muted foot\">You can also paste this code in Settings, Connections.</p>\
          <p class=\"code\" id=\"code\">{grouped}</p>\
          <button class=\"btn\" id=\"copy\" type=\"button\" hidden>Copy code</button>\
          <p class=\"muted foot\">It works once, for ten minutes.</p>",
+        open = open_buttons(Some(&app), &web, Help::PasteCode),
         grouped = grouped(code),
         member = escape(member),
         place = place.unwrap_or_default(),
@@ -176,7 +206,7 @@ pub(super) fn handoff_page(
     shell(
         "Finish linking - slim-m",
         &inner,
-        &format!("{WEB_PROBE}{COPY_SCRIPT}"),
+        &format!("{}{COPY_SCRIPT}", open_script()),
     )
 }
 
@@ -200,6 +230,8 @@ mod tests {
         );
         assert!(html.contains("to <strong>@ada&lt;b&gt;</strong> on chat.example."));
         assert!(html.contains("Give the code below to nobody."));
+        assert!(html.contains(&open_script()));
+        assert!(!html.contains("data-skips"), "the warning is never skipped");
     }
 
     #[test]

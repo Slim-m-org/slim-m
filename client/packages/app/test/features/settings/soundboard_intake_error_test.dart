@@ -8,13 +8,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/settings/screens/admin/soundboard_intake.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/soundboard_screen.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../support/async_wait.dart';
 import '../../support/fake_api.dart';
 import 'soundboard_harness.dart';
+import '../../support/space_screens.dart';
 
 void main() {
   testWidgets('an intake error does not come back when the pane reopens', (

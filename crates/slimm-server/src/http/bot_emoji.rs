@@ -131,7 +131,12 @@ pub(super) async fn require_usable(
         _ => return Ok(()),
     };
     let is_usable = match (state.store.emoji_owner(key).await?, message) {
-        (None, _) => false,
+        // One of another server, on the copied message that has it.
+        (None, Some(message)) => {
+            let name = text.trim_matches(':');
+            state.store.has_copied_reaction(message, name).await?
+        }
+        (None, None) => false,
         (Some(None), _) => true,
         (Some(Some(bot)), _) if bot == user => true,
         (Some(Some(_)), Some(message)) => state.store.has_reaction(message, text).await?,

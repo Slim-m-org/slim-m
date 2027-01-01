@@ -11,7 +11,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_app/src/features/settings/screens/admin/dock_screen.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -19,6 +18,7 @@ import 'package:slimm_platform/testing.dart';
 
 import '../../support/dock_page_helpers.dart';
 import '../../support/fake_api.dart';
+import '../../support/space_screens.dart';
 
 const _tokens = api.TokenPair(
   userId: 'admin',
@@ -83,10 +83,10 @@ Future<void> _pump(
       child: MaterialApp.router(
         theme: buildTheme(Brightness.dark, AppTokens.dark),
         routerConfig: GoRouter(
-          initialLocation: Routes.adminDock,
+          initialLocation: Routes.spaceSettings,
           routes: [
             GoRoute(
-              path: Routes.adminDock,
+              path: Routes.spaceSettings,
               builder: (context, state) => const DockScreen(),
             ),
           ],

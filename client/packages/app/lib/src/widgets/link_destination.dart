@@ -45,6 +45,7 @@ class LinkDestination extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Tooltip(
       message: url,
+      excludeFromSemantics: true,
       child: Semantics(
         label: url,
         excludeSemantics: true,

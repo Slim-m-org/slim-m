@@ -4,6 +4,7 @@
 /// docs/decisions/0111-personal-space-is-called-notes.md.
 library;
 
+import '../../../routing/call_press.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -49,7 +50,7 @@ class RailCallRow extends ConsumerWidget {
       onOpen: () async {
         // A no-op for a real voice channel; load-bearing for a DM.
         ref.read(dmCallOpenProvider.notifier).state = channelId;
-        context.go(Routes.channel(channelId));
+        context.go(Routes.channel(channelId), extra: CallPress());
       },
       onLeave: () =>
           unawaited(ref.read(voiceControllerProvider.notifier).leave()),

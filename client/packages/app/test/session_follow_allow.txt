@@ -37,7 +37,6 @@ canvasLastNoteStyleProvider
 canvasLastTextStyleProvider
 canvasNoteEmojiImagesProvider
 canvasOpenProvider
-canvasRecentColoursProvider
 canvasSelfPresenceProvider
 canvasToggleRefocusProvider
 canvasToolsHiddenProvider
@@ -47,7 +46,6 @@ channelRailExpandedProvider
 chosenServerProvider
 claimTokenProvider
 closeToTrayProvider
-collapsedCategoriesProvider
 composerAttachmentDropProvider
 composerExtentProvider
 composerFocusNodeProvider
@@ -77,6 +75,7 @@ gameOverlaysBelowProvider
 gameWindowRectProvider
 gifAutoplayControllerProvider
 globalHotkeysProvider
+groupComesFromProvider
 groupSpacingControllerProvider
 hapticsSettingsProvider
 highContrastControllerProvider
@@ -114,6 +113,7 @@ myThemesProvider
 noiseCostProvider
 noiseSuppressionProvider
 openLinkModalProvider
+otherSpaceOnScreenProvider
 overlayCoverProvider
 pageCoversProvider
 pendingInviteCommunityProvider
@@ -131,12 +131,15 @@ railDmRowsControllerProvider
 railDraggingProvider
 railWidthControllerProvider
 reactionSizeControllerProvider
+recentColoursProvider
 recordingVoiceChannelProvider
 replyMentionProvider
+resetLinkProvider
 screenOverlayControllerProvider
 selfUpdateFailureProvider
 selfUpdateInstallingProvider
 serverIdentityChangeProvider
+sessionEpochProvider
 sessionRestoreNoteProvider
 shareSettingsPendingProvider
 shortcutOverridesProvider
@@ -165,6 +168,7 @@ transcriptFocusProvider
 uiScaleControllerProvider
 uiSoundSettingsProvider
 uploadActivityProvider
+videoVolumeProvider
 voiceChatPaneVisibleProvider
 voiceLinkProvider
 voiceNoticeProvider
@@ -179,4 +183,3 @@ voiceSettingsControllerProvider
 voiceTextTabProvider
 webUpdateDockedProvider
 whatsNewControllerProvider
-sessionEpochProvider

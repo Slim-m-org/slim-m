@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use crate::arrange::Arrange as _;
 use crate::ids::{ChannelId, DeviceId, UserId};
 
 /// How long any foreground signal counts, the websocket viewing report and a
@@ -179,7 +180,7 @@ impl ViewingTracker {
             .filter(|(_, at)| now.duration_since(*at) < ACTIVE_WINDOW)
             .map(|(device, _)| *device)
             .collect();
-        devices.sort_by_key(|device| device.0);
+        devices.arrange_by_key(|device| device.0);
         devices.dedup();
         devices
     }
@@ -201,7 +202,7 @@ impl ViewingTracker {
             })
             .map(|report| report.device)
             .collect();
-        devices.sort_by_key(|device| device.0);
+        devices.arrange_by_key(|device| device.0);
         devices.dedup();
         devices
     }

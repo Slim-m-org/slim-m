@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The selected role's Display tab: name, its colour (a palette entry or
-/// none - see `widgets/role_color.dart`), and the mentionable and hoist flags,
+/// The selected role's Display tab: name, its colour (see
+/// `role_colour_section.dart`), and the mentionable and hoist flags,
 /// held as one draft behind the same Save bar the Permissions tab uses. `@everyone` cannot be renamed, mentioned as `@[Role Name]` (it wakes
 /// through the reserved `@everyone`/`@here` words instead) or deleted, so
 /// those controls are simply absent for it rather than disabled and unclear
@@ -17,7 +17,6 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../../providers/admin_providers.dart';
 import '../../../members/providers/member_presence.dart';
 import '../../../../providers/providers.dart';
-import '../../../../widgets/color_swatch_row.dart';
 import '../../../../widgets/confirm_dialog.dart';
 import '../../../members/widgets/role_color.dart';
 import '../../../../widgets/run_guarded.dart';
@@ -26,6 +25,7 @@ import '../../widgets/settings_draft_guard.dart';
 import '../../widgets/settings_save_bar.dart';
 import '../../widgets/settings_section_header.dart';
 import '../../widgets/settings_toggle_row.dart';
+import 'role_colour_section.dart';
 import 'role_tab_insets.dart';
 
 class RoleDisplayTab extends ConsumerStatefulWidget {
@@ -55,7 +55,7 @@ class _RoleDisplayTabState extends ConsumerState<RoleDisplayTab>
   );
 
   /// The edits the Save bar holds; null is "as the role is now".
-  ({int? index})? _color;
+  RoleColour? _color;
   bool? _mentionable;
   bool? _hoist;
   bool _busy = false;
@@ -81,8 +81,12 @@ class _RoleDisplayTabState extends ConsumerState<RoleDisplayTab>
   bool get _nameChanged =>
       _trimmedName.isNotEmpty && _trimmedName != widget.role.name;
 
-  bool get _colorChanged =>
-      _color != null && _color!.index != chosenRoleIndex(widget.role.color);
+  /// The index beside an exact colour is the server's to say, so it takes no part.
+  bool get _colorChanged => switch ((_color, widget.role.colour)) {
+    (null, _) => false,
+    (final draft?, final now) =>
+      draft.rgb != now.rgb || chosenRoleIndex(draft) != chosenRoleIndex(now),
+  };
 
   bool get _mentionableChanged =>
       _mentionable != null && _mentionable != widget.role.mentionable;
@@ -103,7 +107,7 @@ class _RoleDisplayTabState extends ConsumerState<RoleDisplayTab>
 
   Future<void> _save() async {
     if (_pendingCount == 0 || _saving) return;
-    final index = _color?.index;
+    final color = _colorChanged ? _color : null;
     // Read before the await: the role's own change event can refresh widget.role first.
     final regroups = _colorChanged || _hoistChanged;
     final hoistChanged = _hoistChanged;
@@ -117,8 +121,9 @@ class _RoleDisplayTabState extends ConsumerState<RoleDisplayTab>
             name: _nameChanged ? _trimmedName : null,
             mentionable: _mentionableChanged ? _mentionable : null,
             hoist: _hoistChanged ? _hoist : null,
-            color: _colorChanged ? index : null,
-            clearColor: _colorChanged && index == null,
+            color: color?.index,
+            colorRgb: color?.rgb,
+            clearColor: color == noRoleColour,
           ),
     );
     if (!mounted) return;
@@ -164,7 +169,6 @@ class _RoleDisplayTabState extends ConsumerState<RoleDisplayTab>
     widget.draft?.reportAfterFrame(() => !_saving && _pendingCount > 0);
     final role = widget.role;
     final locked = widget.locked;
-    final color = _color == null ? chosenRoleIndex(role.color) : _color!.index;
 
     final list = ListView(
       padding: roleTabListPadding(context),
@@ -191,36 +195,13 @@ class _RoleDisplayTabState extends ConsumerState<RoleDisplayTab>
               ),
           ],
         ),
-        SettingsSectionCard(
-          title: 'Colour',
-          description: 'Colours member names and the role dot.',
-          children: [
-            SettingsCardBlock(
-              children: [
-                Opacity(
-                  // Dimmed like the locked toggles below it.
-                  opacity: locked ? 0.6 : 1,
-                  child: ColorSwatchRow(
-                    label: 'Role colour',
-                    colors: [for (final entry in rolePalette) entry.color],
-                    names: [for (final entry in rolePalette) entry.name],
-                    selected: color,
-                    onSelect: locked
-                        ? null
-                        : (index) => setState(() => _color = (index: index)),
-                    leading: SwatchTile(
-                      icon: AppIcons.revoke,
-                      label: 'Role colour: No colour',
-                      selected: color == null,
-                      onTap: locked
-                          ? null
-                          : () => setState(() => _color = (index: null)),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
+        RoleColourSection(
+          value: _color ?? role.colour,
+          name: ref.watch(meProvider).valueOrNull?.displayName ?? role.name,
+          takesAnyColour: role.takesAnyColour,
+          onChanged: locked
+              ? null
+              : (colour) => setState(() => _color = colour),
         ),
         if (!role.isEveryone)
           SettingsSectionCard(

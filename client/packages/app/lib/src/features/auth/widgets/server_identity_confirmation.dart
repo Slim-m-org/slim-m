@@ -225,11 +225,16 @@ Future<bool> settleServerIdentity(
 }) async {
   final keyStore = ref.read(keyStoreProvider);
   final handle = identityHandleFor(server);
+  final session = ref.read(sessionProvider);
+  final firstContact = ref.read(firstContactServersProvider.notifier);
   final pinned = await keyStore.read(handle);
-  if (pinned == null) {
-    ref
-        .read(firstContactServersProvider.notifier)
-        .update((handles) => {...handles, handle});
+  // Somebody signed in already is not new, whatever this server cannot prove.
+  if (!session.isSignedIn) {
+    await (pinned == null ? noteFirstContact : recallFirstContact)(
+      firstContact,
+      keyStore,
+      server,
+    );
   }
   if (probe.answer == IdentityAnswer.busy && pinned != null) {
     if (!context.mounted) return false;

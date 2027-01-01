@@ -97,7 +97,7 @@ List<ControlOptionEntry> canvasNoteColourEntries({
       ref: ref,
       defaults: [
         ControlSwatch(
-          label: 'Automatic text colour',
+          label: 'Automatic text color',
           mark: const Icon(AppIcons.textBox, size: AppSizes.icon20),
           selected: style.color == null || style.color == canvasNoteAutoColor,
           onSelected: () => onChanged(style.copyWith(color: () => null)),

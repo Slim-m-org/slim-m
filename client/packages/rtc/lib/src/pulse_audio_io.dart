@@ -98,7 +98,8 @@ Future<ProcessResult> runPactlWithin(
     return pactlTimedOutExit;
   });
   if (code == pactlTimedOutExit) {
-    AppLog.warning(LogTag.voice, 'pactl ${args.join(' ')} timed out');
+    AppLog.warning(LogTag.voice,
+        'pactl ${args.first == '-f' ? args.last : args.first} timed out');
     return ProcessResult(process.pid, code, '', 'timed out');
   }
   return ProcessResult(process.pid, code, await out, await err);
@@ -154,6 +155,13 @@ class PulseAudio {
       ? _subscribe().where(isDeviceEvent).map((_) {})
       : const Stream.empty();
 
+  /// [deviceChanges], and a card switching profile, as a headset does for a call.
+  Stream<void> get deviceOrCardChanges => _enabled
+      ? _subscribe()
+          .where((line) => isDeviceEvent(line) || isCardChange(line))
+          .map((_) {})
+      : const Stream.empty();
+
   /// Fires when a playback stream of this process starts. libwebrtc opens a new
   /// one when the room empties and refills, and it starts on the server default.
   Stream<void> get ownPlaybackStarts => _enabled
@@ -178,16 +186,16 @@ class PulseAudio {
     }
   }
 
+  /// The raw `pactl -f json list` answer, for `audio_facts_parse.dart`.
+  Future<String?> listJson(String kind) async => _list(kind, (json) => json);
+
   /// Recording sources, or null when `pactl` is missing or fails.
   Future<List<AudioDevice>?> sources() async => _list('sources', parseSources);
 
   /// Playback sinks, or null when `pactl` is missing or fails.
   Future<List<AudioDevice>?> sinks() async => _list('sinks', parseSinks);
 
-  Future<List<AudioDevice>?> _list(
-    String kind,
-    List<AudioDevice> Function(String) parse,
-  ) async {
+  Future<T?> _list<T>(String kind, T Function(String) parse) async {
     if (!_enabled) return null;
     try {
       final result = await _run(['-f', 'json', 'list', kind]);

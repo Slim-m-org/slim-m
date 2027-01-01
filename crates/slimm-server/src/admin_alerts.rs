@@ -42,6 +42,7 @@ pub enum AlertKind {
     PlainHttp,
     DataKey,
     ClaimRequests,
+    DiscordLink,
 }
 
 impl AlertKind {
@@ -58,6 +59,7 @@ impl AlertKind {
             Self::PlainHttp => "plain_http",
             Self::DataKey => "data_key",
             Self::ClaimRequests => "claim_requests",
+            Self::DiscordLink => "discord_link",
         }
     }
 
@@ -74,6 +76,7 @@ impl AlertKind {
             Self::PlainHttp => "Plain http from the internet",
             Self::DataKey => "The data key needs attention",
             Self::ClaimRequests => "Somebody asks for their old messages",
+            Self::DiscordLink => "Discord sync needs attention",
         }
     }
 

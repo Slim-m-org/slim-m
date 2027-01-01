@@ -63,7 +63,7 @@ def write_facts(path, digest):
     conn.executescript(
         "CREATE TABLE _sqlx_migrations (version, success); INSERT INTO _sqlx_migrations VALUES (321, 1);"
         "CREATE TABLE attachments (sha256, size, original_size);"
-        "CREATE TABLE users (id, username, avatar_updated_at, banner_updated_at, deleted_at);"
+        "CREATE TABLE users (id, username, avatar_updated_at, banner_updated_at, call_tile_picture_updated_at, deleted_at);"
         "CREATE TABLE space_settings (id, banner_updated_at, icon_updated_at);"
         "CREATE TABLE installed_modules (id, data_schema, approved_host_capabilities);"
         """INSERT INTO installed_modules VALUES ('notes', '{}', '["data.store"]');"""

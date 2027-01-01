@@ -16,6 +16,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_test_support/slimm_test_support.dart';
 
 import 'ui_snapshot_dock.dart' show dockFixtureBody;
+import 'ui_snapshot_space_limits.dart' show spaceLimitsFixtureBody;
 
 /// The members every surface can see, one of them with the longest display
 /// name the server allows (64 characters is the real ceiling; this sits
@@ -246,6 +247,9 @@ Future<http.Response> fixtureResponse(http.Request request) async {
 
   final Object body = switch (path) {
     _ when dockFixtureBody(path) != null => dockFixtureBody(path)!,
+    _ when spaceLimitsFixtureBody(path) != null => spaceLimitsFixtureBody(
+      path,
+    )!,
     '/me' => {
       'id': 'user-nick',
       'username': 'nick',

@@ -8,6 +8,7 @@ use serde::Deserialize;
 use url::Url;
 
 use super::system::System;
+use crate::arrange::Arrange as _;
 
 /// The only addresses a visitor is ever sent to.
 const ALLOWED_PREFIX: &str = "https://github.com/Slim-m-org/slim-m/releases/";
@@ -73,7 +74,7 @@ impl Downloads {
                 Some((version, release))
             })
             .collect();
-        releases.sort_by_key(|(version, _)| std::cmp::Reverse(*version));
+        releases.arrange_by_key(|(version, _)| std::cmp::Reverse(*version));
 
         let newest = |system| {
             releases

@@ -72,6 +72,8 @@ String get deviceDisplayName => composeDeviceName(
 /// A host name that says nothing (empty, or the loopback name iOS reports
 /// when it hides the device name) is dropped: "iOS (localhost)" on every
 /// iPhone is what made the list read as the same device nine times.
+///
+/// Cut to [maxDeviceNameLength]: the server refuses the whole sign-in over a longer one.
 String composeDeviceName(
   TargetPlatform platform, {
   String? host,
@@ -79,7 +81,7 @@ String composeDeviceName(
 }) {
   final cleanHost = _usableLabel(host);
   final cleanModel = _usableLabel(model);
-  return switch (platform) {
+  final name = switch (platform) {
     TargetPlatform.iOS => cleanModel ?? 'iPhone',
     TargetPlatform.android => cleanModel ?? 'Android phone',
     TargetPlatform.macOS => _withHost('Mac', cleanHost),
@@ -87,7 +89,11 @@ String composeDeviceName(
     TargetPlatform.linux => _withHost('Linux', cleanHost),
     TargetPlatform.fuchsia => _withHost('Fuchsia', cleanHost),
   };
+  return String.fromCharCodes(name.runes.take(maxDeviceNameLength)).trimRight();
 }
+
+/// The server's limit for a device name, in Unicode code points.
+const maxDeviceNameLength = 64;
 
 String _withHost(String platform, String? host) =>
     host == null ? platform : '$platform - $host';

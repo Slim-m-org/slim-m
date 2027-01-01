@@ -19,12 +19,17 @@ extension SlimmApiVoice on SlimmApi {
   /// [automatic] marks a rejoin nobody asked for, which the server refuses with a
   /// [ConflictException.isOnCallElsewhere] when the account's call is elsewhere by now.
   ///
+  /// [moved] follows a move somebody made, and [waitedMs] is how long ago the person pressed for a
+  /// join that waited for the server; both are refused the same way when the call is over here.
+  ///
   /// [encryption] is the highest version of the call key formats this app can do; without it the
   /// server keeps the app out of encrypted calls. [agreesToNormal] says that its person agreed to
   /// a direct or group call that is not encrypted, should one begin now.
   Future<VoiceToken> voiceToken(
     String channelId, {
     bool automatic = false,
+    bool moved = false,
+    int? waitedMs,
     int? encryption,
     bool agreesToNormal = false,
   }) async {
@@ -32,6 +37,8 @@ extension SlimmApiVoice on SlimmApi {
     final query = {
       if (tab != null) 'tab': tab,
       if (automatic) 'automatic': 'true',
+      if (moved) 'moved': 'true',
+      if (waitedMs != null) 'waited_ms': '$waitedMs',
       if (encryption != null) 'encryption': '$encryption',
       if (agreesToNormal) 'not_encrypted': 'true',
     };
@@ -150,10 +157,21 @@ extension SlimmApiVoice on SlimmApi {
   ///
   /// An app in an encrypted call names its [cardId], so that a goodbye from a
   /// device that was replaced leaves the member's other device in the call.
-  Future<void> forgetVoiceHeartbeat(String channelId, {String? cardId}) => send(
+  ///
+  /// [leftMs] is how long ago the person hung up, so a goodbye that was held up ends no call they
+  /// joined since.
+  Future<void> forgetVoiceHeartbeat(
+    String channelId, {
+    String? cardId,
+    int? leftMs,
+  }) =>
+      send(
         'DELETE',
         '/channels/$channelId/voice/heartbeat',
-        query: cardId == null ? null : {'card_id': cardId},
+        query: {
+          if (cardId != null) 'card_id': cardId,
+          if (leftMs != null) 'left_ms': '$leftMs',
+        },
         expectNoContent: true,
       );
 
@@ -179,6 +197,27 @@ extension SlimmApiVoice on SlimmApi {
       query: tab == null ? null : {'tab': tab},
     );
     return VoiceRoster.fromJson(json as Map<String, dynamic>);
+  }
+
+  /// Who is in every voice channel this account can see, by channel id. A
+  /// channel that is missing was not answered for, so ask
+  /// [voiceRosterSnapshot] about it.
+  ///
+  /// Throws [NotFoundException] on a server without the route, and
+  /// [NotConfiguredException] as [voiceRoster] does.
+  Future<Map<String, VoiceRoster>> voiceRosters() async {
+    final tab = await voiceTab;
+    final json = await send(
+      'GET',
+      '/voice/rosters',
+      query: tab == null ? null : {'tab': tab},
+    );
+    final channels =
+        (json as Map<String, dynamic>)['channels'] as List<dynamic>;
+    return {
+      for (final channel in channels.cast<Map<String, dynamic>>())
+        channel['channel_id'] as String: VoiceRoster.fromJson(channel),
+    };
   }
 
   /// Rings the other side of a DM channel's call.

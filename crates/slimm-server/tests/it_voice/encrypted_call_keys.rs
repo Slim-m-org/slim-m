@@ -356,7 +356,7 @@ async fn a_late_goodbye_does_not_spoil_a_newer_token() {
     let (status, _) = world.token(&world.ann, &world.dm, NEW_APP).await;
     assert_eq!(status, StatusCode::OK);
     let beat = format!("/channels/{}/voice/heartbeat", world.dm);
-    let bye = format!("{beat}?card_id={first}");
+    let bye = format!("{beat}?card_id={first}&left_ms=5000");
     let (status, _) = world.asks(&world.ann, "DELETE", &bye, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 

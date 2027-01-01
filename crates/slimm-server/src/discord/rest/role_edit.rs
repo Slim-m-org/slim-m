@@ -15,16 +15,18 @@ use slimm_discord::role::Role as WireRole;
 use uuid::Uuid;
 
 use super::caller::{At, Caller};
+use crate::arrange::Arrange as _;
 use crate::discord::Discord;
 use crate::discord::compose::read_json;
 use crate::discord::fault::{Answer, Fault, OrUnknown};
 use crate::discord::native::Refusal;
-use crate::discord::view::nearest_color;
 use crate::ids::RoleId;
 use crate::limits::MAX_NAME_CHARS;
 use crate::store::{Role, fold_role_name};
 
 type Place = (Snowflake, Snowflake);
+
+const MAX_COLOR: i64 = 0xFF_FF_FF;
 
 pub(super) fn routes() -> Router<Discord> {
     use axum::routing::{patch, post};
@@ -71,11 +73,28 @@ impl Wanted {
         }
     }
 
-    /// The number of a palette colour, or null for none.
-    fn color(&self) -> Option<Value> {
-        let asked = self.colors.as_ref().and_then(|colors| colors.primary_color);
-        let color = asked.or(self.color)?;
-        Some(nearest_color(color).map_or(Value::Null, Value::from))
+    /// The field a colour goes in here and what it holds. Zero is none.
+    fn color(&self) -> Answer<Option<(&'static str, Value)>> {
+        let newer = self.colors.as_ref().and_then(|colors| colors.primary_color);
+        let (at, asked) = match newer {
+            Some(_) => ("colors.primary_color", newer),
+            None => ("color", self.color),
+        };
+        match asked {
+            None => Ok(None),
+            Some(0) => Ok(Some(("color", Value::Null))),
+            Some(color) if (0..=MAX_COLOR).contains(&color) => {
+                Ok(Some(("color_rgb", json!(color))))
+            }
+            Some(color) if color < 0 => {
+                let said = "int value should be greater than or equal to 0.";
+                Err(FieldErrors::one(at, "NUMBER_TYPE_MIN", said).into())
+            }
+            Some(_) => {
+                let said = format!("int value should be less than or equal to {MAX_COLOR}.");
+                Err(FieldErrors::one(at, "NUMBER_TYPE_MAX", said).into())
+            }
+        }
     }
 
     fn name(&self) -> Answer<Option<&str>> {
@@ -133,6 +152,7 @@ async fn create(
     let wanted: Wanted = read_json(request).await?;
     let roles = caller.view.roles().await?;
     let name = wanted.name()?.unwrap_or("new role");
+    let color = wanted.color()?.filter(|(_, color)| !color.is_null());
     let id = RoleId(Uuid::now_v7());
     let body = json!({
         "id": id.to_string(),
@@ -147,8 +167,8 @@ async fn create(
     if wanted.hoist == Some(true) {
         look["hoist"] = json!(true);
     }
-    if let Some(color) = wanted.color().filter(|color| !color.is_null()) {
-        look["color"] = color;
+    if let Some((field, color)) = color {
+        look[field] = color;
     }
     if look != json!({}) {
         let path = format!("/roles/{id}");
@@ -173,8 +193,8 @@ async fn edit(caller: Caller, At(place): At<Place>, request: Request) -> Answer<
     if let Some(rights) = wanted.rights(role.permissions.bits())? {
         change["permissions"] = json!(rights);
     }
-    if let Some(color) = wanted.color() {
-        change["color"] = color;
+    if let Some((field, color)) = wanted.color()? {
+        change[field] = color;
     }
     for (field, value) in [("hoist", wanted.hoist), ("mentionable", wanted.mentionable)] {
         if let Some(value) = value {
@@ -218,7 +238,7 @@ fn order(roles: &[Role], moves: &[(RoleId, i64)]) -> Vec<RoleId> {
         (to, to.cmp(&role.position))
     };
     let mut order: Vec<&Role> = roles.iter().filter(|role| !role.is_everyone).collect();
-    order.sort_by_key(|role| Reverse(place(role)));
+    order.arrange_by_key(|role| Reverse(place(role)));
     order.into_iter().map(|role| role.id).collect()
 }
 
@@ -266,6 +286,7 @@ mod tests {
             position,
             hoist: false,
             color: None,
+            color_rgb: None,
         }
     }
 

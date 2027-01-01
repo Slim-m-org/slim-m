@@ -25,6 +25,7 @@ import 'message_extras.dart';
 import 'send_answer.dart';
 import 'message_notes.dart';
 import 'message_search.dart' show ProviderReader;
+import '../../../providers/kept_names.dart';
 import '../../../providers/providers.dart';
 import '../../channels/providers/slow_mode_controller.dart';
 
@@ -303,6 +304,9 @@ Future<void> bulkDeleteMessagesAction(
 ///
 /// [onCommandRefused] is offered the text of a command that cannot run; the row goes away
 /// when it answers true, and is a failed send like any other when not.
+///
+/// A reply [toDiscord] goes there as well, on this try and on every later one,
+/// until the server says that it cannot.
 Future<void> sendOptimistically(
   ProviderReader read, {
   required String id,
@@ -314,6 +318,7 @@ Future<void> sendOptimistically(
   List<api.Attachment> attachmentInfo = const [],
   String? replyToId,
   bool mentionReply = true,
+  bool toDiscord = false,
   VoidCallback? onQueued,
   bool Function(String reason)? onCommandRefused,
 }) async {
@@ -325,6 +330,10 @@ Future<void> sendOptimistically(
     final store = await read(storeProvider.future);
     if (!stillSender()) return;
     final me = read(effectiveMeProvider);
+    // The kept name covers an offline start, when no profile has answered yet.
+    final ownName = me?.id == authorId
+        ? me?.displayName
+        : (authorId == sender ? read(keptOwnNameProvider) : null);
     await _keepLocally(
       'queue the message',
       stillSender,
@@ -332,10 +341,11 @@ Future<void> sendOptimistically(
         id: id,
         channelId: channelId,
         authorId: authorId,
-        authorDisplayName: me?.id == authorId ? me?.displayName : null,
+        authorDisplayName: ownName,
         content: content,
         replyToId: replyToId,
         mentionReply: mentionReply,
+        toDiscord: toDiscord,
         attachmentIds: attachmentIds,
         spoilerIds: spoilerIds,
         attachmentInfo: attachmentInfo,
@@ -354,6 +364,7 @@ Future<void> sendOptimistically(
                 spoilerAttachmentIds: spoilerIds,
                 replyToId: replyToId,
                 mentionReply: mentionReply,
+                toDiscord: toDiscord,
               )
             : null,
       );
@@ -381,7 +392,11 @@ Future<void> sendOptimistically(
           await store.discardUnsent(id);
           return;
         }
-        await store.markFailed(id, reason: _sendFailureReason(e));
+        await store.markFailed(
+          id,
+          reason: _sendFailureReason(e),
+          staysHere: api.isDiscordRefusal(e),
+        );
         if (e is api.TransportException || e is api.UnavailableException) {
           read(failedSendResenderProvider).request();
         }
@@ -409,12 +424,17 @@ const unreachableSendReason =
 String _sendFailureReason(api.ApiException e) => switch (e) {
   api.TransportException() => unreachableSendReason,
   api.UnavailableException() => busySendReason,
+  _ when api.isDiscordRefusal(e) => staysHereSendReason,
   _ => describeApiFailure(_sendAction, e),
 };
 
 /// The reason stored on a send the server could not take just now (503); the automatic resender matches it too.
 const busySendReason =
     'The server is busy. It is sent again in a moment, or retry now.';
+
+/// The reason stored on a reply that was to go to Discord and cannot; sending it here only is for its writer to say.
+const staysHereSendReason =
+    "Discord can't take this reply. Retry sends it here only.";
 
 /// Whether a failed send is worth another try without anybody asking for it.
 bool isResentByItself(String? reason) =>
@@ -464,6 +484,7 @@ Future<void> retryMessage(ProviderReader read, Message message) async {
     attachmentInfo: await store.pendingAttachmentInfo(message.id),
     replyToId: message.replyToId,
     mentionReply: await store.pendingMentionReply(message.id),
+    toDiscord: message.sentToDiscord != null,
   );
 }
 

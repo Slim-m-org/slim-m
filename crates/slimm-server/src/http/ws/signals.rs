@@ -5,6 +5,8 @@
 //! file stays focused on the wire protocol itself.
 
 use super::frames::ServerFrame;
+use super::opening::Greeting;
+use super::standing_watch::StandingWatch;
 use crate::hub::{Event, Hub, PresenceChange};
 use crate::ids::{ChannelId, DeviceId, UserId};
 use crate::permissions::Permissions;
@@ -14,8 +16,6 @@ use crate::ratelimit::{Class, RateLimiter};
 use crate::sleep::{parking::Standing, work};
 use crate::store::{SessionContext, Store, now_ms};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// Ensures a disconnect is always recorded and published, no matter which
@@ -30,8 +30,7 @@ pub(super) struct PresenceGuard {
     device_id: DeviceId,
     kind: DeviceKind,
     connection: u64,
-    idle_watch: tokio::task::AbortHandle,
-    is_told_idle: Arc<AtomicBool>,
+    watch: StandingWatch,
     /// Somebody else holds this person's place, so nobody is told that they left.
     leaves_quietly: bool,
 }
@@ -46,8 +45,16 @@ pub(super) struct Viewing {
 /// What is known of a person as their socket comes.
 struct Arrival {
     is_active: bool,
-    last_active_at: Option<i64>,
+    is_elsewhere: bool,
+    before: Option<Before>,
+}
+
+/// What an earlier server knew of them.
+#[derive(Clone, Copy)]
+struct Before {
+    last_active_at: i64,
     is_told_idle: bool,
+    is_told_elsewhere: bool,
 }
 
 fn since(at_ms: i64) -> Duration {
@@ -63,22 +70,19 @@ impl PresenceGuard {
     /// this is their first (see [`crate::presence::PresenceTracker::connect`]).
     /// The returned guard must be held for the connection's whole lifetime.
     pub(super) async fn connect(
-        hub: Hub,
-        store: Store,
-        push: PushSender,
-        user_id: UserId,
-        device_id: DeviceId,
-        active: bool,
+        state: &super::AppState,
+        ctx: &SessionContext,
+        greeting: Greeting,
     ) -> Self {
         let arrival = Arrival {
-            is_active: active,
-            last_active_at: None,
-            is_told_idle: false,
+            is_active: greeting.active.unwrap_or(true),
+            is_elsewhere: greeting.elsewhere,
+            before: None,
         };
-        let (guard, first) = Self::open((hub, store, push), user_id, device_id, arrival).await;
+        let (guard, first) = Self::open(state, ctx.user_id, ctx.device_id, arrival).await;
         // Published even when hidden: delivery withholds it from everyone but the account's own sockets.
         if first {
-            guard.hub.publish(Event::presence_changed(user_id));
+            guard.hub.publish(Event::presence_changed(ctx.user_id));
         }
         guard
     }
@@ -87,34 +91,64 @@ impl PresenceGuard {
     pub(super) async fn take_up(state: &super::AppState, standing: &Standing) -> Self {
         let arrival = Arrival {
             is_active: false,
-            last_active_at: Some(standing.last_active_at),
-            is_told_idle: standing.is_told_idle,
+            is_elsewhere: standing.is_elsewhere,
+            before: Some(Before {
+                last_active_at: standing.last_active_at,
+                is_told_idle: standing.is_told_idle,
+                is_told_elsewhere: standing.is_told_elsewhere,
+            }),
         };
-        let with = (state.hub.clone(), state.store.clone(), state.push.clone());
-        let opened = Self::open(with, standing.user_id(), standing.device_id(), arrival);
+        let opened = Self::open(state, standing.user_id(), standing.device_id(), arrival);
         opened.await.0
     }
 
     /// The connection's bookkeeping, and whether others see a difference.
     async fn open(
-        (hub, store, push): (Hub, Store, PushSender),
+        state: &super::AppState,
         user_id: UserId,
         device_id: DeviceId,
         arrival: Arrival,
     ) -> (Self, bool) {
+        let (hub, store) = (state.hub.clone(), state.store.clone());
         let kind = store.device_kind(device_id).await;
+        let was_connected = hub.presence().is_connected(user_id);
+        let was_idle = hub.presence().is_idle(user_id);
         let first = hub.presence().connect_as(user_id, kind, arrival.is_active);
-        if let Some(at) = arrival.last_active_at {
-            hub.presence().was_active(user_id, since(at));
+        if let Some(before) = arrival.before {
+            hub.presence()
+                .was_active(user_id, since(before.last_active_at));
         }
         // Fill the cache without clobbering a concurrent visibility change (see load_visibility).
         if let Ok(Some(visibility)) = store.presence_visibility(user_id).await {
             hub.presence().load_visibility(user_id, visibility);
         }
-        let is_told_idle = Arc::new(AtomicBool::new(arrival.is_told_idle));
-        let watch = watch_idle(hub.clone(), store.clone(), user_id, is_told_idle.clone());
-        let idle_watch = tokio::spawn(watch).abort_handle();
+        let is_told_idle = match arrival.before {
+            Some(before) => before.is_told_idle,
+            // What is told of a socket that shows is what is so now.
+            None if first => hub.presence().is_idle(user_id),
+            None => was_idle,
+        };
+        let watch = StandingWatch::begin(hub.clone(), store.clone(), user_id, is_told_idle);
         let connection = hub.presence().viewing().new_connection();
+        let is_elsewhere = arrival.is_elsewhere;
+        let differs = hub
+            .presence()
+            .put_on_screen(user_id, connection, is_elsewhere);
+        let has_switched = match arrival.before {
+            _ if was_connected => differs,
+            Some(before) => {
+                let presence = hub.presence();
+                presence.was_told_elsewhere(user_id, before.is_told_elsewhere)
+            }
+            // Nobody was told anything yet of somebody who was not here.
+            None => {
+                hub.presence().settle_screens(user_id);
+                false
+            }
+        };
+        if has_switched {
+            watch.switched();
+        }
         hub.presence()
             .viewing()
             .sockets()
@@ -122,13 +156,12 @@ impl PresenceGuard {
         let guard = Self {
             hub,
             store,
-            push,
+            push: state.push.clone(),
             user_id,
             device_id,
             kind,
             connection,
-            idle_watch,
-            is_told_idle,
+            watch,
             leaves_quietly: false,
         };
         (guard, first)
@@ -136,12 +169,15 @@ impl PresenceGuard {
 
     /// Who this is and what others were last told about them.
     pub(super) fn standing(&self) -> Standing {
-        let inactive = self.hub.presence().inactive_for(self.user_id);
+        let presence = self.hub.presence();
+        let inactive = presence.inactive_for(self.user_id);
         Standing {
             user: self.user_id.0,
             device: self.device_id.0,
             last_active_at: now_ms() - inactive.unwrap_or_default().as_millis() as i64,
-            is_told_idle: self.is_told_idle.load(Ordering::Acquire),
+            is_told_idle: self.watch.is_told_idle(),
+            is_elsewhere: presence.is_off_screen(self.user_id, self.connection),
+            is_told_elsewhere: presence.is_told_elsewhere(self.user_id),
         }
     }
 
@@ -176,6 +212,21 @@ impl PresenceGuard {
         }
         if let Some(at) = reported.active_at.and_then(instant) {
             viewing.mark_active_at(user, device, connection, at);
+        }
+    }
+
+    /// The person did something at this device.
+    pub(super) fn is_used(&self) {
+        if self.hub.presence().touch(self.user_id) {
+            self.watch.came_back();
+        }
+    }
+
+    /// Whether this connection's client has another Space on its screen.
+    pub(super) fn set_elsewhere(&self, is_elsewhere: bool) {
+        let presence = self.hub.presence();
+        if presence.put_on_screen(self.user_id, self.connection, is_elsewhere) {
+            self.watch.switched();
         }
     }
 
@@ -220,7 +271,7 @@ impl PresenceGuard {
         let sockets = viewing.sockets().clone();
         let closed_at = now_ms();
         let counted = work::task("last_online");
-        runtime.spawn(async move {
+        runtime.spawn(crate::blocking::boxed(async move {
             let _counted = counted;
             if let Err(error) = store.stamp_last_online(user_id, closed_at).await {
                 tracing::warn!(?error, "could not stamp when an account was last online");
@@ -234,67 +285,29 @@ impl PresenceGuard {
                     "could not record a closed socket against its device"
                 );
             }
-        });
+        }));
     }
 }
 
 impl Drop for PresenceGuard {
     fn drop(&mut self) {
-        self.idle_watch.abort();
         self.hub
             .presence()
             .viewing()
             .forget_connection(self.user_id, self.connection);
         self.hub.canvas_viewers().remove_connection(self.connection);
         self.release_device();
-        let is_seen = self.hub.presence().disconnect_as(self.user_id, self.kind);
-        if is_seen && !self.leaves_quietly {
+        let presence = self.hub.presence();
+        let has_left = presence.disconnect_as(self.user_id, self.kind);
+        // After it: what is left shows only what the sockets that are left say.
+        presence.forget_screen(self.user_id, self.connection);
+        // Settled only when it is told: whoever holds the place now tells the rest.
+        if self.leaves_quietly {
+            return;
+        }
+        let has_switched = presence.settle_screens(self.user_id);
+        if has_left || has_switched {
             self.hub.publish(Event::presence_changed(self.user_id));
-        }
-    }
-}
-
-/// Announces `user_id` crossing the idle threshold, in either direction.
-///
-/// Idle is purely a function of elapsed time against `PresenceTracker`'s
-/// clock, not an event anything publishes on its own, so nothing would ever
-/// tell a live viewer it happened otherwise: a connection that goes quiet
-/// would read as online forever to everyone already watching, until some
-/// unrelated event happened to touch this user's row again. Runs for the
-/// connection's whole lifetime and is aborted by `PresenceGuard`'s `Drop`.
-///
-/// A user with several live connections runs one of these per connection,
-/// all polling the one shared idle clock those connections share; a
-/// transition can be published more than once for the same instant, which
-/// costs one `presence_visibility` lookup plus a re-derivation per receiving
-/// connection, the same trade `Hub::publish`'s own callers accept elsewhere.
-///
-/// **Published only for [`Visibility::Online`], and that is a privacy
-/// property rather than an optimisation.** [`presence::status_for`] ignores
-/// `idle` entirely for the other three, so a frame here would carry no
-/// information any viewer is allowed to act on - but it would still be a
-/// frame, arriving exactly when a user who chose to appear offline went quiet
-/// and again when they came back. An observer timestamping frames learns
-/// their activity pattern from that alone, however correct the derived status
-/// is. Connects and disconnects are withheld for the same reason, in
-/// `change_status`.
-async fn watch_idle(hub: Hub, store: Store, user_id: UserId, is_told_idle: Arc<AtomicBool>) {
-    // Whoever is not back yet after a sleep would miss it.
-    work::sockets_back().await;
-    let mut ticks = tokio::time::interval(hub.idle_poll_interval());
-    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    loop {
-        ticks.tick().await;
-        let now_idle = hub.presence().is_idle(user_id);
-        if is_told_idle.swap(now_idle, Ordering::AcqRel) == now_idle {
-            continue;
-        }
-        // Read per transition, not once: visibility can change mid-connection.
-        if matches!(
-            store.presence_visibility(user_id).await,
-            Ok(Some(Visibility::Online))
-        ) {
-            hub.publish(Event::presence_changed(user_id));
         }
     }
 }
@@ -407,6 +420,7 @@ pub(super) fn presence_frame(
         status: status.as_str().to_owned(),
         activities: hub.presence().activities_visible_at(target, status).into(),
         devices: hub.presence().device_names_visible_at(target, status),
+        elsewhere: hub.presence().is_elsewhere_at(target, status),
     }
 }
 

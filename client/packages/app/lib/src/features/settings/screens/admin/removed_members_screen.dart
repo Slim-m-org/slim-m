@@ -18,26 +18,13 @@ import '../../../../providers/admin_providers.dart';
 import '../../../members/providers/member_presence.dart' show membersProvider;
 import '../../../../permissions.dart';
 import '../../../../providers/providers.dart';
-import '../../../../routing/routes.dart';
 import '../../../../widgets/confirm_dialog.dart';
 import '../../../../widgets/run_guarded.dart';
 import '../../widgets/settings_entity_row.dart';
+import '../../widgets/settings_info_line.dart';
 import '../../widgets/settings_notice.dart';
 import '../../widgets/settings_section_header.dart';
-import '../settings_screen_scaffold.dart';
 import '../../widgets/settings_empty.dart';
-
-class RemovedMembersScreen extends StatelessWidget {
-  const RemovedMembersScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) => const SettingsScreenScaffold(
-    title: 'Removed members',
-    backTooltip: 'Back to Space settings',
-    backFallback: Routes.spaceSettings,
-    child: RemovedMembersPane(),
-  );
-}
 
 /// The removals list itself, embeddable as a Space settings pane as well as
 /// routed.
@@ -50,12 +37,11 @@ class RemovedMembersPane extends ConsumerWidget {
 
     return AppAsyncView<List<api.SpaceRemoval>>(
       value: AppAsyncState(data: removals.valueOrNull, error: removals.error),
-      center: false,
-      errorMessage: 'Could not load the removals.',
+      fromTop: kSettingsFirstCardGap,
+      errorMessage: 'Could not load who was removed.',
       onRetry: () => ref.invalidate(removedMembersProvider),
       data: (context, list) => SettingsSectionCard(
-        title: 'Removals',
-        description: 'Letting someone back in restores their access.',
+        topGap: kSettingsFirstCardGap,
         children: [
           if (list.isEmpty)
             const SettingsEmptyState(
@@ -63,9 +49,13 @@ class RemovedMembersPane extends ConsumerWidget {
               title: 'Nobody has been removed',
               detail: 'People you remove are listed here, to let back in.',
             )
-          else
+          else ...[
             for (final removal in list)
               _RemovalRow(key: ValueKey(removal.userId), removal: removal),
+            const SettingsInfoLine(
+              'Letting someone back in restores their access.',
+            ),
+          ],
         ],
       ),
     );
@@ -159,6 +149,7 @@ class _RemovalRowState extends ConsumerState<_RemovalRow>
       actions: [
         AppButton(
           label: 'Let back in',
+          semanticLabel: 'Let ${removal.displayName} back in',
           variant: AppButtonVariant.secondary,
           size: AppButtonSize.sm,
           onPressed: _busy ? null : _restore,
@@ -166,6 +157,7 @@ class _RemovalRowState extends ConsumerState<_RemovalRow>
         if (canDeleteAccounts && !removal.accountDeleted)
           AppButton(
             label: 'Delete',
+            semanticLabel: 'Delete ${removal.displayName}',
             variant: AppButtonVariant.danger,
             size: AppButtonSize.sm,
             onPressed: _busy ? null : () => unawaited(_deleteAccount()),

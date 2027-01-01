@@ -159,6 +159,40 @@ async fn leave_parked(space: &Space, user: UserId) {
     }]));
 }
 
+/// Ann turns to another Space a moment before the sleep, so nobody has been told: the next server does.
+#[tokio::test]
+async fn a_switch_that_had_not_settled_before_the_sleep_is_told_after_it() {
+    let space = Space::new("slimm-park-switch").await;
+    let (ann, ann_token) = space.add_person("ann").await;
+    let (_, ben_token) = space.add_person("ben").await;
+    let mut server = space.start();
+    let mut anns = hello(&space, &ann_token).await;
+    let bens = hello(&space, &ben_token).await;
+    read_frame_of_type(&mut anns, "presence.changed").await;
+    let switched = json!({"type": "viewing", "channel_ids": [], "elsewhere": true});
+    anns.send(Message::Text(switched.to_string()))
+        .await
+        .unwrap();
+    anns.send(Message::Text(json!({"type": "ping"}).to_string()))
+        .await
+        .unwrap();
+    read_frame_of_type(&mut anns, "pong").await;
+    let at_once = json!({"ask": "sleep", "park": true, "quiet_ms": 0});
+    wait_until("the server parks its sockets", || {
+        server.ask_with(&at_once)["sleep"] == true
+    });
+    let (anns, _) = parked(anns).await;
+    let (bens, _) = parked(bens).await;
+    server.ended();
+
+    let _server = space.start();
+    let (_anns, _) = resume(&space, &anns).await;
+    let (mut bens, _) = resume(&space, &bens).await;
+    let told = read_frame_of_type(&mut bens, "presence.changed").await;
+    assert_eq!(told["user_id"], json!(ann.to_string()));
+    assert_eq!(told["elsewhere"], true, "{told}");
+}
+
 /// The door holds two apps and reads for somebody before it has brought those back.
 #[tokio::test]
 async fn whoever_was_parked_counts_as_here_until_the_door_had_its_time() {

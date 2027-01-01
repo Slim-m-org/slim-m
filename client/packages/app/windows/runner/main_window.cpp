@@ -25,7 +25,9 @@
 #include "now_playing_channel.h"
 #include "popout_window_proc.h"
 #include "screen_overlay_channel.h"
+#include "screen_overlay_win.h"
 #include "app_identity.h"
+#include "audio_facts_channel.h"
 #include "session_lock_channel.h"
 #include "single_instance.h"
 #include "taskbar_attention_channel.h"
@@ -198,6 +200,7 @@ std::optional<LRESULT> HandleTopLevelMessage(HWND window, UINT message,
       message == WM_DISPLAYCHANGE || message == WM_SETTINGCHANGE) {
     OnTaskbarButtonCreated();
   }
+  if (message == WM_DISPLAYCHANGE) slimm_overlay::NoteDisplaysChanged();
   OnSessionLockMessage(message, wparam);
   HandleWebAppWindowMessage(message, wparam);
   if (message == WM_FONTCHANGE) g_engine->ReloadSystemFonts();
@@ -229,6 +232,7 @@ bool AdoptMainWindow() {
   flutter::BinaryMessenger* messenger = g_engine->messenger();
   RegisterPlugins(g_engine);
   RegisterNowPlayingChannel(messenger);
+  RegisterAudioFactsChannel(messenger);
   RegisterGlobalHotkeysChannel(messenger);
   RegisterSecondInstanceChannel(messenger);
   RegisterScreenOverlayChannel(messenger);

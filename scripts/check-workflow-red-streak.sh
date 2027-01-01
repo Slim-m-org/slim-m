@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 #
 # Some workflows fail without anything else noticing. e2e.yml is advisory and
-# does not run on pull_request (see its own header), so a red run there never
-# failed a PR or blocked a release - twice that silence let a multi-day
+# runs on main only at night, so a red run there never failed a PR or blocked
+# a release - twice that silence let a multi-day
 # regression ship underneath two releases (PRs #379 and #550, both
 # "e2e was red"). main-builds.yml is worse in a quieter way: it is what puts a build
 # on a phone between releases, so a red run there means no build is being

@@ -17,7 +17,8 @@ const _sites = {
   'client/packages/rtc/lib/src/mic_preview_loopback.dart':
       'loopbackPeerConfiguration disables TCP',
   'client/packages/rtc/lib/src/call_peer_configuration.dart':
-      'callPeerConfiguration disables TCP when a TCP relay is offered',
+      'callPeerConfiguration disables TCP when a TCP relay is offered, and '
+          'the default is LiveKit own off Windows',
   'client/packages/rtc/lib/src/start_bitrate_peer_connection.dart':
       'browser only, where the page cannot listen',
 };

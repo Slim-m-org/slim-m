@@ -112,6 +112,20 @@ void main() {
     expect(find.text('TestUser123'), findsOneWidget);
   });
 
+  testWidgets('only somebody in another Space has their presence in words', (
+    tester,
+  ) async {
+    for (final presence in AppPresence.values) {
+      await _pump(tester, _user('Tester'), presence: presence);
+      expect(
+        find.text('Online in another Space'),
+        presence == AppPresence.elsewhere ? findsOneWidget : findsNothing,
+        reason: '$presence',
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('a display name keeps the handle line under it', (tester) async {
     await _pump(tester, _user('Tester'));
 

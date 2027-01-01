@@ -243,7 +243,7 @@ where
     // Whoever writes counts as somebody who uses the server, like whoever reads.
     let work =
         crate::sleep::visit::continued(super::panic_guard::as_request(work)).in_current_span();
-    match RUNNING.spawn(work).await {
+    match RUNNING.spawn(crate::blocking::boxed(work)).await {
         Ok(done) => done,
         Err(failed) => match failed.try_into_panic() {
             // Raised again here, so the router's catch still answers it with a 500.

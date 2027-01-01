@@ -5,7 +5,7 @@ import { expect, signIn, step, test } from '../fixtures';
 import { L } from '../labels';
 import type { Stack } from '../stack';
 
-const NOT_RECOGNISED = 'This Space does not recognise your sign-in right now';
+const NOT_RECOGNIZED = 'This Space does not recognize your sign-in right now';
 const DRAFT = 'half a thought that nobody has sent';
 
 /** Signs the newest other device of the user out, as its owner does from a second device. */
@@ -42,14 +42,14 @@ test.describe('who may end a sign-in', () => {
         route.fulfill({ status: 401, contentType: 'text/html', body: '<html>Please sign in</html>' }),
       );
       await alice.open(stack.web);
-      await alice.see(NOT_RECOGNISED);
+      await alice.see(NOT_RECOGNIZED);
       await alice.see(L.TEXT_CHANNEL);
       expect(alice.page.url()).toContain('#/channels');
     });
 
     await step('the server is back, and alice is where she was', async () => {
       await alice.page.unroute('**/auth/refresh');
-      await alice.seeNo(NOT_RECOGNISED, 90_000);
+      await alice.seeNo(NOT_RECOGNIZED, 90_000);
       await alice.see('Alice, online');
     });
 

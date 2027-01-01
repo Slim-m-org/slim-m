@@ -105,6 +105,8 @@ impl Finder<'_> {
             url,
             content_type: Some(file.content_type.clone()),
             ephemeral: true,
+            width: file.video.map(|video| video.width.into()),
+            height: file.video.map(|video| video.height.into()),
             ..Attachment::default()
         })?;
         Ok(Some(id.to_string()))

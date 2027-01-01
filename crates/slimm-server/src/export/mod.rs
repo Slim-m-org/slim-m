@@ -14,6 +14,7 @@ use crate::ids::{ExportId, UserId};
 use crate::media::Media;
 use crate::store::{ExportKind, Store};
 
+pub(crate) use sweep::SWEEP_INTERVAL;
 pub use sweep::{spawn_export_sweep, sweep_exports_once};
 
 /// The archive layout this server writes; bump on any change an importer would notice.
@@ -32,7 +33,7 @@ struct Gone;
 
 impl std::fmt::Display for Gone {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("the export was cancelled")
+        f.write_str("the export was canceled")
     }
 }
 
@@ -81,7 +82,7 @@ pub async fn run(store: Store, media: Media, job: Job) {
     }
     let id = job.id.to_string();
     // A task of its own, so a panic in the build fails the job instead of leaving it running.
-    let build = tokio::spawn({
+    let build = crate::blocking::detached({
         let (store, media) = (store.clone(), media.clone());
         async move { build_archive(&store, &media, job).await }
     });

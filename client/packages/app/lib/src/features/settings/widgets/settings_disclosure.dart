@@ -9,17 +9,23 @@ import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import 'settings_hairline.dart';
+import 'settings_search.dart';
+
+/// The least of a summary worth reading beside the title; with less it goes under it.
+const double _summaryFloor = 48;
 
 class SettingsDisclosure extends StatefulWidget {
   const SettingsDisclosure({
     super.key,
     required this.title,
     this.summary = '',
+    this.detail,
     required this.children,
     this.compact = false,
     this.initiallyExpanded = false,
     this.toggleKey,
     this.onExpandedChanged,
+    this.searchLabels = const {},
   });
 
   final String title;
@@ -32,6 +38,9 @@ class SettingsDisclosure extends StatefulWidget {
 
   /// What is currently chosen inside, so the folded row still answers.
   final String summary;
+
+  /// A line under the title, for why the rows are folded away.
+  final String? detail;
   final List<Widget> children;
 
   /// A short chevron row with no summary, for a fold that is a footnote to
@@ -41,12 +50,22 @@ class SettingsDisclosure extends StatefulWidget {
   /// For a host that shows what the row opens somewhere other than [children].
   final ValueChanged<bool>? onExpandedChanged;
 
+  /// The labels of the rows inside, so a search for one of them opens the fold.
+  final Set<String> searchLabels;
+
   @override
   State<SettingsDisclosure> createState() => _SettingsDisclosureState();
 }
 
 class _SettingsDisclosureState extends State<SettingsDisclosure> {
   late bool _expanded = widget.initiallyExpanded;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final sought = SettingsHighlight.maybeOf(context)?.value;
+    if (widget.searchLabels.contains(sought)) _expanded = true;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +83,10 @@ class _SettingsDisclosureState extends State<SettingsDisclosure> {
     final title = TextPainter(
       text: TextSpan(
         text: widget.title,
-        style: AppText.ui.copyWith(fontWeight: AppWeights.medium),
+        // The theme's font is only in the inherited style.
+        style: DefaultTextStyle.of(
+          context,
+        ).style.merge(AppText.ui.copyWith(fontWeight: AppWeights.medium)),
       ),
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
@@ -135,36 +157,46 @@ class _SettingsDisclosureState extends State<SettingsDisclosure> {
   }
 
   Widget _group(BuildContext context, AppTokens tokens, double summaryRoom) {
+    final isUnder = widget.summary.isNotEmpty && summaryRoom < _summaryFloor;
+    final under = [if (isUnder) widget.summary, ?widget.detail].join('\n');
     return SettingsRowGroup(
       children: [
-        AppListRow(
-          key: widget.toggleKey,
+        SettingsHighlightTarget(
           label: widget.title,
-          semanticLabel:
-              '${widget.title}, ${widget.summary}, '
-              '${_expanded ? 'expanded' : 'collapsed'}',
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: AppSpacing.s8,
-            children: [
-              // The row's trailing slot is unbounded, so the cap lives here.
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: summaryRoom),
-                child: Text(
-                  widget.summary,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.ui.copyWith(color: tokens.textSecondary),
+          child: AppListRow(
+            key: widget.toggleKey,
+            label: widget.title,
+            wraps: true,
+            subtitle: under.isEmpty ? null : under,
+            semanticLabel: [
+              widget.title,
+              if (widget.summary.isNotEmpty && !isUnder) widget.summary,
+              _expanded ? 'expanded' : 'collapsed',
+            ].join(', '),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: AppSpacing.s8,
+              children: [
+                // The row's trailing slot is unbounded, so the cap lives here.
+                if (!isUnder)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: summaryRoom),
+                    child: Text(
+                      widget.summary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.ui.copyWith(color: tokens.textSecondary),
+                    ),
+                  ),
+                Icon(
+                  _expanded ? AppIcons.chevronDown : AppIcons.chevronRight,
+                  size: AppSizes.icon16,
+                  color: tokens.textSecondary,
                 ),
-              ),
-              Icon(
-                _expanded ? AppIcons.chevronDown : AppIcons.chevronRight,
-                size: AppSizes.icon16,
-                color: tokens.textSecondary,
-              ),
-            ],
+              ],
+            ),
+            onTap: _toggle,
           ),
-          onTap: _toggle,
         ),
         if (_expanded) ...widget.children,
       ],

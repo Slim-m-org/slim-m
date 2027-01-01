@@ -27,11 +27,13 @@ bool _mentions(String content, {required String username}) {
       target.isNotEmpty && raw.substring(1).toLowerCase() == target,
     InlineBold(:final children) ||
     InlineItalic(:final children) ||
+    InlineUnderline(:final children) ||
     InlineStrikethrough(:final children) ||
     InlineSpoiler(:final children) => children.any(hit),
     InlineText() ||
     InlineCode() ||
     InlineEmoji() ||
+    InlinePerson() ||
     InlineRoleMention() ||
     InlineLink() ||
     InlineMaskedLink() ||

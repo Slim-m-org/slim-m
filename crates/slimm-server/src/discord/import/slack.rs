@@ -178,6 +178,7 @@ impl Imports {
         }
         drop(live);
         self.watch(state);
+        super::tell::open_apps(state);
         Ok(self.shown(state).await?)
     }
 
@@ -264,7 +265,7 @@ impl Imports {
             let Err(why) = ended else { return };
             tracing::warn!(?why, "the export of a Slack workspace could not be read");
             // On its own, because ending the copy stops this task.
-            tokio::spawn(async move {
+            crate::blocking::detached(async move {
                 let end = (ImportState::Failed, Some(why));
                 if let Err(err) = imports.finish(&state, id, end).await {
                     tracing::error!(?err, "a copy whose file cannot be read could not be ended");
@@ -287,6 +288,7 @@ impl Imports {
             last_time::choose_again(store, id, guild.0, is_named).await?;
             let now = now_ms();
             store.agree_discord_import(id, guild, None, now).await?;
+            super::tell::open_apps(state);
             tokio::fs::remove_file(zip_of(state, id)).await?;
             anyhow::Ok(())
         };

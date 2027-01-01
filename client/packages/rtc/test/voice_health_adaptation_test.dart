@@ -72,7 +72,6 @@ List<String> _summary({
       ),
     );
     health.observeLocal(
-      'me',
       _sent(
         i,
         erl: erl,
@@ -215,7 +214,7 @@ void main() {
           'Ann',
           _remote(i, discarded: 2 * i, accelerated: 0, decelerated: 0),
         );
-        health.observeLocal('me', _sent(i, erl: 11));
+        health.observeLocal(_sent(i, erl: 11));
       }
       now = now.add(const Duration(minutes: 2));
 

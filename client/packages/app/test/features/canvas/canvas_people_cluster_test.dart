@@ -196,6 +196,27 @@ void main() {
     expect(find.byIcon(AppIcons.micOff), findsNWidgets(2));
   });
 
+  testWidgets('the list says in words whose connection is unstable', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await _pump(
+      tester,
+      [_person('me', local: true), _person('bob'), _person('cy')],
+      poor: {'bob'},
+    );
+    await _openList(tester);
+    expect(
+      find.bySemanticsLabel(RegExp('BOB.*connection is unstable')),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(RegExp('CY.*connection is unstable')),
+      findsNothing,
+    );
+    semantics.dispose();
+  });
+
   testWidgets('the list paints above a side panel beside the pane', (
     tester,
   ) async {

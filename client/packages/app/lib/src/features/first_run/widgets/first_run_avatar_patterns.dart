@@ -74,7 +74,7 @@ class _FirstRunAvatarPatternsState extends ConsumerState<FirstRunAvatarPatterns>
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return SettingsSectionCard(
       title: 'Or pick a pattern',
-      description: 'Made from your account, in the theme colours.',
+      description: 'Made from your account, in the theme colors.',
       topGap: kDenseSectionTopGap,
       children: [
         SettingsCardBlock(

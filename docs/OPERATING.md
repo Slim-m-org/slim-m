@@ -70,6 +70,7 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_SLACK_CLIENT_ID` | unset | The Slack app members link their accounts through, which makes copied messages theirs ([slack-import.md](slack-import.md#linking-slack)). Set all three or none; with none, there is no Slack link unless a sign-in portal offers it. | yes |
 | `SLIMM_SLACK_CLIENT_SECRET` | unset | That app's client secret. | yes |
 | `SLIMM_SLACK_REDIRECT_URI` | unset | This server's `/links/slack/callback` under its public https address, exactly as registered at Slack. | yes |
+| `SLIMM_SPACE_LIST` | `off` | Whether members can keep a locked list of their other Spaces here ([decision 0174](decisions/0174-your-spaces-follow-you.md)). Meant for the official Space only: the app asks no other one, so `on` does nothing on your own server. Any other word stops startup. | yes |
 | `SLIMM_SLACK_IMPORT` | `on` | Whether the owner of the Space can copy a Slack workspace from its export file ([slack-import.md](slack-import.md)). `off` closes the two addresses it uses and the app does not offer it; what was copied stays, and can be removed. Any other word stops startup. | yes |
 | `SLIMM_SLACK_IMPORT_MAX_BYTES` | `8589934592` (8 GiB) | The largest export file taken. It lies under the media directory while it is read, next to an index of its messages, so the server asks for free room of seven times the file. | yes |
 | `SLIMM_STEAM_API_KEY` | unset | Your Steam Web API key, from steamcommunity.com/dev/apikey. Set it with the redirect URI or neither; with neither, members cannot link Steam or show what they play (decision 0115). | yes |
@@ -78,14 +79,14 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_LIVEKIT_API_KEY` | unset | The key LiveKit knows this deployment by. | voice overlay only |
 | `SLIMM_LIVEKIT_API_SECRET` | unset | The matching secret, at least 32 characters (a shorter one still works but logs a warning, and a later release will refuse it). Set all three LiveKit variables or none; with none, every voice route answers 501. | voice overlay only |
 | `SLIMM_LIVEKIT_SERVICE_URL` | derived from `SLIMM_LIVEKIT_URL` | Where this server reaches LiveKit for roster and kick calls, for example `http://livekit-api:7880` on the compose `internal` network. Set it when `SLIMM_LIVEKIT_URL` goes out through a proxy such as Cloudflare, which adds roughly 100 ms to every call. | voice overlay only |
-| `SLIMM_ENCRYPTED_CALLS` | `off` | Not ready, leave it off: no app can take part yet. `direct` makes calls between two people and group calls end-to-end encrypted, `all` voice channels as well ([call-encryption.md](call-encryption.md)). | encrypted calls |
+| `SLIMM_ENCRYPTED_CALLS` | `off` | Not ready for a Space people use, leave it off: only the Linux and Android apps can take part, and everybody else is kept out of an encrypted call. `direct` makes calls between two people and group calls end-to-end encrypted, `all` voice channels as well ([call-encryption.md](call-encryption.md)). | voice overlay only |
 | `SLIMM_CALL_PEOPLE_MAX` | unset | The most people in one call, whatever a channel allows. Unset, only the channel decides. | no |
 | `SLIMM_PUSH_RELAY_URL` | unset; `deploy/.env.example` sets `https://relay.slim-m.space` | Base URL of the push relay that wakes phones ([Phone notifications](../deploy/README.md#phone-notifications)). Unset or blank, push is off and nothing is sent to any relay. `http://` is refused unless it is loopback or private-range. | yes |
 | `SLIMM_PUSH_RELAY_KEY` | unset | Bearer key sent to the relay. Unset, the server gets its own from the relay once and keeps it sealed under the data key (decision [0168](decisions/0168-a-server-gets-its-own-push-key.md)). A key set here always wins and is never replaced. | yes |
 | `SLIMM_ADDONS_REPO` | `Slim-m-org/slim-addons` | The `owner/repo` the Dock reads as the official module source, always from `raw.githubusercontent.com`. The older `NC1107/slim-addons` is tried too. | yes |
 | `SLIMM_CODE_RUNNER_URL` | unset | Base URL of a Piston instance you run. Unset means no Run button on code blocks. | yes |
 | `SLIMM_MEMORY_LIMIT_BYTES` | the cgroup limit | Overrides the memory ceiling the server refuses new WebSocket connections near. With no limit found, connections are always admitted. | yes |
-| `SLIMM_BACKUP_STATUS_DIR` | unset | Where the backup container writes `status.json`, read-only here. Unset, Storage shows backups as not set up. | yes, `/backup-status` |
+| `SLIMM_BACKUP_STATUS_DIR` | unset | Where the backup container writes `status.json`, read-only here. Unset, Server health shows backups as not set up. | yes, `/backup-status` |
 | `SLIMM_ALERT_MIN_DISK_FREE_MB` | `2048` | Free MiB on the data disk under which admins are alerted. With the default they are also alerted when under 10% and under 20 GB are free; any other number is the whole rule. `0` turns the alert off. | yes |
 | `SLIMM_PRE_UPDATE_COPY` | `on` | Copy the database before an update changes it ([Updating](#updating)). `required` stops the start when no copy can be made, instead of updating without one. `off` makes none, for a machine whose operator already copies the database before every update. Any other word stops startup. | yes |
 | `SLIMM_PRE_UPDATE_KEEP_DAYS` | `14` | Days before such a copy is deleted. At least 1. | yes |
@@ -94,6 +95,7 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_CONTROL_FD` | unset | In place of `SLIMM_CONTROL_SOCKET`: the number of a listening Unix socket handed down by whoever starts the server. Set only one of the two. | no |
 | `SLIMM_MOVE_GATE_URL`, `SLIMM_MOVE_GATE_KEY` | unset | For whoever hosts servers for others: the gate through which this one copies a Discord server with the host's own bot, and the key it is known by there. See [A copy with the bot of the host](discord-compat/hosted-move.md). | key |
 | `SLIMM_DISCORD_LINK_URL` | unset | With `SLIMM_MOVE_GATE_KEY`: the page of the host where members say who they are at Discord, in place of an application of this server's own. | no |
+| `SLIMM_HOST_LINE_URL`, `SLIMM_HOST_RESET_URL` | unset | For whoever hosts servers for others: where this one asks its host for what the owner wants of it, and the host's page for an owner who lost their password. See [The line](discord-compat/hosted-move.md#the-line). | no |
 | `SLIMM_LISTEN_FD` | unset | Number of a listening socket handed down by whoever starts the server, used in place of `SLIMM_BIND_ADDRESS` and `SLIMM_PORT`. A TCP or a Unix socket; 0 is allowed. Behind a Unix socket the address of a visitor is read from `X-Forwarded-For`. | no |
 | `SLIMM_SPACE_RUN` | unset | How often this server has been started, counted by whoever starts it on demand. App connections kept over a sleep are taken up again only by the very next start. | no |
 | `SLIMM_MIGRATE` | unset | `only` brings the database up to this version and ends, with exit code 0 when that worked. No server is started. `never` starts the server, but not on a database that is older than it. For updates that want to do this in a step of its own. | no |
@@ -114,9 +116,9 @@ The server writes every log line twice: to stdout, which `docker compose logs se
 - They are kept for `SLIMM_LOG_KEEP_DAYS` days and at most `SLIMM_LOG_MAX_BYTES` in total, oldest deleted first.
 - The backup container does not copy them.
 - Read them on the host under the `slimm_data` volume (`docker volume inspect slim-m_slimm_data` gives the path); the server image has no shell, so `docker compose exec server ls` does not work.
-  An admin can also download the newest 16 MiB from Space settings, Debug logs.
+  An admin can also download the newest 16 MiB from Space settings, Server health, Logs.
 
-How much is logged is a Space setting, under Space settings, Debug logs, and changes at once without a restart:
+How much is logged is a Space setting, under Space settings, Server health, Logs, and changes at once without a restart:
 
 | Mode | Adds to `SLIMM_LOG` |
 | --- | --- |
@@ -129,7 +131,8 @@ No mode writes passwords, tokens or message text.
 
 ## Debug reports from members
 
-"Send debug log" in Settings puts a member's app log under Space settings, Debug logs, for 30 days (10 per person).
+"Send debug log" in Settings puts a member's app log under Space settings, Server health, Logs, for 30 days (10 per person).
+For each call the log also holds the microphone and speaker type (built in, USB, Bluetooth, hands-free), sample rate, channels, maker and model words from their names (no other words, so no person's name) and the sound settings in use.
 The text starts with the date, time zone, app version, system, window size, call state and whether the last run ended on screen (a crash out of focus is not told apart from a quit), and the log holds `step` lines naming screens and actions (decision 0170).
 Manage server reads and deletes them.
 The "Read debug logs" permission reads them and nothing else, so a bot that sorts reports needs no other right: give it a role with that permission alone.
@@ -156,7 +159,7 @@ An older Linux may not honour this when another program takes the very last room
 
 Holders of Manage server are told, in the app and by push, when LiveKit is unreachable for 2 minutes, the data disk is low (under 10% and under 20 GB free, or under 2 GB, unless `SLIMM_ALERT_MIN_DISK_FREE_MB` says otherwise), a background sweep misses 3 runs, the backup failed or is over 48 hours old, an update ran without a copy of the database, blob sealing waits for room on the backup disk, a profile picture cannot be proven whole for the backup, a module is turned off by its circuit breaker, the push relay stops answering or this server has no key the relay accepts, or someone outside your local network reaches the server over plain http.
 Each kind pushes at most once per 6 hours and sends a recovery notice.
-Each admin can mute them in Settings, Storage; the list there still shows them.
+Each admin can turn them off for themselves under Settings, Notifications, Server alerts; the list in Space settings, Server health still shows them.
 Decision 0108 has the detail.
 
 ## What is encrypted, and what is not
@@ -177,6 +180,7 @@ This is what protects your members' data today, stated plainly.
   - The names, sizes and times of the files on the volume, module ids among them, and how big the database is.
   - The facts file beside each backup snapshot.
   - The export file of a Slack workspace and the index made of it, under `/data/media/imports`, while it is being copied; both are deleted when the copy ends, or after 7 days without anything happening.
+  - The one video that the optional video transcoder works on, which it holds in its own memory and never on a disk ([Compressing stored videos](../deploy/README.md#compressing-stored-videos-optional-off-by-default)).
   - `asleep.json` and `asleep-sockets.json`, which a server that sleeps leaves: what `/version` answers anybody, when it wakes next, and the ids of the members and devices that were connected.
   Sealing attachments alone does not seal what derives from them in the database: the extracted text of uploaded files that search keeps, and the space theme backdrop pictures.
   Use full-disk or volume encryption on the host if that matters to you.
@@ -248,7 +252,7 @@ The symptom of a missing forward is a call that joins and then carries no media;
 
 ## Sealing attachments at rest
 
-`SLIMM_BLOB_SEALING=true` seals every file the server keeps under its media directory: attachments, the originals kept beside compressed photos, previews, profile pictures, banners, linked-account pictures, data export archives and resumable uploads in progress.
+`SLIMM_BLOB_SEALING=true` seals every file the server keeps under its media directory: attachments, the originals kept beside compressed photos, previews, profile pictures, banners, call tile pictures, linked-account pictures, data export archives and resumable uploads in progress.
 Each file is `slim-m blob v1`: a header with a random salt, then 64 KiB chunks, each ChaCha20-Poly1305 under a key derived from the data key and that salt.
 A download or a range request opens only the chunks it touches, and a truncated or reordered file fails to open instead of reading back short.
 An attachment's file is named by an HMAC of its sha256, so a listing of the directory does not say which known files are stored.
@@ -267,7 +271,7 @@ Each file is sealed beside its plain copy and recorded before the plain copy is 
 Plain previews are dropped and derived again, sealed, the next time they are asked for.
 The nightly backup mirrors the sealed files under their new names while it keeps the plain ones its retained snapshots still name, so the backup target needs room for a second copy of the media until those snapshots expire.
 The sweep reads the backup's last status and pauses while the target has less free space than the media still stored plain, which it would copy again.
-While it waits, a Backup alert says how much room is missing and Settings, Storage shows the pause; a status older than 48 hours no longer holds it back, since the stale backup is alerted on its own.
+While it waits, a Backup alert says how much room is missing and Space settings, Server health shows the pause; a status older than 48 hours no longer holds it back, since the stale backup is alerted on its own.
 
 **Backups need no key.**
 The server records each sealed attachment's stored name, ciphertext size and ciphertext sha256 in the `sealed_blobs` table.
@@ -416,7 +420,7 @@ What was never encrypted stays readable: backups from before, attachments stored
 
 Members can turn on TOTP (an authenticator app) from their own settings, under Two-factor authentication.
 Enrolment is two steps: the server issues a secret, and only a confirmed code switches the factor on and returns ten one-time recovery codes.
-The operator sets the deployment policy in Space settings, under Joining, Two-factor authentication.
+The operator sets the deployment policy in Space settings, under Members, Signing in, Two-factor authentication.
 
 | Policy | Effect |
 | --- | --- |
@@ -449,7 +453,7 @@ While the key lives only in the data volume, losing the volume loses it, so the 
 
 1. Run `docker compose exec server slimm-server export-data-key > data-key.b64`.
    The key goes to the file and its checksum goes to your terminal.
-   Store the file somewhere that is not this server, and type the checksum in the app under Space settings, Storage, below the data key alert (or send it to `POST /space/data-key/confirm`).
+   Store the file somewhere that is not this server, and type the checksum in the app under Space settings, Server health, below the data key alert (or send it to `POST /space/data-key/confirm`).
 2. Or move the key out of the volume: save it to a file the host keeps (mode 0400, readable by uid 65532), mount it as a Docker secret, and set `SLIMM_DATA_KEY_FILE=/run/secrets/slimm_data_key` (or put the value in `SLIMM_DATA_KEY`).
    Put the variable in the compose file or its override, because Watchtower keeps only what the running container has.
    Then run `slimm-server check-data-key --db /data/slimm.db --key-file <that file> --media-dir /data/media` from the server image, and only afterwards delete `/data/slimm-data.key`.
@@ -616,7 +620,7 @@ A channel mentioned in the text shows its name only to those who may view that c
 
 ## Modules and module sources
 
-Modules are WebAssembly programs the server runs in-process, installed from Modules in Space settings under Addons.
+Modules are WebAssembly programs the server runs in-process, installed from Space settings, Modules and bots.
 All Dock routes need MANAGE_SERVER.
 [modules/building-modules.md](modules/building-modules.md) is the author's guide, and this section is about what you approve.
 
@@ -651,16 +655,16 @@ The defaults are 16 MB, 1 second and 50 million fuel, a manifest may raise them,
 ## Webhooks
 
 A webhook lets a tool post into one channel.
-Create one in Space settings, under Addons, Webhooks; it needs MANAGE_SERVER.
+Create one in Space settings, under Modules and bots, Webhooks; it needs MANAGE_SERVER.
 The URL (`/webhooks/{webhookId}/{token}`) is the credential and is shown once, because the server keeps only a hash of the token.
-Rotate replaces the URL and the old one stops working at once; revoke ends the webhook.
+New URL in its menu replaces the URL and the old one stops working at once; Revoke ends the webhook.
 Create, rotate and revoke all appear in the moderation audit log.
 A webhook can post text and bounded embeds, and cannot read, edit, delete, upload or mention everyone.
 [webhooks/pointing-tools-at-slim-m.md](webhooks/pointing-tools-at-slim-m.md) has the payload rules and per-tool notes, and decision 0030 has the model.
 
 ## Bots
 
-A bot is an account with a token, made in Space settings under Bots; it needs MANAGE_SERVER.
+A bot is an account with a token, made in Space settings under Modules and bots, Bots; it needs MANAGE_SERVER.
 The token (`slimbot_...`) is shown once, together with the same token in the shape a bot written for Discord expects.
 A new bot holds what `@everyone` holds and nothing more, and you grant the rest through roles like any member, including administrator.
 So treat a bot token like an admin password if the bot holds a powerful role.
@@ -670,6 +674,7 @@ A bot cannot create another bot.
 If you upgraded across 0.128.0, check the channel and category permissions of each bot that had a role of its own with no permissions.
 That upgrade removed those roles together with their per-channel rows, so a channel that kept such a bot out may now let it in.
 Setting a bot's permissions to none today keeps every deny its role carried, as a deny on the bot itself.
+For one of our own bots the app writes the compose file, and [bots/adding-a-bot.md](bots/adding-a-bot.md) says how to run it.
 [bots/building-bots.md](bots/building-bots.md) covers what a bot can do, and the choice between webhook, bot and module is decision 0035.
 
 ## Backups and restore
@@ -682,7 +687,7 @@ Its name is `slimm-v-<instance>-<run id>`, where the last part is a generated ru
 Stop its connector, then copy it with `docker run --rm --mount type=volume,src=<name>,dst=/from,readonly -v "$PWD":/to alpine tar -C /from -czf /to/connector.tar.gz .`.
 Check the archive with `tar -tzf connector.tar.gz`, because a wrong name makes Docker create an empty volume and the copy still succeeds.
 Litestream, if you enable it, streams only the database.
-`scripts/backup.py` takes a consistent snapshot of the database, mirrors every file it references (attachments, avatars, the space banner and icon, profile banners, linked-account pictures and kept originals), and copies each module data file with `VACUUM INTO`, with `--keep N` to prune old database snapshots.
+`scripts/backup.py` takes a consistent snapshot of the database, mirrors every file it references (attachments, avatars, the space banner and icon, profile banners, call tile pictures, linked-account pictures and kept originals), and copies each module data file with `VACUUM INTO`, with `--keep N` to prune old database snapshots.
 `scripts/restore-drill.py` restores the newest snapshot to a scratch path, runs `PRAGMA integrity_check`, checks every referenced file is in the mirror, by the sha256 the snapshot recorded wherever it recorded one, and runs `PRAGMA integrity_check` on every module data file in the mirror.
 A file the server rewrote under the same name since an older snapshot (a replaced avatar, an attachment deleted and uploaded again) keeps its older copy in the mirror's `versions/`, so every retained snapshot still drills and restores.
 A file the server changes while a backup runs is looked up in a second snapshot, which replaces the first when the change was real, so the snapshot kept still drills; a file that keeps changing through three snapshots is named in the run's warnings and the next run takes it.
@@ -705,6 +710,16 @@ With an age recipient file (`SLIMM_BACKUP_AGE_RECIPIENTS`) the database snapshot
 Once in a while run the manual drill with the offline identity (`restore-drill.py --age-identity`), which checks authentication tags and restores the data for real; `restore.py --age-identity` does the same for a restore.
 Media mirrors hold each file as the server stores it: sealed under the data key once [blob sealing](#sealing-attachments-at-rest) is on, plain before that; old plain snapshots stay until you delete them; [Encrypted backups](../deploy/README.md#encrypted-backups-age-optional) has the setup, the drill and the Litestream move (a new `-age` replica path, a sidecar that refuses to mix plain and encrypted, and a replica identity that has to live on the host).
 Take a backup immediately before upgrading, because migrations only go forward.
+
+**After "Compress stored media".**
+Images and videos that were compressed, in Settings, Storage or by a copy with "Compressed", are stored as `<id>.small`, and the originals are gone from the server.
+The backup mirrors the smaller files and keeps the originals for as long as a snapshot from before still names them, so the backup target needs room for both until then.
+Until then those snapshots are also the only way to get an original back.
+The scripts have to be from the same version as the server or newer: an older `backup.py` does not find such a file under its plain name and reports it as missing.
+Update the checkout that the backup container runs before you start.
+A restored database needs the files of the same backup: `restore.py` brings both.
+Where only the database goes back, the server looks at the files when one is asked for and uses the smaller one where the original is gone.
+It cannot bring an original back.
 
 ## The web client image
 

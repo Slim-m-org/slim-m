@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// A presence indicator: five states, each with its own colour and its own
+/// A presence indicator: six states, each with its own colour and its own
 /// silhouette.
 ///
 /// Colour is never the only cue here. The traffic-light convention is kept
@@ -19,6 +19,9 @@ import '../../fade_switcher_layout.dart';
 /// Every state a person can be drawn in, each with the one word that names
 /// it.
 ///
+/// [elsewhere] is "online, with another Space on their screen": as reachable as
+/// [online], and drawn as its hollow twin.
+///
 /// [hidden] is "appearing offline": a deliberate privacy choice, not a real
 /// disconnect. It has no colour of its own in [AppStatusColors] and reuses
 /// [AppStatusColors.offline] on purpose; only the shape tells the two apart.
@@ -28,21 +31,30 @@ import '../../fade_switcher_layout.dart';
 /// something this client has not been told.
 enum AppPresence {
   online('online'),
+  elsewhere('online in another Space', hint: 'Online in another Space'),
   away('away'),
   dnd('do not disturb'),
   offline('offline'),
   hidden('appearing offline'),
   unknown(null);
 
-  const AppPresence(this.word);
+  const AppPresence(this.word, {this.hint});
 
   /// How the state is spoken and written beside a name; null for [unknown].
   final String? word;
+
+  /// What a pointer resting on the person says, for a state whose shape is not
+  /// common knowledge; null for the others.
+  final String? hint;
+
+  /// Online, whichever Space is on their screen.
+  bool get isOnline => this == online || this == elsewhere;
 }
 
 /// The silhouette each [AppPresence] renders as, independent of colour.
 enum AppStatusShape {
   filledDisc,
+  thinRing,
   triangle,
   notchedSquare,
   hollowRing,
@@ -75,10 +87,11 @@ class AppStatusDot extends StatelessWidget {
   static const double _defaultSize = 10;
 
   /// The shape for each state, kept as data rather than inlined in [build] so
-  /// a test can assert all five stay distinguishable without rendering
+  /// a test can assert all six stay distinguishable without rendering
   /// pixels.
   static const Map<AppPresence, AppStatusShape> shapeOf = {
     AppPresence.online: AppStatusShape.filledDisc,
+    AppPresence.elsewhere: AppStatusShape.thinRing,
     AppPresence.away: AppStatusShape.triangle,
     AppPresence.dnd: AppStatusShape.notchedSquare,
     AppPresence.offline: AppStatusShape.hollowRing,
@@ -86,7 +99,7 @@ class AppStatusDot extends StatelessWidget {
   };
 
   Color _colorOf(AppStatusColors colors) => switch (status) {
-        AppPresence.online => colors.online,
+        AppPresence.online || AppPresence.elsewhere => colors.online,
         AppPresence.away => colors.away,
         AppPresence.dnd => colors.dnd,
         AppPresence.offline => colors.offline,
@@ -122,7 +135,7 @@ class AppStatusDot extends StatelessWidget {
   }
 }
 
-/// Draws one of the five [AppStatusShape]s inside a [size]-by-[size] box.
+/// Draws one of the six [AppStatusShape]s inside a [size]-by-[size] box.
 ///
 /// A public class, not a private `_Painter`, for the same reason
 /// [AppStatusDot.shapeOf] is public data: a widget test can reach in and
@@ -139,7 +152,7 @@ class AppStatusDotPainter extends CustomPainter {
   final Color backgroundColor;
 
   /// Every shape stays inside the circle of the dot's width, so the round
-  /// cutout an avatar punches for its dot fits all five states alike.
+  /// cutout an avatar punches for its dot fits all six states alike.
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
@@ -173,11 +186,15 @@ class AppStatusDotPainter extends CustomPainter {
             ..style = PaintingStyle.fill,
         );
 
+      case AppStatusShape.thinRing:
+        _drawRing(canvas, center, w, color, math.max(1.25, w * 0.16));
+
       case AppStatusShape.hollowRing:
-        _drawRing(canvas, center, w, color);
+        _drawRing(canvas, center, w, color, _heavyStroke(w));
 
       case AppStatusShape.slashedRing:
-        final stroke = _drawRing(canvas, center, w, color);
+        final stroke = _heavyStroke(w);
+        _drawRing(canvas, center, w, color, stroke);
         // A flat, non-scaling 2px bar ending mid-stroke, so neither end pokes
         // past the ring; the ring scales, since it alone must stay visible small.
         canvas.save();
@@ -212,11 +229,19 @@ class AppStatusDotPainter extends CustomPainter {
   static const double _triangleCornerShare = 0.2;
   static const double _squareCornerShare = 0.32;
 
-  /// Draws the ring and returns its stroke width.
-  double _drawRing(Canvas canvas, Offset center, double w, Color ringColor) {
-    // Border-box sizing: the ring's outer edge sits on the box edge and the
-    // stroke eats inward, so path radius = outer radius minus half the stroke.
-    final strokeWidth = math.max(2.0, w * 0.26);
+  /// The offline ring's stroke, so much heavier than [AppStatusShape.thinRing]'s
+  /// that the two holes tell apart without their colours.
+  static double _heavyStroke(double w) => math.max(2.0, w * 0.26);
+
+  /// Border-box sizing: the ring's outer edge sits on the box edge and the
+  /// stroke eats inward, so path radius = outer radius minus half the stroke.
+  void _drawRing(
+    Canvas canvas,
+    Offset center,
+    double w,
+    Color ringColor,
+    double strokeWidth,
+  ) {
     canvas.drawCircle(
       center,
       w / 2 - strokeWidth / 2,
@@ -225,7 +250,6 @@ class AppStatusDotPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = strokeWidth,
     );
-    return strokeWidth;
   }
 
   @override

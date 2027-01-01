@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../features/admin_setup/admin_setup_harness.dart';
 import '../ui_snapshot_support.dart';
 
-const _viewports = {'phone': Size(390, 844), 'desktop': Size(1280, 800)};
+const _viewports = {'phone': Size(390, 844), 'desktop': Size(1280, 745)};
 
 const _steps = [
   'server',

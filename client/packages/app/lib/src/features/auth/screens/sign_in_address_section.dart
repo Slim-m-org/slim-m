@@ -28,6 +28,7 @@ class SignInAddressSection extends StatelessWidget {
     required this.onChanged,
     required this.onAccepted,
     this.invitedTo,
+    this.line,
   });
 
   final String title;
@@ -52,6 +53,7 @@ class SignInAddressSection extends StatelessWidget {
 
   /// See [SignInDestination.invitedTo].
   final Widget? invitedTo;
+  final String? line;
 
   @override
   Widget build(BuildContext context) {
@@ -77,6 +79,7 @@ class SignInAddressSection extends StatelessWidget {
           error: expanded ? null : error,
           errorAction: expanded ? null : wayOut,
           invitedTo: invitedTo,
+          line: line,
         ),
         SignInReasonNotices(server: server),
         if (expanded) ...[

@@ -5,6 +5,7 @@ library;
 
 import '../../../hidden_characters.dart';
 import '../../../widgets/link_destination.dart';
+import 'copied_mentions.dart' show withoutTokens;
 import 'message_inline_nodes.dart';
 
 /// Up to here a `[` is searched for its end; an embed's description is as long.
@@ -31,7 +32,7 @@ final _otherDots = RegExp('[\u3002\uFF0E\uFF61\u2024\uFE52\u00B7\uA4F8\u0589]');
   if (close == -1) return null;
   final target = _targetAt(s, close + 1);
   if (target == null) return null;
-  final (:url, :end) = target;
+  final url = withoutTokens(target.url);
   if (destinationHostOf(url) == null) return null;
   final said = parse(s.substring(at + 1, close));
   if (said.any(_hides)) return null;
@@ -41,7 +42,7 @@ final _otherDots = RegExp('[\u3002\uFF0E\uFF61\u2024\uFE52\u00B7\uA4F8\u0589]');
     _Words.aFile => InlineMaskedLink(words, url, isApart: true),
     _Words.fine => InlineMaskedLink(words, url),
   };
-  return (node: node, end: end);
+  return (node: node, end: target.end);
 }
 
 /// The `]` that belongs to the `[` at [at], or -1.
@@ -87,6 +88,7 @@ bool _hides(InlineNode node) => switch (node) {
   InlineSpoiler() => true,
   InlineBold(:final children) ||
   InlineItalic(:final children) ||
+  InlineUnderline(:final children) ||
   InlineStrikethrough(:final children) => children.any(_hides),
   _ => false,
 };
@@ -96,6 +98,7 @@ InlineNode _withoutLinks(InlineNode node) => switch (node) {
   InlineText() || InlineEmoji() || InlineTime() => node,
   InlineBold(:final children) => InlineBold(_each(children)),
   InlineItalic(:final children) => InlineItalic(_each(children)),
+  InlineUnderline(:final children) => InlineUnderline(_each(children)),
   InlineStrikethrough(:final children) => InlineStrikethrough(_each(children)),
   _ => InlineText(_plain(node)),
 };
@@ -109,12 +112,13 @@ String _plain(InlineNode node) => switch (node) {
   InlineMention(:final raw) ||
   InlineEmoji(:final raw) ||
   InlineMessageLink(:final raw) => raw,
-  InlineRoleMention(:final name) => '@$name',
+  InlinePerson(:final name) || InlineRoleMention(:final name) => '@$name',
   InlineChannelMention() => '#channel',
   InlineLink(:final url) || InlineMaskedLink(:final url) => url,
   InlineTime() => 'time',
   InlineBold(:final children) ||
   InlineItalic(:final children) ||
+  InlineUnderline(:final children) ||
   InlineStrikethrough(:final children) ||
   InlineSpoiler(:final children) => children.map(_plain).join(),
 };

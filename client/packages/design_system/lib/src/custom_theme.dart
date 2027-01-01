@@ -406,7 +406,7 @@ Map<String, Color>? _colours(Object? raw, List<String> problems) {
     }
     final colour = _parseColour(raw[key], themeAlphaTokens.contains(key));
     if (colour == null) {
-      problems.add('Token $key is not a valid colour.');
+      problems.add('Token $key is not a valid color.');
     } else {
       colours[key] = colour;
     }

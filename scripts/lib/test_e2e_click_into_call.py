@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-"""A click that missed the voice channel row is made again; one that landed never is."""
+"""The voice channel row is pressed where it is at that moment, and never twice."""
 
 import unittest
 from unittest import mock
@@ -7,29 +7,39 @@ from unittest import mock
 import e2e_channel_row
 import e2e_voice_activity
 
-HOME = "http://app/#/channels/general"
+HOME = "http://app/#/channels"
 VOICE = "http://app/#/channels/lounge"
+DM = "http://app/#/channels/dm"
 
 
 class _Client:
-    """Each tap moves to the next scripted page, a (address, labels) pair."""
+    """A press on the row moves to `pressed`, a (address, labels) pair.
+
+    A pointer tap at the position `nodes` reported lands on a direct message: the rail has moved by then.
+    """
     name = "quiet"
 
-    def __init__(self, *pages, start=(HOME, ())):
-        self.pages = list(pages)
+    def __init__(self, pressed=(VOICE, ["Leave call"]), start=(HOME, ()), rows_after=0):
+        self.pressed = pressed
         self.page = start
-        self.taps = 0
+        self.rows_after = rows_after
+        self.presses = 0
 
     def nodes(self):
         return [{"t": "lounge", "x": 40, "y": 214}]
 
     def tap(self, x, y):
-        self.taps += 1
-        if self.pages:
-            self.page = self.pages.pop(0)
+        self.page = (DM, ())
 
-    def ev(self, _expr):
-        return self.page[0]
+    def ev(self, expr):
+        if expr == "location.href":
+            return self.page[0]
+        if self.rows_after:
+            self.rows_after -= 1
+            return False
+        self.presses += 1
+        self.page = self.pressed
+        return True
 
     def find(self, label, exact=False):
         return next((t for t in self.page[1] if label.lower() in t.lower()), None)
@@ -58,34 +68,38 @@ class ClickIntoCallTest(unittest.TestCase):
 
     def click(self, client):
         e2e_channel_row.click_into_call(client, "lounge")
-        return client.taps
+        return client.presses
 
-    def test_a_click_that_hit_nothing_is_made_again(self):
-        self.assertEqual(self.click(_Client((HOME, ()), (VOICE, ["Leave call"]))), 2)
+    def test_a_rail_that_moved_since_it_was_read_still_presses_the_channel(self):
+        client = _Client()
+        self.click(client)
+        self.assertEqual(client.page[0], VOICE)
 
-    def test_a_click_that_opened_the_channel_is_not_repeated(self):
-        self.assertEqual(self.click(_Client((VOICE, ()))), 1)
+    def test_a_row_not_drawn_yet_is_waited_for_and_pressed_once(self):
+        self.assertEqual(self.click(_Client(rows_after=3)), 1)
 
-    def test_a_connecting_screen_counts_without_a_new_address(self):
-        self.assertEqual(self.click(_Client((VOICE, ["Connecting", "Cancel"]), start=(VOICE, ()))), 1)
+    def test_a_connecting_screen_counts(self):
+        self.assertEqual(self.click(_Client((VOICE, ["Connecting", "Cancel"]))), 1)
 
-    def test_the_rails_connection_bar_is_not_a_landed_click(self):
-        client = _Client((HOME, ["Connecting"]), (VOICE, ["Leave call"]))
-        self.assertEqual(self.click(client), 2)
+    def test_a_new_address_alone_is_not_a_call_and_is_not_pressed_again(self):
+        client = _Client((DM, ()))
+        with self.assertRaisesRegex(AssertionError, "no call showed.*#/channels/dm"):
+            self.click(client)
+        self.assertEqual(client.presses, 1)
 
-    def test_a_page_already_in_a_call_is_clicked_once(self):
+    def test_the_rails_connection_bar_is_not_a_call(self):
+        client = _Client((HOME, ["Connecting"]))
+        with self.assertRaisesRegex(AssertionError, "no call showed"):
+            self.click(client)
+        self.assertEqual(client.presses, 1)
+
+    def test_a_page_already_in_a_call_is_pressed_once(self):
         self.assertEqual(self.click(_Client(start=(VOICE, ["Leave call"]))), 1)
 
-    def test_a_row_that_never_answers_fails_after_a_bounded_number_of_clicks(self):
+    def test_the_quiet_voice_join_uses_the_same_press(self):
         client = _Client()
-        with self.assertRaisesRegex(AssertionError, "3 times and the call never opened"):
-            self.click(client)
-        self.assertEqual(client.taps, e2e_channel_row.CALL_CLICKS)
-
-    def test_the_quiet_voice_join_clicks_again_too(self):
-        client = _Client((HOME, ()), (VOICE, ["Leave call"]))
         e2e_voice_activity._join(client)
-        self.assertEqual(client.taps, 2)
+        self.assertEqual(client.presses, 1)
 
 
 if __name__ == "__main__":

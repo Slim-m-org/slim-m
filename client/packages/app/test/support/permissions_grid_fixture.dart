@@ -18,6 +18,10 @@ import '../ui_snapshot_fixture_data.dart';
 /// Serves [_overwrites] for `#general` and the fixture's own answers otherwise.
 final permissionsGridOverride = apiProvider.overrideWith(_populatedGrid);
 
+/// The same grid with [username] as the whole name of the long-named member.
+Override permissionsGridNaming(String username) =>
+    apiProvider.overrideWith((ref) => _populatedGrid(ref, renamedTo: username));
+
 final _overwrites = {
   'overwrites': [
     {
@@ -41,16 +45,30 @@ final _overwrites = {
   ],
 };
 
-api.SlimmApi _populatedGrid(Ref ref) => testApi((request) async {
-  final body = switch (request.url.path) {
-    '/channels/c-general/overwrites' => _overwrites,
-    '/channels/c-general/permissions' => {'permissions': Perm.sendMessages},
-    _ => null,
-  };
-  if (body == null) return fixtureResponse(request);
-  return http.Response(
-    jsonEncode(body),
-    200,
-    headers: {'content-type': 'application/json'},
-  );
-}, session: ref.watch(sessionProvider));
+api.SlimmApi _populatedGrid(Ref ref, {String? renamedTo}) =>
+    testApi((request) async {
+      final body = switch (request.url.path) {
+        '/channels/c-general/overwrites' => _overwrites,
+        '/channels/c-general/permissions' => {'permissions': Perm.sendMessages},
+        _ => null,
+      };
+      if (body == null) {
+        final answer = await fixtureResponse(request);
+        if (renamedTo == null || !request.url.path.endsWith('/members')) {
+          return answer;
+        }
+        return http.Response(
+          answer.body.replaceAll(
+            'Christoph Bartholomew Fitzgerald-Huang III',
+            renamedTo,
+          ),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      return http.Response(
+        jsonEncode(body),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    }, session: ref.watch(sessionProvider));

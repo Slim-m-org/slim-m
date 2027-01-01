@@ -12,8 +12,6 @@ import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_health.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_stage_layout.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_participant_tiles.dart';
-import 'package:slimm_app/src/features/voice/widgets/call_tile_badges.dart'
-    show poorConnectionMessageKey;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
@@ -72,7 +70,9 @@ void main() {
     );
     expect(find.byKey(poorConnectionBadgeKey), findsOneWidget);
     expect(
-      find.bySemanticsLabel(RegExp('connection is unstable')),
+      find.bySemanticsLabel(
+        RegExp('Bob, .*microphone on, connection is unstable'),
+      ),
       findsOneWidget,
     );
     semantics.dispose();
@@ -118,21 +118,6 @@ void main() {
       ),
     );
     expect(find.byKey(poorConnectionBadgeKey), findsNothing);
-  });
-
-  testWidgets('tapping the glyph says it in text, and again hides it', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _app(const CallParticipantTile(participant: _bob, poorConnection: true)),
-    );
-    expect(find.byKey(poorConnectionMessageKey), findsNothing);
-    await tester.tap(find.byKey(poorConnectionBadgeKey));
-    await tester.pump();
-    expect(find.text('Connection is unstable.'), findsOneWidget);
-    await tester.tap(find.byKey(poorConnectionBadgeKey));
-    await tester.pump();
-    expect(find.byKey(poorConnectionMessageKey), findsNothing);
   });
 
   testWidgets('the glyph does not lean on a tooltip', (tester) async {

@@ -16,6 +16,7 @@ import '../../../providers/providers.dart';
 import '../../../discord_link_callback.dart' show LinkService;
 import '../providers/link_service.dart';
 import '../providers/linked_accounts.dart';
+import 'connection_share_rows.dart';
 import 'link_outcomes.dart';
 import 'linked_service_row.dart';
 import 'settings_info_line.dart';
@@ -34,6 +35,7 @@ class ConnectionsSection extends ConsumerWidget {
         links.valueOrNull?.where((l) => l.provider == provider).firstOrNull;
     final discord = linked(api.LinkedAccount.discord);
     final slack = linked(api.LinkedAccount.slack);
+    final steam = linked(api.LinkedAccount.steam);
     final offered = ref.watch(connectionsOfferedProvider);
     if (!offered.any) return const LinkOutcomes(child: SizedBox.shrink());
     final openings = ref.watch(claimOpeningsProvider);
@@ -52,16 +54,20 @@ class ConnectionsSection extends ConsumerWidget {
     final page = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (offered.accounts)
+        if (offered.accounts || offered.listening)
           SettingsSectionCard(
-            title: 'Linked accounts',
-            description: offered.slack
+            title: offered.accounts ? 'Linked accounts' : 'Activity',
+            description: !offered.accounts
+                ? null
+                : offered.slack
                 ? 'Shown on your profile, except Slack.'
                 : 'Shown on your profile.',
-            trailing: SettingsRefreshButton(
-              label: 'Refresh linked accounts',
-              onPressed: () => ref.invalidate(myLinkedAccountsProvider),
-            ),
+            trailing: !offered.accounts
+                ? null
+                : SettingsRefreshButton(
+                    label: 'Refresh linked accounts',
+                    onPressed: () => ref.invalidate(myLinkedAccountsProvider),
+                  ),
             children: [
               if (offered.discord || offered.slack)
                 if (links.hasError && !links.hasValue)
@@ -83,12 +89,20 @@ class ConnectionsSection extends ConsumerWidget {
                       account: slack,
                     ),
                 ],
+              // One child per account and its switch, so no hairline parts them.
               if (offered.steam)
-                LinkedServiceRow(
-                  service: LinkService.steam,
-                  account: linked(api.LinkedAccount.steam),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    LinkedServiceRow(
+                      service: LinkService.steam,
+                      account: steam,
+                    ),
+                    if (steam != null) ShareGameRow(steam: steam),
+                  ],
                 ),
               if (offered.spotify) ...spotifyConnectionChildren(ref),
+              if (offered.listening) const ShareListeningRow(),
             ],
           ),
         if (offered.claim)

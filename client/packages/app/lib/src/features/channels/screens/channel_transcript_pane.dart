@@ -111,8 +111,9 @@ class ChannelTranscriptPane extends ConsumerWidget {
   /// A voice channel's chat, whose empty state is not the text channel's.
   final bool isVoice;
 
-  /// Who a DM is between, whose empty state speaks to a pair, a group or only you.
-  final DmAudience dmAudience;
+  /// Who a DM is between, whose empty state speaks to a pair, a group or only you;
+  /// null while the channel is not known.
+  final DmAudience? dmAudience;
 
   final int lastReadSeq;
 
@@ -134,7 +135,7 @@ class ChannelTranscriptPane extends ConsumerWidget {
   /// `_ChannelScreenState._startReply`: shows the reply banner above the
   /// composer, which lives outside this pane entirely; does nothing once the
   /// screen is gone or shows another channel.
-  final ValueChanged<Message> onReply;
+  final void Function(Message message, {bool toDiscord}) onReply;
 
   /// `ChannelScreen.fitContent`: as tall as the messages, not the space given.
   final bool fitContent;
@@ -168,7 +169,9 @@ class ChannelTranscriptPane extends ConsumerWidget {
     if (target == null) return;
     final held = await store.channelSnapshot(channelId);
     final replied = held.where((m) => m.id == target).firstOrNull;
-    if (replied != null) onReply(replied);
+    if (replied != null) {
+      onReply(replied, toDiscord: failed.sentToDiscord != null);
+    }
   }
 
   @override
@@ -203,6 +206,11 @@ class ChannelTranscriptPane extends ConsumerWidget {
       channelEphemeralMessagesProvider(channelId),
     );
     final jumpArrival = watchMessageJump(ref, channelId);
+    scrollTracker.awaitJump(
+      ref.watch(messageJumpProvider.select((s) => jumpUnderWay(s, channelId))),
+    );
+    // Taken now: the flash can end after this pane is gone, when ref is not usable.
+    final jump = ref.read(messageJumpProvider.notifier);
     final contextWindow = ref.watch(messageContextWindowProvider(channelId));
 
     final transcript = StreamBuilder<List<Message>>(
@@ -216,6 +224,14 @@ class ChannelTranscriptPane extends ConsumerWidget {
           blocked,
           hiddenReposts: hiddenReposts,
         );
+        final hiddenJump =
+            jumpArrival != null &&
+            transcript.messages.length < rows.length &&
+            rows.any((m) => m.id == jumpArrival.messageId) &&
+            !transcript.messages.any((m) => m.id == jumpArrival.messageId);
+        if (hiddenJump) {
+          scheduleMicrotask(() => jump.lose(jumpArrival.token, blocked: true));
+        }
         final oldest = oldestDeliveredSeq(rows);
         if (contextWindow == null) paging.syncOldest(oldest);
         resolveAuthorProfiles(ref, [
@@ -239,7 +255,7 @@ class ChannelTranscriptPane extends ConsumerWidget {
         );
         final atLatest = scrollTracker.atLatest;
         // Gated on the viewport: scrolled into history, this rebuild is a message arriving somewhere unread.
-        if (atLatest && contextWindow == null) {
+        if (scrollTracker.readsLatest && contextWindow == null) {
           onMarkRead(readUpTo, lastReadSeq, manuallyUnread);
         }
         return MessageTranscript(
@@ -331,11 +347,13 @@ class ChannelTranscriptPane extends ConsumerWidget {
           fitContent: fitContent && snapshot.hasData && shownHistory.atStart,
           jumpTargetId: jumpArrival?.messageId,
           jumpToken: jumpArrival?.token,
+          onJumpLanded: scrollTracker.landed,
           onJumpArrived: jumpArrival == null
               ? null
-              : () => ref
-                    .read(messageJumpProvider.notifier)
-                    .consume(jumpArrival.token),
+              : () => jump.consume(jumpArrival.token),
+          onJumpLost: jumpArrival == null
+              ? null
+              : () => jump.lose(jumpArrival.token),
         );
       },
     );

@@ -12,6 +12,7 @@ import 'package:slimm_api/api.dart' show SessionEnd;
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../admin_alerts/widgets/admin_alert_rail_notice.dart';
 import '../../../action_labels.dart';
 import '../../../permissions.dart';
 import '../providers/channel_order_controller.dart';
@@ -32,6 +33,7 @@ import 'channel_rail_refused_notice.dart';
 import 'channel_rail_selection_marker.dart';
 import 'channel_rail_sections.dart';
 import 'dm_rail_section.dart';
+import '../../move_server/widgets/move_server_line.dart';
 import '../../palette/widgets/command_palette.dart';
 import '../../../widgets/context_menu_region.dart';
 import '../../../widgets/menu_host.dart';
@@ -200,6 +202,7 @@ class _ChannelRailState extends ConsumerState<ChannelRail> {
               ),
             ),
             const ForeignAnswerNotice(),
+            const MoveServerLine(),
             const OwnerChecklistRow(),
             Expanded(
               child: Stack(
@@ -275,6 +278,8 @@ class _ChannelRailState extends ConsumerState<ChannelRail> {
                 ],
               ),
             ),
+            const RailOfflineNotice(),
+            const AdminAlertRailNotice(),
             RailUserFooter(activeChannelId: selected),
           ],
         ),

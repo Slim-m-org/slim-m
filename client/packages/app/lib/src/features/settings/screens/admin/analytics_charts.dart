@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The three chart cards on [AnalyticsScreen]: messages by day, active
-/// hours, and this server's own memory. Split out of `analytics_screen.dart`
-/// to keep that file under the review budget.
+/// The chart cards of the analytics numbers: messages by day and active hours
+/// on Analytics, this server's own memory on Technical details.
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../members/providers/user_profiles.dart';
 import '../../../../widgets/analytics_bar_chart.dart';
 import '../../../../format.dart' show formatByteSize;
-import '../../../messages/widgets/author_label.dart';
 import '../../widgets/settings_empty.dart';
-import '../../widgets/settings_meter_row.dart';
 import '../../widgets/settings_section_header.dart';
 
 /// Every sixth hour: the landmarks a reader navigates a day by, rather than
@@ -120,8 +115,7 @@ class ActiveHoursCard extends StatelessWidget {
               total == 0
                   ? 'No messages in this window.'
                   : 'Busiest hour: ${peakHour.toString().padLeft(2, '0')}:00 '
-                        'UTC (${hours[peakHour]} messages), summed across '
-                        'every member.',
+                        'UTC (${hours[peakHour]} messages)',
               style: AppText.caption.copyWith(color: tokens.textSecondary),
             ),
           ],
@@ -132,18 +126,23 @@ class ActiveHoursCard extends StatelessWidget {
 }
 
 class MemoryCard extends StatelessWidget {
-  const MemoryCard({super.key, required this.stats});
+  const MemoryCard({
+    super.key,
+    required this.stats,
+    this.title = 'Server memory use',
+  });
 
   final api.AnalyticsStats stats;
+  final String title;
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final samples = stats.memorySamples;
     if (samples.isEmpty) {
-      return const SettingsSectionCard(
-        title: 'Server memory use',
-        children: [
+      return SettingsSectionCard(
+        title: title,
+        children: const [
           SettingsEmptyState(
             icon: AppIcons.analytics,
             title: 'Not enough data yet; check back shortly.',
@@ -158,7 +157,7 @@ class MemoryCard extends StatelessWidget {
         .join(', ');
 
     return SettingsSectionCard(
-      title: 'Server memory use',
+      title: title,
       children: [
         SettingsCardBlock(
           gap: AppSpacing.s8,
@@ -178,49 +177,6 @@ class MemoryCard extends StatelessWidget {
             ),
           ],
         ),
-      ],
-    );
-  }
-}
-
-/// Attachment bytes per member, heaviest first - never part of [_StatTiles]
-/// or the aggregate charts above: `member_storage` is the one place this
-/// screen names a member, for storage stewardship rather than usage
-/// surveillance. See `docs/decisions/0008-space-analytics.md`.
-class MemberStorageCard extends ConsumerWidget {
-  const MemberStorageCard({super.key, required this.usage});
-
-  final List<api.MemberAttachmentUsage> usage;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    resolveAuthorProfiles(ref, usage.map((u) => u.userId));
-    final profiles = ref.watch(batchProfilesControllerProvider);
-
-    if (usage.isEmpty) {
-      return const SettingsSectionCard(
-        title: 'Attachment storage by member',
-        children: [
-          SettingsEmptyState(
-            icon: AppIcons.members,
-            title: 'Nobody has uploaded an attachment yet.',
-          ),
-        ],
-      );
-    }
-
-    return SettingsSectionCard(
-      title: 'Attachment storage by member',
-      children: [
-        for (final member in usage)
-          SettingsMeterRow(
-            label: authorLabel(
-              authorId: member.userId,
-              cachedDisplayName: null,
-              profiles: profiles,
-            ),
-            value: formatByteSize(member.attachmentBytes),
-          ),
       ],
     );
   }

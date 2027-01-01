@@ -38,6 +38,7 @@ mod form_menus;
 mod forms;
 mod forwards;
 mod gateway;
+mod gateway_goodbye;
 mod guild;
 mod guild_edit;
 mod hidden;

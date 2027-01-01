@@ -27,6 +27,11 @@ class PaletteMessageSearch extends ChangeNotifier {
 
   List<api.Message> results = const [];
 
+  /// Whom the texts of [results] name.
+  List<api.CopiedMention> get mentions => [
+    for (final message in results) ...message.copiedMentions,
+  ];
+
   /// A first page or a further one is on its way.
   bool loading = false;
 

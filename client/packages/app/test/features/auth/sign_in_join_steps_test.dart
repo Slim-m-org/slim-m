@@ -145,7 +145,7 @@ Future<_Server> _pump(
 
 /// Asks an unreachable Space again from the create step, the way Continue does.
 Future<void> _askAgain(WidgetTester tester) async {
-  await tester.enterText(_input('Server'), 'https://down.example');
+  await tester.enterText(_input('Space address'), 'https://down.example');
   await tester.pump(const Duration(seconds: 1));
   await pumpFrames(tester);
   await tester.tap(_button('Continue'));
@@ -220,7 +220,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await pumpFrames(tester);
 
-    final fields = tester.widgetList<AppInput>(_input('Server'));
+    final fields = tester.widgetList<AppInput>(_input('Space address'));
     expect(fields.single.controller!.text, 'https://other.example');
     final code = tester.widget<AppInput>(_input('Invite code'));
     expect(code.controller!.text, 'GOOD');
@@ -314,7 +314,7 @@ void main() {
     await _pump(tester, reachable: false);
     await _askAgain(tester);
 
-    final field = tester.widget<AppInput>(_input('Server'));
+    final field = tester.widget<AppInput>(_input('Space address'));
     expect(field.errorText, contains('Could not reach this Space'));
     expect(_input('Invite code'), findsNothing);
     expect(_input('Username'), findsNothing);
@@ -325,7 +325,7 @@ void main() {
     await _pump(tester, invitesOnly: false);
     expect(_input('Username'), findsOneWidget);
 
-    await tester.enterText(_input('Server'), 'http://chat.example.com');
+    await tester.enterText(_input('Space address'), 'http://chat.example.com');
     await tester.pump(const Duration(seconds: 1));
     await pumpFrames(tester);
     expect(_input('Username'), findsNothing);
@@ -335,7 +335,7 @@ void main() {
     await pumpFrames(tester);
     expect(_input('Username'), findsNothing);
     expect(
-      tester.widget<AppInput>(_input('Server')).errorText,
+      tester.widget<AppInput>(_input('Space address')).errorText,
       startsWith('Use https for a Space on the internet.'),
     );
   });
@@ -343,48 +343,51 @@ void main() {
   testWidgets('editing the address clears the error under it before the '
       'next answer opens the account fields', (tester) async {
     await _pump(tester, invitesOnly: false);
-    await tester.enterText(_input('Server'), 'http://chat.example.com');
+    await tester.enterText(_input('Space address'), 'http://chat.example.com');
     await tester.pump();
     await tester.tap(_button('Continue'));
     await pumpFrames(tester);
-    expect(tester.widget<AppInput>(_input('Server')).errorText, isNotNull);
+    expect(
+      tester.widget<AppInput>(_input('Space address')).errorText,
+      isNotNull,
+    );
 
-    await tester.enterText(_input('Server'), 'https://chat.example.com');
+    await tester.enterText(_input('Space address'), 'https://chat.example.com');
     await tester.pump(const Duration(seconds: 1));
     await pumpFrames(tester);
-    expect(tester.widget<AppInput>(_input('Server')).errorText, isNull);
+    expect(tester.widget<AppInput>(_input('Space address')).errorText, isNull);
     expect(_input('Username'), findsOneWidget);
   });
 
   testWidgets('a failed answer to a half-typed address stays quiet until '
       'Continue', (tester) async {
     await _pump(tester, reachable: false);
-    await tester.enterText(_input('Server'), 'chat.exa');
+    await tester.enterText(_input('Space address'), 'chat.exa');
     await tester.pump(const Duration(seconds: 1));
     await pumpFrames(tester);
 
-    expect(tester.widget<AppInput>(_input('Server')).errorText, isNull);
+    expect(tester.widget<AppInput>(_input('Space address')).errorText, isNull);
     expect(find.text('Connecting to chat.exa'), findsOneWidget);
 
     await tester.tap(_button('Continue'));
     await pumpFrames(tester);
     expect(
-      tester.widget<AppInput>(_input('Server')).errorText,
+      tester.widget<AppInput>(_input('Space address')).errorText,
       contains('Could not reach this Space'),
     );
   });
 
   testWidgets('leaving the address field says why it failed', (tester) async {
     await _pump(tester, reachable: false);
-    await tester.enterText(_input('Server'), 'chat.exa');
+    await tester.enterText(_input('Space address'), 'chat.exa');
     await tester.pump(const Duration(seconds: 1));
     await pumpFrames(tester);
-    expect(tester.widget<AppInput>(_input('Server')).errorText, isNull);
+    expect(tester.widget<AppInput>(_input('Space address')).errorText, isNull);
 
     FocusManager.instance.primaryFocus?.unfocus();
     await pumpFrames(tester, frames: 2);
     expect(
-      tester.widget<AppInput>(_input('Server')).errorText,
+      tester.widget<AppInput>(_input('Space address')).errorText,
       contains('Could not reach this Space'),
     );
   });
@@ -406,7 +409,7 @@ void main() {
       'does not leave Continue busy', (tester) async {
     final keyStore = _LockableKeyStore();
     await _pump(tester, invitesOnly: false, keyStore: keyStore);
-    await tester.enterText(_input('Server'), 'https://other.example');
+    await tester.enterText(_input('Space address'), 'https://other.example');
     await tester.pump();
     keyStore.locked = true;
     await tester.tap(_button('Continue'));
@@ -428,7 +431,7 @@ void main() {
     await _askAgain(tester);
 
     expect(
-      tester.widget<AppInput>(_input('Server')).errorText,
+      tester.widget<AppInput>(_input('Space address')).errorText,
       contains('Could not reach this Space'),
     );
     expect(tester.widget<AppButton>(_button('Continue')).busy, isFalse);

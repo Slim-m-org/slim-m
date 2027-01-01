@@ -58,7 +58,7 @@ pub async fn run_audit_log_sweep_pass(store: &store::Store) -> anyhow::Result<u6
 ///
 /// Lives beside the intervals so the admin alerts, which read a missed run as a failing sweep,
 /// cannot drift from the schedule.
-pub(crate) const RECORDED_SWEEPS: [(&str, std::time::Duration); 9] = [
+pub(crate) const RECORDED_SWEEPS: [(&str, std::time::Duration); 11] = [
     ("token", TOKEN_SWEEP_INTERVAL),
     ("attachments", ATTACHMENT_SWEEP_INTERVAL),
     ("screen_stamps", ATTACHMENT_SWEEP_INTERVAL),
@@ -71,12 +71,14 @@ pub(crate) const RECORDED_SWEEPS: [(&str, std::time::Duration); 9] = [
         "voice_sessions",
         crate::voice_session_sweeps::SWEEP_INTERVAL,
     ),
+    ("module_purges", crate::http::dock::MODULE_PURGE_INTERVAL),
+    ("exports", crate::export::SWEEP_INTERVAL),
 ];
 
 /// How often the sweep that is recorded under `name` looks for what is too old to keep.
 pub(crate) fn retention_interval(name: &str) -> std::time::Duration {
     let recorded = RECORDED_SWEEPS.iter().find(|(sweep, _)| *sweep == name);
-    // Only what is retried until it works is not on that list.
+    // What is not on that list is retried until it works.
     recorded.map_or(UNLISTED_SWEEP_INTERVAL, |(_, interval)| *interval)
 }
 

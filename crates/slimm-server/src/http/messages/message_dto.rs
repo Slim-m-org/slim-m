@@ -13,8 +13,8 @@ use super::super::polls::PollDto;
 use super::message_forwards::ForwardedDto;
 use super::message_layouts::PieceDto;
 use crate::store::{
-    AttachmentSummary, CallRecord as StoreCallRecord, CommandCause, Message, MessageRevision,
-    ModuleOrigin, Sent, Store,
+    AttachmentSummary, CallRecord as StoreCallRecord, CommandCause, CopiedMention, Message,
+    MessageRevision, ModuleOrigin, OnDiscord, Sent, Store,
 };
 
 /// Which module posted a message; see [`MessageDto::via_module`].
@@ -214,6 +214,16 @@ pub(crate) struct MessageDto {
     /// The command this message answers, for the line above it. Set like `layout`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) via_command: Option<ViaCommandDto>,
+    /// Whom the people named in a copied `content` are here. Their names stay words that call
+    /// nobody, and match nobody else. Set by the read enrichment and the live frames.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) copied_mentions: Vec<CopiedMention>,
+    /// It came from Discord through the sync, and an answer to it can go there.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    on_discord: bool,
+    /// Set on an answer that somebody sends to Discord: `waiting`, `sent` or `refused`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sent_to_discord: Option<&'static str>,
     /// The message is not in the channel: it was deleted since it was first sent, or its text
     /// was a command and went to a bot. Only ever set on the answer to a send.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -221,6 +231,12 @@ pub(crate) struct MessageDto {
 }
 
 impl MessageDto {
+    /// What the sync with Discord does with it. Every path a message takes to a reader sets this.
+    pub(in crate::http) fn synced_as(&mut self, known: OnDiscord) {
+        self.on_discord = known.is_answerable;
+        self.sent_to_discord = known.sent;
+    }
+
     /// The answer to a send whose message nobody can read.
     pub(super) fn deleted(message: Message) -> Self {
         Self {
@@ -262,6 +278,19 @@ pub(crate) struct AttachmentDto {
     /// What was heard, while the Space transcribes voice messages.
     #[serde(skip_serializing_if = "Option::is_none")]
     transcript: Option<TranscriptDto>,
+    /// The size a video or gif is shown at, both or neither; omitted when not known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    width: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    height: Option<u32>,
+    /// Set when this is the gif of a link in the message.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    gif: Option<GifDto>,
+}
+
+#[derive(Serialize, Clone)]
+struct GifDto {
+    link: String,
 }
 
 #[derive(Serialize, Clone)]
@@ -287,6 +316,12 @@ pub(crate) struct OriginalDto {
 
 impl From<AttachmentSummary> for AttachmentDto {
     fn from(a: AttachmentSummary) -> Self {
+        // The gif's service often keeps a larger video of it than it means to be shown.
+        let declared = a.gif.as_ref().and_then(|gif| {
+            let (width, height) = gif.size?;
+            Some((width.try_into().ok()?, height.try_into().ok()?))
+        });
+        let size = declared.or(a.video.map(|video| (video.width, video.height)));
         Self {
             id: a.id,
             filename: a.filename,
@@ -301,6 +336,9 @@ impl From<AttachmentSummary> for AttachmentDto {
             duration_ms: a.voice.as_ref().map(|v| v.duration_ms),
             waveform: a.voice.map(|v| v.waveform),
             transcript: a.transcript.map(TranscriptDto::from),
+            width: size.map(|(width, _)| width),
+            height: size.map(|(_, height)| height),
+            gif: a.gif.map(|gif| GifDto { link: gif.link }),
         }
     }
 }
@@ -354,7 +392,7 @@ pub(crate) struct CodeRunDto {
 
 impl MessageDto {
     /// Roughly what this row costs a `/sync` response, for the shared byte
-    /// budget - content plus every embed's own text.
+    /// budget - content plus every embed's own text, and whom all of it means.
     pub(in crate::http) fn wire_cost(&self) -> usize {
         let embeds: usize = self
             .embeds
@@ -366,11 +404,19 @@ impl MessageDto {
                     + e.footer_text.as_deref().map_or(0, str::len)
                     + e.fields
                         .iter()
-                        .map(|f| f.name.len() + f.value.len())
+                        .map(|f| {
+                            f.name.len()
+                                + f.value.len()
+                                + CopiedMention::wire_cost(&f.copied_mentions)
+                        })
                         .sum::<usize>()
+                    + CopiedMention::wire_cost(&e.copied_mentions)
             })
             .sum();
-        self.content.len() + embeds + 128
+        let forwarded = self.forwarded.as_ref();
+        let mentions = CopiedMention::wire_cost(&self.copied_mentions)
+            + forwarded.map_or(0, |f| CopiedMention::wire_cost(&f.copied_mentions));
+        self.content.len() + embeds + mentions + 128
     }
 }
 
@@ -410,6 +456,9 @@ impl From<Message> for MessageDto {
             components: Vec::new(),
             layout: None,
             via_command: None,
+            copied_mentions: Vec::new(),
+            on_discord: false,
+            sent_to_discord: None,
             deleted: false,
         }
     }

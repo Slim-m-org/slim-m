@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO attachment_video_sizes (sha256, width, height)\n             SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM attachments WHERE sha256 = ?)\n             ON CONFLICT (sha256) DO UPDATE SET width = excluded.width, height = excluded.height",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "0df0891a0b9329cf54cfc277a6d5efaf90eb671c318625a07487baf400f6e2aa"
+}

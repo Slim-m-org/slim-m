@@ -333,3 +333,35 @@ async fn a_reaction_with_a_custom_emoji_is_exported_by_its_name() {
     let archive = w.archive(&alice, "member").await;
     assert_eq!(archive.lines("reactions.jsonl")[0]["emoji"], ":party:");
 }
+
+#[tokio::test]
+async fn a_video_is_exported_with_the_size_it_is_shown_at_and_a_picture_without() {
+    let (store, _guard) = support::new_store("slimm-export-member-video").await;
+    let w = world(store.clone());
+    let (alice, _) = account(&store, "alice").await;
+    let general = general_channel_id(&store).await;
+    let clip = support::video_files::phone_video();
+    let clip = support::exports::upload(&w, &alice, "clip.mp4", clip).await;
+    let files = [clip, upload_png(&w, &alice).await];
+    let path = format!("/channels/{general}/messages");
+    let new = Some(serde_json::json!({
+        "id": uuid::Uuid::now_v7(), "content": "look", "attachment_ids": files,
+    }));
+    let (status, _) = w.call("POST", &path, &alice, new).await;
+    assert!(status.is_success());
+
+    let archive = w.archive(&alice, "member").await;
+
+    let messages = archive.lines("messages.jsonl");
+    let find = |name: &str| {
+        let mut all = messages[0]["attachments"].as_array().unwrap().iter();
+        all.find(|file| file["filename"] == name).unwrap().clone()
+    };
+    let (clip, picture) = (find("clip.mp4"), find("pixel.png"));
+    assert_eq!(
+        (&clip["width"], &clip["height"]),
+        (&1080.into(), &1920.into())
+    );
+    assert_eq!(clip["spoiler"], false);
+    assert!(picture.get("width").is_none(), "{picture}");
+}

@@ -18,6 +18,14 @@ use crate::store::{Store, Turn, now_ms};
 
 const RULE: &str = "imported_people_shown";
 
+/// Where somebody's usual picture is at Discord.
+const USUAL: &str = "'avatars/' || p.snowflake || '/' || p.avatar || '.png?size=512'";
+
+/// The picture somebody chose for the one server that was copied goes before their usual one.
+const OF_THE_SERVER: &str = "CASE WHEN json_array_length(p.guilds) = 1
+    THEN 'guilds/' || json_extract(p.guilds, '$[0]') || '/users/' || p.snowflake || '/avatars/'
+         || json_extract(p.keep, '$.avatar') || '.png?size=512' END";
+
 #[derive(Debug, Clone, Default)]
 pub(crate) struct PersonRow {
     pub origin: Origin,
@@ -66,7 +74,7 @@ fn hidden_username(origin: Origin, user: UserId) -> String {
 }
 
 /// Writes one person, or refreshes what is known about them, and returns their account.
-pub(super) async fn save_person(
+pub(in crate::store) async fn save_person(
     conn: &mut SqliteConnection,
     (guild, key): (Snowflake, &[u8; 32]),
     person: &PersonRow,
@@ -139,7 +147,8 @@ pub(super) async fn save_person(
              guilds = CASE WHEN EXISTS (SELECT 1 FROM json_each(imported_people.guilds) WHERE value = ?15)
                            THEN guilds ELSE json_insert(guilds, '$[#]', ?15) END,
              workspace = COALESCE(excluded.workspace, workspace),
-             avatar = COALESCE(excluded.avatar, avatar), keep = COALESCE(excluded.keep, keep)",
+             avatar = COALESCE(excluded.avatar, avatar),
+             keep = CASE WHEN ?14 THEN excluded.keep ELSE COALESCE(excluded.keep, keep) END",
     )
     .bind(user)
     .bind(to_column(id))
@@ -316,26 +325,51 @@ impl Store {
         Ok(())
     }
 
-    /// People whose picture is not stored yet, newest accounts last.
+    /// People whose picture is not stored yet or was another one, newest accounts last. The text
+    /// says which it is: a path at Discord, else what the source calls it. That of a webhook is
+    /// never shown, and only kept once in case it turns out to be a bot.
     pub(crate) async fn imported_people_without_picture(
         &self,
         after: Option<UserId>,
         limit: i64,
     ) -> anyhow::Result<Vec<(UserId, Snowflake, String)>> {
         let after = after.map_or(Uuid::nil(), |id| id.0);
-        let rows: Vec<(UserId, i64, String)> = sqlx::query_as(
-            "SELECT p.user_id, p.snowflake, p.avatar FROM imported_people p JOIN users u ON u.id = p.user_id
-              WHERE p.avatar IS NOT NULL AND p.avatar IS NOT p.avatar_stored AND u.is_webhook = 1 AND p.user_id > ?
-              ORDER BY p.user_id LIMIT ?",
-        )
-        .bind(after)
-        .bind(limit)
-        .fetch_all(&self.pool)
-        .await?;
+        let sql = format!(
+            "SELECT p.user_id, p.snowflake,
+                    CASE p.origin WHEN 'discord' THEN COALESCE({OF_THE_SERVER}, {USUAL}) ELSE p.avatar END AS wanted
+               FROM imported_people p JOIN users u ON u.id = p.user_id
+              WHERE wanted IS NOT NULL AND wanted IS NOT p.avatar_stored AND u.is_webhook = 1 AND p.user_id > ?
+                AND (p.is_webhook = 0 OR p.avatar_stored IS NULL)
+              ORDER BY p.user_id LIMIT ?"
+        );
+        let rows: Vec<(UserId, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .bind(after)
+            .bind(limit)
+            .fetch_all(&self.pool)
+            .await?;
         Ok(rows
             .into_iter()
             .map(|(user, id, avatar)| (user, from_column(id), avatar))
             .collect())
+    }
+
+    /// Where the usual picture of somebody is whose `wanted` one was only for the server. That one
+    /// can be gone by the time it is fetched, long after the members were read. What is stored then
+    /// still counts as `wanted`, or every look would fetch it again.
+    pub(crate) async fn usual_picture_instead(
+        &self,
+        user: UserId,
+        wanted: &str,
+    ) -> anyhow::Result<Option<String>> {
+        if !wanted.starts_with("guilds/") {
+            return Ok(None);
+        }
+        let sql = format!("SELECT {USUAL} FROM imported_people p WHERE p.user_id = ?");
+        let usual: Option<Option<String>> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .bind(user)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(usual.flatten())
     }
 
     /// Whether a picture is only hidden: showing names again shows it again.
@@ -348,13 +382,14 @@ impl Store {
         .await?)
     }
 
+    /// False when nobody is copied under this account any more.
     pub(crate) async fn imported_picture_stored(
         &self,
         user: UserId,
         avatar: &str,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<bool> {
         let mut tx = self.begin_write().await?;
-        sqlx::query("UPDATE imported_people SET avatar_stored = ? WHERE user_id = ?")
+        let stored = sqlx::query("UPDATE imported_people SET avatar_stored = ? WHERE user_id = ?")
             .bind(avatar)
             .bind(user)
             .execute(&mut *tx)
@@ -369,6 +404,6 @@ impl Store {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
-        Ok(())
+        Ok(stored.rows_affected() == 1)
     }
 }

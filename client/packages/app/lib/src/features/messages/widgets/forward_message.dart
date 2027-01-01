@@ -244,6 +244,7 @@ class _ForwardPreview extends ConsumerWidget {
       ref,
       messageId: message.id,
       content: message.content,
+      mentions: message.copiedMentions,
       attachments: attachments,
     );
     final showThumb =

@@ -46,6 +46,7 @@ on:
       - ".github/actions/verify-android-signer/**"
       - ".github/actions/select-xcode/**"
       - ".github/actions/release-supervisor-image/**"
+      - ".github/actions/push-image/**"
       - "scripts/select-xcode.sh"
       - ".sqlx/**"
       # Its own file, so a change to how these builds work is run by them.
@@ -141,6 +142,7 @@ jobs:
               - 'docker/server.Dockerfile'
               - 'docker/supervisor.Dockerfile'
               - '.github/actions/release-supervisor-image/**'
+              - '.github/actions/push-image/**'
             listener:
               - 'crates/slimm-listener/**'
               - 'docker/listener*'
@@ -163,10 +165,7 @@ jobs:
           PUSHED: ${{ github.sha }}
         run: bash scripts/server-image-needed.sh "$PUSHED" && bash scripts/web-image-needed.sh "$PUSHED" && bash scripts/listener-image-needed.sh "$PUSHED" && bash scripts/backup-image-needed.sh "$PUSHED" && bash scripts/voice-bridge-image-needed.sh "$PUSHED"
 
-  # The Linux build and its portable tarball, which both the rpm below and the copr job downstream are built from.
-  # Gated on `packaging` as well as `client`: a change to the rpm spec or the
-  # icons only touches `packaging/**`, not `client/**`, and still needs this
-  # job to rebuild the rpm it ships.
+  # Also gated on `packaging`: a spec or icon change touches no client file, and the rpm and copr jobs need this build.
   linux-client:
     needs: [changes]
     if: needs.changes.outputs.client == 'true' || needs.changes.outputs.packaging == 'true'
@@ -435,7 +434,7 @@ jobs:
 
       # sbom and provenance because Watchtower pulls this image, and release.yml's build carries both plus a signature.
       # Cache here and not in release.yml, where a stale layer would reach a signed artifact.
-      - uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
+      - uses: ./.github/actions/push-image
         with:
           context: .
           file: docker/server.Dockerfile
@@ -476,7 +475,7 @@ jobs:
         id: move
         env: {GH_TOKEN: "${{ github.token }}"}
         run: echo "allowed=$(bash scripts/main-latest-allowed.sh "$IMAGE" "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
+      - uses: ./.github/actions/push-image
         with:
           context: .
           file: docker/listener.Dockerfile

@@ -17,7 +17,7 @@ use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce};
 use super::first_overwrites;
 use super::messages::parse_uuid;
 use super::names::validate_name;
-use super::overwrites::BatchOverwriteEntry;
+use super::overwrite_batch::BatchOverwriteEntry;
 use crate::hub::Event;
 use crate::ids::ChannelCategoryId;
 use crate::permissions::Permissions;

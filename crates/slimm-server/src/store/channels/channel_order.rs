@@ -13,6 +13,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::super::{Channel, Store, bootstrap};
+use crate::arrange::Arrange as _;
 use crate::ids::{ChannelCategoryId, ChannelId};
 use crate::store::VOICE_CHANNEL_KIND;
 use crate::store::discord::moves::{Moves, Row, arrange};
@@ -229,7 +230,7 @@ fn current_order(
         .iter()
         .filter(|(_, category, _)| section.is_none_or(|s| s == *category))
         .collect();
-    rows.sort_by_key(|(id, _, position)| (*position, id.0));
+    rows.arrange_by_key(|(id, _, position)| (*position, id.0));
     rows.into_iter().map(|(id, ..)| *id).collect()
 }
 
@@ -440,7 +441,7 @@ impl Store {
             .map(|(_, category)| category)
             .collect();
         if !shut.is_empty() {
-            shut.sort();
+            shut.arrange();
             shut.dedup();
             return Err(ReorderChannelsError::UnknownCategory(shut));
         }

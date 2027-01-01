@@ -77,7 +77,11 @@ async fn a_delete_waits_for_an_upload_in_flight_and_leaves_row_and_file_agreeing
     let (store, media, router, _db, _dir) = world("slimm-profile-race").await;
     let (id, token) = register_id_token(&store, "alice").await;
 
-    for (route, kind) in [("/me/avatar", "avatar"), ("/me/banner", "banner")] {
+    for (route, kind) in [
+        ("/me/avatar", "avatar"),
+        ("/me/banner", "banner"),
+        ("/me/call-tile-picture", "call tile picture"),
+    ] {
         let guard = media.profile_guard().await;
         let delete = tokio::spawn(router.clone().oneshot(request(
             "DELETE",
@@ -118,13 +122,23 @@ async fn the_sweep_removes_picture_files_nothing_points_at() {
         .await
         .unwrap();
     media.write_user_banner(&kept_id, vec![1]).await.unwrap();
+    media
+        .write_call_tile_picture(&gone_id, vec![1])
+        .await
+        .unwrap();
+    media
+        .write_call_tile_picture(&kept_id, b"kept".to_vec())
+        .await
+        .unwrap();
+    store.set_call_tile_picture_updated(kept).await.unwrap();
 
     let removed = collect_garbage(&store, &media, later()).await.unwrap();
     assert_eq!(
-        removed, 4,
-        "bob's avatar, banner and link, and alice's unrecorded banner"
+        removed, 5,
+        "bob's avatar, banner, call tile and link, and alice's unrecorded banner"
     );
     assert!(media.read_avatar(&kept_id).await.is_ok());
+    assert!(media.read_call_tile_picture(&kept_id).await.is_ok());
     assert!(media.read_avatar(&gone_id).await.is_err());
 
     media.write_avatar(&gone_id, vec![1]).await.unwrap();

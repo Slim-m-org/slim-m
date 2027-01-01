@@ -80,8 +80,12 @@ Stacking covered a few percent more, and left a column down the middle of a wide
 ### One tile per person
 
 A sharer appears once, as their share; a sharer with a camera also has their camera tile, which is a separate feed.
-The viewer's own share shows its live preview, captioned "You are sharing your screen", with a visible Stop sharing button on it.
+The viewer's own share shows its live preview where it cannot film itself (see 2026-12-29 below), captioned "You are sharing your screen", with a visible Stop sharing button on it.
 Amended 2026-11-18: 0.128 to 0.131 replaced that preview with a calm placeholder tile, and the owner asked for the preview back ("can no longer watch my own stream"). The preview still pauses with the window, see `video_pause.dart`.
+Amended 2026-12-29: the preview is drawn only where it cannot film itself: when the shared screen or window holds slim-m, a panel says so instead.
+Where nobody can tell (GNOME, a region in KDE's chooser, a browser, several monitors on macOS), the panel comes first and "Show preview" shows it for that share.
+The shape of the picture never counts as an answer: a region of the app's own monitor can have another monitor's shape.
+The rule is `ownSharePreviewProvider`, and it holds for the stage, full screen, the board and a pop-out alike.
 Tapping a smaller share pins it.
 Amended 2026-12-16: a share starts unwatched unless "Watch screen shares automatically" is on (off by default), and a camera the viewer is not watching follows "Watch cameras automatically" (on by default).
 Amended 2026-12-23: an unwatched share or camera takes no tile ("we still waste UI space on them instead of a stream we do want to watch").

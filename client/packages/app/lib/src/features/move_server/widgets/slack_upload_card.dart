@@ -96,7 +96,7 @@ class _SlackUploadCardState extends ConsumerState<SlackUploadCard>
           Semantics(
             liveRegion: true,
             child: const SettingsInfoLine(
-              'No connection right now. It goes on by itself, from the same '
+              'No connection right now. It resumes automatically, from the same '
               'place.',
               warn: true,
             ),

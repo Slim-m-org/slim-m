@@ -12,7 +12,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' show App, AppCommand, SlashCommand;
 
 import '../../../ids.dart';
+import '../../../providers/server_info.dart';
 import '../../app_commands/providers/app_command_runs.dart';
+import '../../channels/providers/channel_permissions.dart';
 import '../providers/tts_speak.dart';
 import 'composer_attachments.dart' show StagedSend;
 import 'composer_gif_command.dart';
@@ -74,6 +76,10 @@ class ComposerCommandRun {
       openGif(gifQuery);
       return true;
     }
+    if (!hasStagedFile && _gifRefused(ref, channelId, controller.text)) {
+      fail(noFilesHereNotice);
+      return true;
+    }
     if (appCommand != null && !hasStagedFile) {
       controller.clear();
       if (_asksFirst(appCommand)) {
@@ -130,3 +136,9 @@ class ComposerCommandRun {
   static bool _asksFirst(AppCommand command) =>
       command.options.any((o) => o.required || o.type.isNested);
 }
+
+/// Whether [text] asks for a GIF here and only the right to send files is missing.
+bool _gifRefused(WidgetRef ref, String channelId, String text) =>
+    gifCommandQuery(text) != null &&
+    (ref.read(serverInfoProvider).valueOrNull?.gifSearchEnabled ?? false) &&
+    !ref.read(mayAttachProvider(channelId));

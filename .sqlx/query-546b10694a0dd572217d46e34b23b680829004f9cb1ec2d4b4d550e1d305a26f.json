@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE host_owner_reset SET is_me = ?, answered_at = ? WHERE user_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "546b10694a0dd572217d46e34b23b680829004f9cb1ec2d4b4d550e1d305a26f"
+}

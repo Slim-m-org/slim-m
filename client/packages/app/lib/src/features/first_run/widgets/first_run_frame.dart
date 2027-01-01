@@ -6,6 +6,8 @@ library;
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../widgets/more_below.dart';
+
 /// Wide enough for a device picker row, narrow enough to read as a card.
 const double kFirstRunCardWidth = 520;
 
@@ -31,6 +33,7 @@ class FirstRunFrame extends StatelessWidget {
     this.onSecondary,
     this.cardWidth = kFirstRunCardWidth,
     this.cardHeight,
+    this.bodyGap = AppSpacing.s20,
     this.isOverShell = true,
   });
 
@@ -59,6 +62,9 @@ class FirstRunFrame extends StatelessWidget {
 
   /// Pins the card's height on a wide window so a wizard's footer stays put from step to step.
   final double? cardHeight;
+
+  /// Between the heading and [body]; none for a body that opens with its own space.
+  final double bodyGap;
 
   /// Whether the card dims what is behind it, which is nothing on a page of its own.
   final bool isOverShell;
@@ -102,21 +108,24 @@ class FirstRunFrame extends StatelessWidget {
     }
     return ColoredBox(
       color: isOverShell ? Colors.black54 : tokens.surfaceBase,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: cardWidth,
-            maxHeight: cardHeight ?? 680,
-          ),
-          child: Material(
-            color: tokens.surfaceRaised,
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadii.card),
-              side: BorderSide(color: tokens.borderSubtle),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.s24),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: cardWidth,
+              maxHeight: cardHeight ?? 680,
             ),
-            clipBehavior: Clip.antiAlias,
-            child: page,
+            child: Material(
+              color: tokens.surfaceRaised,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadii.card),
+                side: BorderSide(color: tokens.borderSubtle),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: page,
+            ),
           ),
         ),
       ),
@@ -168,7 +177,8 @@ class FirstRunFrame extends StatelessWidget {
 
   Widget _scrollingBody(AppTokens tokens, bool compact) {
     final gutter = compact ? AppSpacing.s16 : AppSpacing.s24;
-    return SingleChildScrollView(
+    return MoreBelow(
+      surface: compact ? tokens.surfaceBase : tokens.surfaceRaised,
       padding: EdgeInsets.fromLTRB(gutter, AppSpacing.s24, gutter, gutter),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -190,7 +200,7 @@ class FirstRunFrame extends StatelessWidget {
               style: AppText.body.copyWith(color: tokens.textSecondary),
             ),
           ],
-          const SizedBox(height: AppSpacing.s20),
+          SizedBox(height: bodyGap),
           AppFadeIn(key: ValueKey(step), child: body),
           if (error != null) ...[
             const SizedBox(height: AppSpacing.s12),

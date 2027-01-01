@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../format.dart';
+import '../../../widgets/dashed_edge.dart';
 
 /// Wide and short, so a phone photo still leaves the text above the fold.
 const double kInviteBannerAspect = 3;
@@ -28,6 +29,7 @@ class InviteLandingCard extends StatelessWidget {
     required this.memberCount,
     this.description = '',
     this.banner,
+    this.onAddBanner,
     this.icon,
     this.invitedBy,
     this.expiresAt,
@@ -41,6 +43,9 @@ class InviteLandingCard extends StatelessWidget {
 
   /// Drawn cropped to [kInviteBannerAspect]; null draws no banner at all.
   final Widget? banner;
+
+  /// Offers a slot where a missing banner would be, on the admin's preview only.
+  final VoidCallback? onAddBanner;
 
   /// Drawn at [kInviteIconSize] beside the name; null leaves the name alone.
   final Widget? icon;
@@ -77,6 +82,16 @@ class InviteLandingCard extends StatelessWidget {
               AspectRatio(
                 aspectRatio: kInviteBannerAspect,
                 child: ExcludeSemantics(child: banner),
+              )
+            else if (onAddBanner case final add?)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.s8,
+                  AppSpacing.s8,
+                  AppSpacing.s8,
+                  0,
+                ),
+                child: _BannerSlot(onTap: add),
               ),
             Padding(
               padding: const EdgeInsets.all(AppSpacing.s16),
@@ -169,4 +184,39 @@ class InviteLandingCard extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _BannerSlot extends StatelessWidget {
+  const _BannerSlot({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    // Its own node, or the press would merge into the page around it.
+    return Semantics(
+      container: true,
+      child: FocusableTapTarget(
+        onTap: onTap,
+        semanticLabel: 'Add a banner',
+        builder: (context, _, hovered) => CustomPaint(
+          foregroundPainter: DashedEdge(
+            hovered ? tokens.textSecondary : tokens.borderStrong,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: AppSpacing.s48),
+            child: Center(
+              child: ExcludeSemantics(
+                child: Text(
+                  'Add a banner',
+                  style: AppText.caption.copyWith(color: tokens.textSecondary),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

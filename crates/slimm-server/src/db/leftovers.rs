@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use super::cipher::{FileState, state_of};
 use super::pre_update;
+use crate::arrange::Arrange as _;
 
 /// What SQLite puts beside a database, each with pages or parts of its index in it.
 const BESIDE: [&str; 3] = ["-wal", "-shm", "-journal"];
@@ -41,7 +42,7 @@ pub(crate) fn plain_copies(database: &Path, modules: &Path) -> Vec<PathBuf> {
             .map(|(path, _)| path)
             .filter(|path| is_readable(path)),
     );
-    found.sort();
+    found.arrange();
     found
 }
 

@@ -15,9 +15,11 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../../permissions.dart';
 import '../../../../providers/admin_providers.dart';
 import '../../../../routing/routes.dart';
+import '../../../../routing/space_panes.dart';
 import '../../../role_preview/providers/role_preview_controller.dart';
 import '../../../members/providers/member_presence.dart' show membersProvider;
 import '../../../members/widgets/role_color.dart';
+import '../../widgets/settings_link_row.dart';
 import '../../widgets/settings_draft_guard.dart';
 import '../../widgets/settings_sub_pages.dart';
 import '../../widgets/settings_tab_strip.dart';
@@ -44,7 +46,7 @@ void closeToRoles(BuildContext context) {
   if (navigator.canPop()) {
     navigator.pop();
   } else {
-    GoRouter.of(context).go(Routes.adminRoles);
+    GoRouter.of(context).go(Routes.spaceSettingsPane(SpacePane.roles));
   }
 }
 
@@ -112,6 +114,11 @@ class _RoleDetailState extends ConsumerState<RoleDetail> {
     context.go(Routes.channels);
   }
 
+  /// Its phone route sits on top of the settings, so there it opens above both.
+  void _openBots() => widget.headed
+      ? openSpacePane(context, SpacePane.bots)
+      : unawaited(context.push(Routes.spaceSettingsPane(SpacePane.bots)));
+
   bool _heldOnlyByBots(api.Role role) {
     if (role.isEveryone || role.isBotsRole || role.isManagedByBot) return false;
     final members = ref.watch(membersProvider).valueOrNull ?? const [];
@@ -158,7 +165,7 @@ class _RoleDetailState extends ConsumerState<RoleDetail> {
                   AppButton(
                     label: 'Open bots',
                     variant: AppButtonVariant.ghost,
-                    onPressed: () => context.push(Routes.adminBots),
+                    onPressed: _openBots,
                   ),
                 ],
               ),
@@ -238,7 +245,7 @@ class _RoleHeader extends StatelessWidget {
         children: [
           DecoratedBox(
             decoration: BoxDecoration(
-              color: roleDotColor(role.color, tokens),
+              color: roleDotColor(role.colour, tokens, [tokens.surfaceBase]),
               shape: BoxShape.circle,
             ),
             child: const SizedBox(width: 10, height: 10),

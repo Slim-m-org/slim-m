@@ -32,6 +32,9 @@ enum SyncFailure {
 const foreignAnswerSentence =
     'Something other than this Space answers at its address.';
 
+/// The one notice for being offline while there is stored data to show.
+const offlineWithStoredSentence = 'Offline. Showing saved messages.';
+
 /// Which failure [error] is.
 ///
 /// Only a 401 is a refused session. A 403 is also the answer for one channel
@@ -55,13 +58,16 @@ final syncFailureProvider = StateProvider<SyncFailure?>((ref) {
 ///
 /// A refusal drops the word "retrying": the loop does keep trying, but saying
 /// so invites the reader to wait for something that will not happen.
-String connectionLabel(SyncStatus status, SyncFailure? failure) =>
-    switch (status) {
-      SyncStatus.live => 'Connected to the server',
-      SyncStatus.connecting => 'Connecting to the server',
-      SyncStatus.offline => switch (failure) {
-        SyncFailure.refused => 'The server refused this session',
-        SyncFailure.foreign => foreignAnswerSentence,
-        _ => 'Offline, retrying',
-      },
-    };
+String connectionLabel(
+  SyncStatus status,
+  SyncFailure? failure, {
+  bool stored = false,
+}) => switch (status) {
+  SyncStatus.live => 'Connected to the server',
+  SyncStatus.connecting => 'Connecting to the server',
+  SyncStatus.offline => switch (failure) {
+    SyncFailure.refused => 'The server refused this session',
+    SyncFailure.foreign => foreignAnswerSentence,
+    _ => stored ? offlineWithStoredSentence : 'Offline, retrying',
+  },
+};

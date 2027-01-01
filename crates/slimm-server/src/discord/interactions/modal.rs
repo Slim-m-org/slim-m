@@ -325,6 +325,6 @@ mod tests {
             );
         }
         let wrong = one(json!({"type": 28, "custom_id": "x"})).unwrap_err();
-        assert!(wrong.to_string().contains("colour picker"), "{wrong}");
+        assert!(wrong.to_string().contains("color picker"), "{wrong}");
     }
 }

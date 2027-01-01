@@ -87,7 +87,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Remove from this space'), findsOneWidget);
+    expect(find.text('Remove from this Space'), findsOneWidget);
     await tester.tap(find.widgetWithText(AppButton, 'Uninstall'));
     expect(removed, 1);
   });

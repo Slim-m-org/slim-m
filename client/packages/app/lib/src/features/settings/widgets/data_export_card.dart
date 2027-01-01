@@ -33,7 +33,6 @@ class DataExportCard extends ConsumerWidget {
         (ref.watch(meProvider).valueOrNull?.trial ?? false);
     return SettingsSectionCard(
       title: copy.title,
-      description: copy.description,
       children: [
         SettingsDetailRow(
           icon: AppIcons.download,

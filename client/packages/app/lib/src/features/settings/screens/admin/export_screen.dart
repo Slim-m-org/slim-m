@@ -9,24 +9,10 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../../permissions.dart';
 import '../../../../providers/admin_providers.dart';
-import '../../../../routing/routes.dart';
 import '../../widgets/data_export_card.dart';
 import '../../widgets/data_export_copy.dart';
 import '../../widgets/settings_empty.dart';
 import '../../widgets/settings_section_header.dart';
-import '../settings_screen_scaffold.dart';
-
-class ExportScreen extends StatelessWidget {
-  const ExportScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) => const SettingsScreenScaffold(
-    title: 'Export',
-    backTooltip: 'Back to Space settings',
-    backFallback: Routes.spaceSettings,
-    child: ExportPane(),
-  );
-}
 
 class ExportPane extends ConsumerWidget {
   const ExportPane({super.key});

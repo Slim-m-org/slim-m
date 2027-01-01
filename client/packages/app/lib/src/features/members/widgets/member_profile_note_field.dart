@@ -154,26 +154,32 @@ class _MemberProfileNoteFieldState
                 horizontal: AppSpacing.s8,
                 vertical: 6,
               ),
-              child: TextField(
-                controller: _controller,
-                focusNode: _focusNode,
-                enabled: _seeded && !_saving,
-                inputFormatters: [CodePointLengthLimit(api.kUserNoteMaxChars)],
-                maxLines: null,
-                style: AppText.caption.copyWith(color: tokens.textPrimary),
-                decoration: InputDecoration(
-                  filled: false,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  isDense: true,
-                  contentPadding: EdgeInsets.symmetric(
-                    vertical: AppTouchTargets.of(context) ? AppSpacing.s8 : 0,
+              // The hint is gone once something is written, and it was the only name.
+              child: Semantics(
+                label: 'Private note',
+                child: TextField(
+                  controller: _controller,
+                  focusNode: _focusNode,
+                  enabled: _seeded && !_saving,
+                  inputFormatters: [
+                    CodePointLengthLimit(api.kUserNoteMaxChars),
+                  ],
+                  maxLines: null,
+                  style: AppText.caption.copyWith(color: tokens.textPrimary),
+                  decoration: InputDecoration(
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(
+                      vertical: AppTouchTargets.of(context) ? AppSpacing.s8 : 0,
+                    ),
+                    counterText: _nearLimitCount(_controller.text),
+                    hintText: 'Add a private note',
                   ),
-                  counterText: _nearLimitCount(_controller.text),
-                  hintText: 'Add a private note',
+                  onChanged: (_) => setState(() {}),
                 ),
-                onChanged: (_) => setState(() {}),
               ),
             ),
           ),

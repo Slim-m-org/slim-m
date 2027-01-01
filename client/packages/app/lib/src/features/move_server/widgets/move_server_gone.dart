@@ -17,7 +17,6 @@ import '../../settings/widgets/settings_detail_row.dart';
 import '../../settings/widgets/settings_info_line.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../providers/move_server.dart';
-import '../providers/move_server_words.dart';
 
 /// The largest come first; answering them brings the next into view.
 const _maxShown = 20;

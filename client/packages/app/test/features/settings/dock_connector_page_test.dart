@@ -139,11 +139,11 @@ Future<_Server> _pump(
       child: MaterialApp.router(
         theme: buildTheme(Brightness.dark, AppTokens.dark),
         routerConfig: server.router = GoRouter(
-          initialLocation: '${Routes.adminDock}/jellyfin',
+          initialLocation: Routes.adminDockModule('jellyfin'),
           routes: [
             GoRoute(path: '/away', builder: (_, _) => const SizedBox()),
             GoRoute(
-              path: '${Routes.adminDock}/:moduleId',
+              path: Routes.adminDockModulePattern,
               builder: (context, state) =>
                   DockModuleScreen(moduleId: state.pathParameters['moduleId']!),
             ),
@@ -190,7 +190,7 @@ void main() {
     expect(server.installs.single['approved_connector_permissions'], _asked);
     expect(server.installs.single['reviewed_digest'], 'd' * 64);
     expect(find.text('slimbot_first'), findsOneWidget);
-    expect(find.text('Copy token'), findsOneWidget);
+    expect(find.byTooltip('Copy token'), findsOneWidget);
     expect(find.text('Can'), findsOneWidget);
     expect(toastMessages(tester), ['Jellyfin installed']);
     await expireToasts(tester);
@@ -210,7 +210,7 @@ void main() {
     await _settle(tester);
     gate.complete();
     await _settle(tester);
-    server.router.go('${Routes.adminDock}/jellyfin');
+    server.router.go(Routes.adminDockModule('jellyfin'));
     await _settle(tester);
 
     expect(find.text('slimbot_first'), findsOneWidget);
@@ -223,7 +223,7 @@ void main() {
     await tester.tap(find.widgetWithText(AppButton, 'Cancel'));
     await _settle(tester);
     expect(server.installs, isEmpty);
-    expect(find.text('Copy token'), findsNothing);
+    expect(find.byTooltip('Copy token'), findsNothing);
   });
 
   testWidgets('a withdrawn connector says why in its sheet too', (
@@ -245,7 +245,11 @@ void main() {
     tester,
   ) async {
     final server = await _pump(tester, installed: true);
-    expect(find.text('Copy token'), findsNothing, reason: 'never shown again');
+    expect(
+      find.byTooltip('Copy token'),
+      findsNothing,
+      reason: 'never shown again',
+    );
     final button = find.widgetWithText(AppButton, 'New token');
     await tester.ensureVisible(button);
     await tester.tap(button);

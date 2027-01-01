@@ -15,15 +15,13 @@ import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/routing/routes.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/channel_permissions_screen.dart';
-import 'package:slimm_app/src/features/settings/widgets/admin/channel_permissions_heading.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/dock_screen.dart';
 import 'package:drift/native.dart';
 import 'package:slimm_data/data.dart' show Channel, MessageStore, SlimmDatabase;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 import '../../support/dock_page_helpers.dart';
 import '../../support/fake_api.dart';
+import '../../support/space_screens.dart';
 
 const _tokens = api.TokenPair(
   userId: 'admin',
@@ -115,10 +113,10 @@ Widget _dock(ProviderContainer container) => UncontrolledProviderScope(
   child: MaterialApp.router(
     theme: buildTheme(Brightness.light, AppTokens.light),
     routerConfig: GoRouter(
-      initialLocation: Routes.adminDock,
+      initialLocation: Routes.spaceSettings,
       routes: [
         GoRoute(
-          path: Routes.adminDock,
+          path: Routes.spaceSettings,
           builder: (context, state) => const DockScreen(),
         ),
       ],
@@ -235,57 +233,6 @@ void main() {
       expect(find.text('general'), findsOneWidget);
       expect(tester.takeException(), isNull);
       // Drift closes its query streams on a timer after the last listener goes.
-      await tester.pumpWidget(const SizedBox());
-      await tester.pump(const Duration(milliseconds: 50));
-    },
-  );
-
-  testWidgets(
-    'beside a nav the heading steps back from a channel to the list',
-    (tester) async {
-      await _size(tester);
-      const channel = Channel(
-        id: 'c-general',
-        name: 'general',
-        kind: 'text',
-        createdAt: 0,
-        position: 0,
-        cursor: 0,
-        lastReadSeq: 0,
-        mentionedSeq: 0,
-        slowModeSeconds: 0,
-        joinMuted: false,
-        isPersonalSpace: false,
-      );
-      final container = _container(_Upstream(), store: _FakeStore([channel]));
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            theme: buildTheme(Brightness.light, AppTokens.light),
-            home: const Scaffold(
-              body: Column(
-                children: [
-                  ChannelPermissionsHeading(),
-                  Expanded(child: ChannelPermissionsPane()),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-      await _flush(tester);
-      expect(find.byTooltip('Back to channels'), findsNothing);
-
-      await tester.tap(find.text('general'));
-      await _flush(tester);
-      expect(find.byTooltip('Back to channels'), findsOneWidget);
-      expect(find.text('All channels'), findsNothing);
-
-      await tester.tap(find.byTooltip('Back to channels'));
-      await _flush(tester);
-      expect(find.byTooltip('Back to channels'), findsNothing);
-      expect(find.text('general'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(milliseconds: 50));
     },

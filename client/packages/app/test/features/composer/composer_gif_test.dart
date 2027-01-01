@@ -14,9 +14,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
+import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../support/async_wait.dart';
 import 'composer_harness.dart';
 import 'package:slimm_test_support/slimm_test_support.dart';
 
@@ -151,6 +154,43 @@ void main() {
   });
 
   tearDown(() => controller.dispose());
+
+  testWidgets(
+    '/gif without the right to send files says so and sends nothing',
+    (tester) async {
+      await tester.pumpWidget(
+        composerHarness(
+          controller: controller,
+          sends: sends,
+          platform: TargetPlatform.linux,
+          apiBuilder: _apiWithGifs(
+            gifSearchEnabled: true,
+            failOnGifRequest: true,
+          ),
+          extraOverrides: [
+            channelPermissionsProvider(
+              'c1',
+            ).overrideWith((ref) async => Perm.viewChannel | Perm.sendMessages),
+          ],
+        ),
+      );
+      await pumpFrames(tester);
+
+      await tester.enterText(
+        find.byWidgetPredicate(
+          (w) => w is TextField && w.controller == controller,
+        ),
+        '/gif cats',
+      );
+      await pumpFrames(tester);
+      await tester.tap(sendButton);
+      await pumpFrames(tester);
+
+      expect(find.text(noFilesHereNotice), findsOneWidget);
+      expect(controller.text, '/gif cats');
+      expect(sends.count, 0);
+    },
+  );
 
   testWidgets(
     'the desktop GIF button is absent, and nothing calls /gifs, when no provider is configured',

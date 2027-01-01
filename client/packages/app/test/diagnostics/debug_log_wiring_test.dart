@@ -89,7 +89,7 @@ void main() {
     }
 
     await visit((r) => r.go('/channels/zzchannel'));
-    await visit((r) => r.push('${Routes.adminRoles}/zzrole'));
+    await visit((r) => r.push(Routes.adminRole('zzrole')));
     await visit(
       (r) => r.go('${Routes.personalSettings}?pane=troubleshooting&x=zzq'),
     );
@@ -97,7 +97,7 @@ void main() {
 
     final report = _report(container);
     expect(report, contains('screen /channels/:channelId'));
-    expect(report, contains('${Routes.adminRoles}/:roleId'));
+    expect(report, contains(Routes.adminRolePattern));
     expect(
       report,
       contains('screen ${Routes.personalSettings} troubleshooting'),

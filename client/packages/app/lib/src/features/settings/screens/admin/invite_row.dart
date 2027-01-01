@@ -18,6 +18,7 @@ import '../../../../widgets/confirm_dialog.dart';
 import '../../../../widgets/copy_with_notice.dart';
 import '../../../../widgets/run_guarded.dart';
 import '../../providers/display_preferences.dart';
+import '../../providers/new_invite.dart';
 import '../../widgets/settings_entity_row.dart';
 
 /// Copies the whole invite - server and code in one https link - which is what
@@ -79,6 +80,34 @@ String? _roleGrantLabel(String? roleId, AsyncValue<List<api.Role>> roles) {
   };
 }
 
+String _usesLabel(api.Invite invite) => invite.maxUses == null
+    ? countOf(invite.uses, 'use', 'uses')
+    : '${invite.uses}/${countOf(invite.maxUses!, 'use', 'uses')}';
+
+/// A link nobody can use any more says its date, not the days it would have left.
+String _expiryLabel(api.Invite invite, DateTime now) {
+  final expiresAt = invite.expiresAt;
+  if (expiresAt == null) return 'Never expires';
+  final left = DateTime.fromMillisecondsSinceEpoch(expiresAt).difference(now);
+  if (left <= Duration.zero) return 'Expired ${formatDay(expiresAt)}';
+  return invite.usable ? _timeLeft(left) : 'Expires ${formatDay(expiresAt)}';
+}
+
+/// "6 days left", rounded to the nearest, so a link made for 7 days says 7.
+String _timeLeft(Duration left) => switch (left) {
+  _ when left.inHours >= 24 => countOf(
+    (left.inMinutes / Duration.minutesPerDay).round(),
+    'day left',
+    'days left',
+  ),
+  _ when left.inMinutes >= 60 => countOf(
+    (left.inMinutes / 60).round(),
+    'hour left',
+    'hours left',
+  ),
+  _ => countOf(left.inMinutes + 1, 'minute left', 'minutes left'),
+};
+
 class InviteRow extends ConsumerStatefulWidget {
   const InviteRow({super.key, required this.invite});
 
@@ -110,22 +139,37 @@ class _InviteRowState extends ConsumerState<InviteRow> with GuardedActionState {
     if (!mounted) return;
     if (ok) {
       ref.invalidate(invitesProvider);
+      // Nobody should copy it from the top of the list any more.
+      if (ref.read(newInviteProvider)?.code == widget.invite.code) {
+        ref.read(newInviteProvider.notifier).state = null;
+      }
       return;
     }
     setState(() => _busy = false);
+  }
+
+  /// The exact end is on the line for whoever presses it or points at it.
+  Widget _terms(api.Invite invite, DateTime now) {
+    final line = SettingsEntityDetail(
+      '${_usesLabel(invite)} · ${_expiryLabel(invite, now)}',
+      wrap: true,
+    );
+    final end = invite.expiresAt;
+    if (end == null) return line;
+    final at = formatDateTime(end, use24Hour: watchUse24Hour(ref, context));
+    return Tooltip(
+      message: 'Ends $at',
+      triggerMode: TooltipTriggerMode.tap,
+      child: line,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final invite = widget.invite;
-    final usesLabel = invite.maxUses == null
-        ? '${invite.uses} uses'
-        : '${invite.uses}/${invite.maxUses} uses';
-    final expiryLabel = invite.expiresAt == null
-        ? 'Never expires'
-        : 'Expires ${formatDateTime(invite.expiresAt!, use24Hour: watchUse24Hour(ref, context))}';
-    final badge = _inviteBadge(invite, DateTime.now().millisecondsSinceEpoch);
+    final now = DateTime.now();
+    final badge = _inviteBadge(invite, now.millisecondsSinceEpoch);
     // Watched only for a role-granting invite, the one row needing the roles list at all.
     final roleGrantLabel = invite.roleGrant == null
         ? null
@@ -139,7 +183,7 @@ class _InviteRowState extends ConsumerState<InviteRow> with GuardedActionState {
           ? null
           : AppBadge(variant: badge.$1, label: badge.$2),
       details: [
-        SettingsEntityDetail('$usesLabel · $expiryLabel'),
+        _terms(invite, now),
         if (invite.createdByName != null)
           SettingsEntityDetail('Made by ${invite.createdByName}'),
         if (roleGrantLabel != null)
@@ -149,18 +193,21 @@ class _InviteRowState extends ConsumerState<InviteRow> with GuardedActionState {
       actions: [
         AppIconButton(
           icon: AppIcons.link,
-          semanticLabel: 'Copy invite link',
+          semanticLabel: 'Copy link of invite ${invite.code}',
+          tooltip: 'Copy link',
           onPressed: () => copyInviteLink(ref, invite.code),
         ),
         AppIconButton(
           icon: AppIcons.copy,
-          semanticLabel: 'Copy invite code',
+          semanticLabel: 'Copy code of invite ${invite.code}',
+          tooltip: 'Copy code',
           onPressed: () => copyInviteCode(ref, invite.code),
         ),
         if (invite.usable)
           AppIconButton(
             icon: AppIcons.revoke,
-            semanticLabel: 'Revoke invite',
+            semanticLabel: 'Revoke invite ${invite.code}',
+            tooltip: 'Revoke',
             variant: AppIconButtonVariant.danger,
             onPressed: _busy ? null : _revoke,
           )

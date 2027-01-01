@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The operator alert banner: who sees it, the live refetch, dismissal, the mute, and the PNGs
-/// for looking at it under SLIMM_UI_SNAPSHOTS=1.
+/// The operator alert: who sees it, the live refetch, dismissal and the mute.
 library;
 
 import 'package:flutter/material.dart';
@@ -9,12 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/admin_alerts/providers/admin_alerts.dart';
-import 'package:slimm_app/src/features/admin_alerts/widgets/admin_alert_banner_host.dart';
+import 'package:slimm_app/src/features/admin_alerts/widgets/admin_alert_rail_notice.dart';
 import 'package:slimm_app/src/routing/routes.dart';
+import 'package:slimm_app/src/routing/space_panes.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../support/mid_flight_capture.dart';
-import '../../ui_snapshot_support.dart';
 import 'alerts_harness.dart';
 
 const _banner = Key('admin-alert-banner');
@@ -23,10 +21,8 @@ Future<GoRouter> _pump(
   WidgetTester tester,
   FakeServer server, {
   int permissions = manageServerBit,
-  Size size = const Size(390, 844),
-  Brightness brightness = Brightness.light,
 }) async {
-  tester.view.physicalSize = size;
+  tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   final container = server.container(permissions: permissions);
@@ -36,12 +32,15 @@ Future<GoRouter> _pump(
     routes: [
       GoRoute(
         path: '/',
-        builder: (context, state) => const AdminAlertBannerHost(
-          child: Scaffold(body: Center(child: Text('shell'))),
+        builder: (context, state) => const Scaffold(
+          body: Align(
+            alignment: Alignment.bottomLeft,
+            child: SizedBox(width: 240, child: AdminAlertRailNotice()),
+          ),
         ),
       ),
       GoRoute(
-        path: Routes.adminStorage,
+        path: Routes.spaceSettings,
         builder: (context, state) => const Text('storage pane'),
       ),
     ],
@@ -49,16 +48,9 @@ Future<GoRouter> _pump(
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: RepaintBoundary(
-        key: snapshotBoundary,
-        child: MaterialApp.router(
-          debugShowCheckedModeBanner: false,
-          theme: buildTheme(
-            brightness,
-            brightness == Brightness.light ? AppTokens.light : AppTokens.dark,
-          ),
-          routerConfig: router,
-        ),
+      child: MaterialApp.router(
+        theme: buildTheme(Brightness.light, AppTokens.light),
+        routerConfig: router,
       ),
     ),
   );
@@ -73,8 +65,6 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 void main() {
-  setUpAll(loadRealFonts);
-
   testWidgets('a member never asks for the alerts and sees no banner', (
     tester,
   ) async {
@@ -98,7 +88,7 @@ void main() {
     await tester.tap(find.byKey(const Key('admin-alert-view')));
     await _settle(tester);
 
-    expect(router.state.uri.path, Routes.adminStorage);
+    expect(router.state.uri.path, Routes.spaceSettings);
   });
 
   testWidgets('a recovered alert shows no banner', (tester) async {
@@ -179,43 +169,20 @@ void main() {
     );
   });
 
-  const viewports = {'phone': Size(390, 844), 'desktop': Size(1440, 900)};
-  for (final viewport in viewports.entries) {
-    for (final brightness in Brightness.values) {
-      testWidgets('banner at ${viewport.key} ${brightness.name} fits', (
-        tester,
-      ) async {
-        final server = FakeServer()
-          ..alerts = [
-            alertJson(
-              kind: 'backup',
-              detail:
-                  'The nightly backup failed: drill: integrity_check failed.',
-            ),
-            alertJson(),
-          ];
-        await _pump(
-          tester,
-          server,
-          size: viewport.value,
-          brightness: brightness,
-        );
-
-        final name = 'admin-alert-banner-${viewport.key}-${brightness.name}';
-        await expectSettled(tester, name);
-        expect(tester.takeException(), isNull);
-        await writeSnapshot(tester, name);
-      });
-    }
-  }
-
   test('requests for old messages are answered where they are listed', () {
     api.AdminAlert of(String kind) =>
         api.AdminAlert(kind: kind, subject: '', detail: '', raisedAt: 1);
     expect(
       adminAlertPlace(of(claimRequestsAlert)),
-      Routes.adminAccountRecovery,
+      Routes.spaceSettingsPane(SpacePane.joining),
     );
-    expect(adminAlertPlace(of('disk_low')), Routes.adminStorage);
+    expect(
+      adminAlertPlace(of('disk_low')),
+      Routes.spaceSettingsPane(SpacePane.storage),
+    );
+    expect(
+      adminAlertPlace(of('push_relay')),
+      Routes.spaceSettingsPane(SpacePane.health),
+    );
   });
 }

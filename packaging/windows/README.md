@@ -9,7 +9,7 @@ Setup notices a running slim-m (through its `Local\top.npcserver.slimm.instance`
 Closing the window only sends slim-m to the tray, so quit it from the tray icon (Quit slim-m; on Windows it may sit under the ^ overflow arrow), then click OK.
 The uninstaller closes a running slim-m itself once you confirm, so a silent uninstall works with it in the tray, and answering No leaves it running.
 Start on login registers the stable `slim-m.exe` launcher, so a login start follows updates; the app rewrites an older registration that named a versioned folder.
-It also registers the `slimm://` scheme for your user, so an invite link, Spotify's redirect and the Discord link's "Open slim-m" button reach this install, and a running copy is handed the link.
+It also registers the `slimm://` scheme for your user, so an invite link, Spotify's redirect and the Discord link's "Open in app" button reach this install, and a running copy is handed the link.
 The app registers the scheme as well each time it starts, pointing it at the launcher when it runs from the per-user layout and at its own `slimm_app.exe` otherwise, so a zip install, `install.cmd` and a copy moved in from Settings > About get it too.
 Without it a browser drops the redirect with no prompt, and Spotify's page simply stays on Agree.
 The running copy takes the link even when the launcher starts a newer version folder than the one it came from, because the runner matches it by file name.

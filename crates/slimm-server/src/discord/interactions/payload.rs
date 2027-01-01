@@ -90,7 +90,7 @@ pub(crate) async fn payload(
 }
 
 fn owners(guild: String) -> Map<String, Value> {
-    Map::from_iter([("0".to_owned(), Value::from(guild))])
+    crate::arrange::object_of([("0".to_owned(), Value::from(guild))])
 }
 
 async fn data(

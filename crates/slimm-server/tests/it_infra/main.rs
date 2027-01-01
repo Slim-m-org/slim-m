@@ -78,6 +78,7 @@ mod openapi_413_coverage;
 mod openapi_429_coverage;
 mod openapi_contract;
 mod openapi_integer_formats;
+mod own_words_plan;
 mod panic_guard;
 mod panic_guard_contained;
 mod participant_guard_coverage;

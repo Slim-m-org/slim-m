@@ -211,5 +211,22 @@ void main() {
 
       expect(sizeOnDisk(), lessThanOrEqualTo(300 + 3 * 100));
     });
+
+    test('a batch of large files is trimmed before it is full', () async {
+      final cache = DiskByteCache(
+        dirName: 'c',
+        ceilingBytes: 1000,
+        trimEveryWrites: 50,
+        directory: dir,
+      );
+
+      for (var i = 0; i < 8; i++) {
+        await cache.write('k$i', Uint8List(400));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+
+      expect(sizeOnDisk(), lessThanOrEqualTo(1000));
+      expect(await cache.read('k7'), isNotNull);
+    });
   });
 }

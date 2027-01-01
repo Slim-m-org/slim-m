@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::Store;
 use super::export_rows::RowStream;
-use super::export_scope::{community_channel, parent_joins};
+use super::export_scope::{community_channel, copied_emoji_here, parent_joins};
 use super::reaction_keys::{emoji_by_id, emoji_is_here, shown_key};
 
 const SPACE: &str = "SELECT s.description, s.join_policy, s.message_retention_days,
@@ -16,7 +16,7 @@ const SPACE: &str = "SELECT s.description, s.join_policy, s.message_retention_da
      FROM space_settings s WHERE s.id = 1 AND ?1 IS NOT NULL";
 
 const ROLES: &str = "SELECT id, name, permissions, position, is_everyone, mentionable, hoist,
-        color, created_at
+        color, color_rgb, created_at
      FROM roles WHERE ?1 IS NOT NULL ORDER BY position DESC, id";
 
 // Tree order, as `Store::list_categories` lists them.
@@ -59,11 +59,13 @@ const MESSAGES: &str = concat!(
     "SELECT m.id, m.seq, m.author_id, m.content, m.is_encrypted, m.created_at,
         m.edited_at, m.reply_to_id,
         (SELECT username FROM webhook_message_usernames WHERE message_id = m.id) AS posted_as,
-        (SELECT json_group_array(json_object('sha256', lower(hex(ma.sha256)),
+        (SELECT json_group_array(json_patch(json_object('sha256', lower(hex(ma.sha256)),
                 'filename', COALESCE(ma.filename, a.filename), 'content_type', a.content_type,
                 'size', a.size,
-                'spoiler', json(CASE ma.spoiler WHEN 1 THEN 'true' ELSE 'false' END)))
+                'spoiler', json(CASE ma.spoiler WHEN 1 THEN 'true' ELSE 'false' END)),
+                json_object('width', v.width, 'height', v.height)))
            FROM message_attachments ma JOIN attachments a ON a.sha256 = ma.sha256
+           LEFT JOIN attachment_video_sizes v ON v.sha256 = ma.sha256
           WHERE ma.message_id = m.id) AS attachments_json,
         (SELECT json_group_array(json_object('emoji', emoji, 'count', n))
            FROM (SELECT emoji, SUM(n) AS n
@@ -114,17 +116,26 @@ const PINS: &str = concat!(
     " AND ?1 IS NOT NULL ORDER BY p.channel_id, p.pinned_at"
 );
 
-const EMOJI: &str = "SELECT id, name, lower(hex(sha256)) AS sha256, uploader_id, created_at,
-        bot_id, bot_name
-     FROM custom_emoji WHERE ?1 IS NOT NULL ORDER BY id";
+// Those of other servers are here without a picture too: only this says what `name` stands for.
+const EMOJI: &str = concat!(
+    "SELECT id, name, lower(hex(sha256)) AS sha256, uploader_id, created_at,
+        bot_id, bot_name, NULL AS copied_name
+     FROM custom_emoji WHERE ?1 IS NOT NULL
+     UNION ALL
+     SELECT ce.id, ce.name, CASE WHEN a.sha256 IS NOT NULL THEN lower(hex(a.sha256)) END, NULL, a.created_at, NULL, NULL, ce.sent_name
+     FROM copied_emoji ce LEFT JOIN attachments a ON a.sha256 = ce.sha256
+     WHERE ?1 IS NOT NULL AND ",
+    copied_emoji_here!(),
+    " ORDER BY id"
+);
 
 const SOUNDBOARD: &str = "SELECT id, name, lower(hex(sha256)) AS sha256, duration_ms, emoji,
-        uploader_id, created_at
+        volume, uploader_id, created_at
      FROM soundboard_clips WHERE ?1 IS NOT NULL ORDER BY id";
 
 const ATTACHMENTS: &str = concat!(
     "SELECT lower(hex(a.sha256)) AS sha256, a.size, a.content_type,
-        a.filename, a.created_at
+        a.filename, a.created_at, a.full_size
      FROM attachments a
      WHERE ?1 IS NOT NULL
        AND (EXISTS (SELECT 1 FROM message_attachments ma
@@ -135,6 +146,9 @@ const ATTACHMENTS: &str = concat!(
     community_channel!(),
     ")
             OR EXISTS (SELECT 1 FROM custom_emoji e WHERE e.sha256 = a.sha256)
+            OR EXISTS (SELECT 1 FROM copied_emoji ce WHERE ce.sha256 = a.sha256 AND ",
+    copied_emoji_here!(),
+    ")
             OR EXISTS (SELECT 1 FROM soundboard_clips sc WHERE sc.sha256 = a.sha256))
      ORDER BY a.sha256"
 );
@@ -150,6 +164,9 @@ const ATTACHMENTS_COUNT: &str = concat!(
     community_channel!(),
     ")
             OR EXISTS (SELECT 1 FROM custom_emoji e WHERE e.sha256 = a.sha256)
+            OR EXISTS (SELECT 1 FROM copied_emoji ce WHERE ce.sha256 = a.sha256 AND ",
+    copied_emoji_here!(),
+    ")
             OR EXISTS (SELECT 1 FROM soundboard_clips sc WHERE sc.sha256 = a.sha256))"
 );
 

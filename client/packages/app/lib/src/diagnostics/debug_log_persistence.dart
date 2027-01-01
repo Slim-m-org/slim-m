@@ -77,8 +77,30 @@ class PrefsDebugLogPersistence implements DebugLogPersistence {
   }
 }
 
-/// Records saved without this may name people and files in their wording.
-const _wordingVersion = 2;
+/// Records saved without this may name people, files and devices in their wording.
+const _wordingVersion = 3;
+
+/// The last version whose call lines held whole device names and ids.
+const _namedDevicesVersion = 2;
+
+/// What follows the device in these lines may quote a name too, so all of it goes.
+final _namedDevice = RegExp(
+  r'(Audio devices \([^)]*\): |Microphones: |Switching microphone to |'
+  r'Could not reopen the microphone on |Microphone fallback (?:to |worked: ))'
+  r'[^\n]*|(Microphone )[^\n]*(?= is not capturing either)',
+);
+final _deviceIds = RegExp(
+  r'(capture options device=)[^\n]*?(?= webrtc_ns=|$)|'
+  r'(Windows mic effects: )\{[^}]*\}|(; )\{[^}]*\}(?= enhancements=)',
+  multiLine: true,
+);
+
+String _withoutDevices(String text) => text
+    .replaceAllMapped(_namedDevice, (m) => '${m[1] ?? m[2]}$redactedMark')
+    .replaceAllMapped(
+      _deviceIds,
+      (m) => '${m[1] ?? m[2] ?? m[3]}$redactedMark',
+    );
 
 final _namingPhrase = RegExp(
   r'^Could not (?!load |join |reach ).*',
@@ -99,8 +121,10 @@ String _withoutSource(String text) {
 
 String _savedWording(String text, Object? version) {
   if (version == _wordingVersion) return redactText(text);
+  final named = _withoutDevices(text);
+  if (version == _namedDevicesVersion) return redactText(named);
   return redactText(
-    _withoutSource(text)
+    _withoutSource(named)
         .replaceFirst(_namingPhrase, 'Could not $redactedMark')
         .replaceAll(_namedShare, 'share $redactedMark')
         .replaceAllMapped(_sizedFile, (m) => '$redactedMark is ${m[1]}'),

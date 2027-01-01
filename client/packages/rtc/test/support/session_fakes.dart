@@ -22,6 +22,9 @@ class _LiveShare extends Fake
   lk.TrackSource get source => lk.TrackSource.screenShareVideo;
 
   @override
+  String get name => 'screen_share';
+
+  @override
   bool get muted => false;
 }
 

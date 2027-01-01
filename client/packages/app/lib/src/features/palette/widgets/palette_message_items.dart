@@ -15,6 +15,7 @@ import '../../messages/providers/message_search.dart'
     show matchedAttachmentName, matchedVoiceTranscript;
 import '../../messages/providers/posted_as.dart';
 import '../../messages/widgets/author_label.dart';
+import '../../messages/widgets/copied_mentions.dart';
 import '../../messages/widgets/message_inline.dart' show rewriteMentions;
 import '../../messages/widgets/message_jump.dart';
 import 'command_palette_items.dart';
@@ -33,6 +34,7 @@ List<PaletteResultItem> buildMessageItems(
   required String? currentChannelId,
   Map<String, Channel> channelsById = const {},
   Map<String, String> mentionNames = const {},
+  NameOf? nameOf,
   Set<String> bots = const {},
 }) => [
   for (final message in messages)
@@ -41,6 +43,7 @@ List<PaletteResultItem> buildMessageItems(
       channelLabel: paletteHitChannelLabel(message, channelsById),
       authorName: _spokenAuthor(message, bots),
       mentionNames: mentionNames,
+      nameOf: nameOf,
       onSelect: (context, ref) async => jumpToMessage(
         GoRouter.of(context),
         ref.read,
@@ -71,6 +74,7 @@ PaletteResultItem messageResultItem(
   required String channelLabel,
   String? authorName,
   Map<String, String> mentionNames = const {},
+  NameOf? nameOf,
   required Future<void> Function(BuildContext context, WidgetRef ref) onSelect,
 }) {
   final label = message.content.isEmpty
@@ -82,6 +86,7 @@ PaletteResultItem messageResultItem(
     message,
     authorName: authorName,
     mentionNames: mentionNames,
+    nameOf: nameOf,
   );
   return PaletteResultItem(
     label: label,
@@ -99,6 +104,7 @@ String searchHitSpokenLabel(
   api.Message message, {
   String? authorName,
   Map<String, String> mentionNames = const {},
+  NameOf? nameOf,
 }) {
   final said = matchedVoiceTranscript(message);
   final file = said == null
@@ -107,7 +113,12 @@ String searchHitSpokenLabel(
   final what = [
     // Read aloud the way the chips show it: the member's name, not the stored @username.
     if (message.content.isNotEmpty)
-      rewriteMentions(message.content, mentionNames),
+      withoutTokens(
+        rewriteMentions(
+          withPeople(message.content, message.copiedMentions, nameOf: nameOf),
+          mentionNames,
+        ),
+      ),
     ?said,
     if (file != null) 'found in $file',
   ].join(', ');

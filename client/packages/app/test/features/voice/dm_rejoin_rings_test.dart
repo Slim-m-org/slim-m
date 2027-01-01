@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_screen.dart';
@@ -82,5 +83,69 @@ void main() {
       ],
     );
     expect(rings, 0);
+  });
+
+  testWidgets('a call that ended unheard says so once and is called again', (
+    tester,
+  ) async {
+    final harness = VoiceHarness();
+    addTearDown(harness.dispose);
+    final asked = <Uri>[];
+    final rest = voiceApi();
+    final client = MockClient((request) async {
+      asked.add(request.url);
+      if (request.url.queryParameters['automatic'] == 'true') {
+        return http.Response(
+          '{"error":"this call has ended","code":"call_ended"}',
+          409,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      final copy = http.Request(request.method, request.url);
+      return http.Response.fromStream(await rest.send(copy));
+    });
+    final session = FakeSession();
+    final controller = harness.controllerWith(
+      session,
+      client,
+      extraOverrides: [
+        voiceRosterProvider.overrideWith(
+          (ref, channelId) => Stream.value(const []),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: harness.container,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light, AppTokens.light),
+          home: const Scaffold(
+            body: VoiceScreen(channelId: 'channel-1', isDm: true),
+          ),
+        ),
+      ),
+    );
+    await controller.join('channel-1');
+    session.emitState(VoiceSessionState.connected);
+    await tester.pump();
+    session.dropWith(VoiceDisconnect.connectionLost);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text('This call has ended.'), findsOneWidget);
+    expect(find.text('No answer.'), findsNothing);
+    final refusals = asked.where((u) => u.query.contains('automatic')).length;
+    await tester.pump(const Duration(minutes: 1));
+    expect(refusals, 1);
+    expect(asked.where((u) => u.query.contains('automatic')), hasLength(1));
+
+    asked.clear();
+    await tester.tap(find.text('Call again'));
+    await tester.pump();
+    await tester.pump();
+    final paths = asked.map((u) => u.path);
+    expect(paths.where((p) => p.endsWith('/voice/ring')), hasLength(1));
+    expect(paths.where((p) => p.endsWith('/voice/token')), hasLength(1));
   });
 }

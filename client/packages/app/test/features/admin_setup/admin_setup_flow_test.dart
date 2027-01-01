@@ -13,6 +13,7 @@ import 'package:slimm_app/src/features/admin_setup/screens/admin_setup_steps.dar
 
 import 'package:slimm_design_system/design_system.dart' show AppToggle;
 
+import '../../support/settings_select.dart';
 import 'admin_setup_harness.dart';
 
 Future<void> _tap(WidgetTester tester, String label) async {
@@ -119,7 +120,7 @@ void main() {
     testWidgets('retention patches the retention route', (tester) async {
       final rig = await pumpAdminSetup(tester);
       await _toStep(tester, 4);
-      await _tap(tester, '30 days');
+      await choose(tester, 'Keep messages', '30 days');
       await _tap(tester, 'Set to 30 days');
 
       expect(rig.lastBody('PATCH', '/space/retention'), {'retention_days': 30});
@@ -145,7 +146,7 @@ void main() {
       expect(find.text('Suggested for this server'), findsOneWidget);
       await _toStep(tester, 3);
       expect(
-        find.textContaining('Photo compression keeps uploads small'),
+        find.textContaining('Photo compression reduces upload size'),
         findsOneWidget,
       );
       await _tap(tester, 'Continue');

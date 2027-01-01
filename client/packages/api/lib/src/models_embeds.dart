@@ -2,6 +2,8 @@
 /// Embeds: structured content a webhook or a bot attaches to a message.
 library;
 
+import 'models_copied_mentions.dart';
+
 /// A caller's colour, already reduced to one of a closed set of swatches -
 /// never a raw hex. Unrecognised values (a future server) read as null.
 enum EmbedAccent {
@@ -30,16 +32,21 @@ class EmbedField {
     required this.name,
     required this.value,
     required this.inline,
+    this.copiedMentions = const [],
   });
 
   final String name;
   final String value;
   final bool inline;
 
+  /// Whom [value] means where it names people, for one copied from elsewhere.
+  final List<CopiedMention> copiedMentions;
+
   factory EmbedField.fromJson(Map<String, dynamic> json) => EmbedField(
         name: json['name'] as String,
         value: json['value'] as String,
         inline: json['inline'] as bool,
+        copiedMentions: CopiedMention.listFrom(json['copied_mentions']),
       );
 }
 
@@ -58,6 +65,7 @@ class Embed {
     this.timestamp,
     this.imageToken,
     this.thumbnailToken,
+    this.copiedMentions = const [],
   });
 
   final String? title;
@@ -75,6 +83,9 @@ class Embed {
   final String? imageToken;
   final String? thumbnailToken;
 
+  /// Whom [description] means where it names people, for one copied from elsewhere.
+  final List<CopiedMention> copiedMentions;
+
   factory Embed.fromJson(Map<String, dynamic> json) => Embed(
         title: json['title'] as String?,
         description: json['description'] as String?,
@@ -90,5 +101,6 @@ class Embed {
         timestamp: json['timestamp'] as int?,
         imageToken: json['image_token'] as String?,
         thumbnailToken: json['thumbnail_token'] as String?,
+        copiedMentions: CopiedMention.listFrom(json['copied_mentions']),
       );
 }

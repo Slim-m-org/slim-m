@@ -2,16 +2,14 @@
 /// The card a webhook's or a bot's embed renders as. See decision 0030.
 library;
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../external_link.dart';
 import '../../../format.dart';
 import '../../settings/providers/display_preferences.dart';
+import '../providers/invite_preview.dart' show openWrittenLink;
 import 'accent_frame.dart';
 import 'message_inline.dart' show rewriteTimes;
 import 'message_text.dart';
@@ -99,7 +97,11 @@ class _EmbedBody extends StatelessWidget {
       if (embed.description case final description?)
         Padding(
           padding: const EdgeInsets.only(top: AppSpacing.s4),
-          child: _EmbedText(description, names: names),
+          child: _EmbedText(
+            description,
+            names: names,
+            copiedMentions: embed.copiedMentions,
+          ),
         ),
       if (embed.fields.isNotEmpty)
         Padding(
@@ -152,15 +154,22 @@ class _EmbedBody extends StatelessWidget {
 
 /// Text a bot formats the way it does a message of its own.
 class _EmbedText extends StatelessWidget {
-  const _EmbedText(this.text, {required this.names, this.style = AppText.body});
+  const _EmbedText(
+    this.text, {
+    required this.names,
+    this.style = AppText.body,
+    this.copiedMentions = const [],
+  });
 
   final String text;
   final EmbedNames names;
   final TextStyle style;
+  final List<api.CopiedMention> copiedMentions;
 
   @override
   Widget build(BuildContext context) => MessageBody(
     content: text,
+    copiedMentions: copiedMentions,
     knownUsernames: names.usernames,
     knownRoleNames: names.roleNames,
     customEmoji: names.customEmoji,
@@ -170,14 +179,14 @@ class _EmbedText extends StatelessWidget {
   );
 }
 
-class _EmbedAuthorRow extends StatelessWidget {
+class _EmbedAuthorRow extends ConsumerWidget {
   const _EmbedAuthorRow({required this.name, this.url});
 
   final String name;
   final String? url;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final row = Text(
       rewriteTimes(name),
@@ -189,7 +198,7 @@ class _EmbedAuthorRow extends StatelessWidget {
     final authorUrl = url;
     if (authorUrl == null) return row;
     return TextLink(
-      onOpen: () => unawaited(openExternalHttpUrl(authorUrl)),
+      onOpen: () => openWrittenLink(ref, authorUrl),
       child: Wrap(
         spacing: AppSpacing.s8,
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -202,7 +211,7 @@ class _EmbedAuthorRow extends StatelessWidget {
   }
 }
 
-class _EmbedTitle extends StatelessWidget {
+class _EmbedTitle extends ConsumerWidget {
   const _EmbedTitle({required this.title, required this.names, this.url});
 
   final String title;
@@ -210,7 +219,7 @@ class _EmbedTitle extends StatelessWidget {
   final String? url;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final style = AppText.body.copyWith(fontWeight: AppWeights.semi);
     final targetUrl = url;
@@ -221,7 +230,7 @@ class _EmbedTitle extends StatelessWidget {
       style: style.copyWith(color: tokens.accent),
     );
     return TextLink(
-      onOpen: () => unawaited(openExternalHttpUrl(targetUrl)),
+      onOpen: () => openWrittenLink(ref, targetUrl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -291,7 +300,12 @@ class _EmbedFieldView extends StatelessWidget {
         style: AppText.caption.copyWith(fontWeight: AppWeights.semi),
         color: Theme.of(context).extension<AppTokens>()!.textSecondary,
       ),
-      _EmbedText(field.value, names: names, style: AppText.caption),
+      _EmbedText(
+        field.value,
+        names: names,
+        style: AppText.caption,
+        copiedMentions: field.copiedMentions,
+      ),
     ],
   );
 }

@@ -34,7 +34,7 @@
 openapi: 3.1.0
 info:
   title: slim-m API
-  version: 0.141.0 # x-release-please-version
+  version: 0.144.0 # x-release-please-version
   description: >
     The server surface: liveness, auth with opaque rotating tokens, channel
     management, text messaging with reactions, polls, deletion, and full-text
@@ -1814,6 +1814,121 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /me/call-tile-picture:
+    post:
+      operationId: uploadCallTilePicture
+      tags: [users]
+      summary: Upload (or replace) the picture on the caller's call tile.
+      description: >
+        An image or a gif the caller's tile stands on in a call, apart from
+        their banner. Same upload path, size and pixel limits as a banner; the
+        client crops it to the tile's shape first and draws a gif's first
+        frame. Sets `call_tile` to `picture`. Absent on servers whose `Me` has
+        no `call_tile_picture_updated_at`. Decision 0074.
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The caller's updated profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The caller is timed out (code `timed_out`) or has not accepted the rules yet.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    delete:
+      operationId: deleteCallTilePicture
+      tags: [users]
+      summary: Remove the picture on the caller's call tile.
+      description: >
+        A tile that stood on it is `banner` again; another choice stays.
+      responses:
+        "204":
+          description: The picture was removed (or there was none).
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /users/{userId}/call-tile-picture:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        description: The user's UUID.
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getCallTilePicture
+      tags: [users]
+      summary: Fetch the bytes of the picture on a user's call tile.
+      description: >
+        Gated on authentication only, like `getAvatar`. 404 for a user with
+        no such picture, and for a deleted or anonymized account exactly like
+        `getUser`. Also 404 for anybody but that user while their tile stands
+        on something else, so a picture put away is not handed out.
+      parameters:
+        - name: v
+          in: query
+          required: false
+          description: >-
+            The profile's `call_tile_picture_updated_at`, so a replaced picture has a new address.
+            The answer may be cached for good when it is the current one, and
+            must be revalidated otherwise.
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: >-
+            The picture's raw bytes, served as the type sniffed from the stored
+            bytes.
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /me/hold-music:
     get:
       operationId: getHoldMusic
@@ -1854,6 +1969,113 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /me/space-list:
+    get:
+      operationId: getSpaceList
+      tags: [users]
+      summary: Whether the caller keeps a sealed list of Spaces here.
+      description: >
+        Meant for the official Space: a server serves these routes only with
+        `SLIMM_SPACE_LIST=on`, and answers 404 otherwise. The app asks no
+        other Space for a list, whatever that Space serves (decision 0174).
+        The app seals the list with a key made from the caller's password; the
+        server stores the bytes and cannot read them. This answers the
+        revision only; the bytes come from `POST /me/space-list/open`.
+      responses:
+        "200":
+          description: The revision, or null while the caller keeps no list here.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpaceListState"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    put:
+      operationId: putSpaceList
+      tags: [users]
+      summary: Start or replace the caller's sealed list of Spaces.
+      description: >
+        Without `replaces` it starts a list, which takes the caller's
+        `password`: the key is made from what was typed, so a mistake would
+        seal the list for good. With `replaces` it writes over exactly that
+        revision, and a `password` sent along is checked as well. A list that
+        is there already, that changed since, or that is gone answers 409;
+        read it again, merge and repeat. A bot is refused. The caller's other
+        connected devices get `space_list.changed`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutSpaceListRequest"
+      responses:
+        "200":
+          description: Stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpaceListRevision"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: deleteSpaceList
+      tags: [users]
+      summary: Delete the caller's sealed list of Spaces.
+      description: Switches it off. Succeeds as well when there is none.
+      responses:
+        "204":
+          description: There is no list any more.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /me/space-list/open:
+    post:
+      operationId: openSpaceList
+      tags: [users]
+      summary: Read back the caller's own sealed list of Spaces.
+      description: >
+        Takes the caller's `password`, or the `proof` the list was stored
+        with, which only a device holding the key can make: a session alone is
+        not enough. A wrong one answers 403. Both fields of the answer are
+        null while the caller keeps no list here.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpenSpaceListRequest"
+      responses:
+        "200":
+          description: The list, or nulls.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpaceList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "429":
@@ -4581,7 +4803,8 @@ paths:
       description: >
         Any participant may. A null or empty `name` goes back to the default,
         which each client builds from the other participants' names. Announced
-        with a `dm.changed` event. A caller outside the group gets 404.
+        with a `dm.changed` event. A caller outside the group gets 404, and a
+        timed-out member 403 with code `timed_out`.
       requestBody:
         required: true
         content:
@@ -4603,6 +4826,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "413":
@@ -4620,7 +4845,7 @@ paths:
         participants with a `channel.deleted` event. Deleting a group that is
         already deleted is a no-op that still answers 204 for a former
         participant; anyone else gets 404, the same as for a group that never
-        existed.
+        existed. A timed-out member gets 403 with code `timed_out`.
       responses:
         "204":
           description: The group is deleted.
@@ -4628,6 +4853,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "429":
@@ -4646,7 +4873,8 @@ paths:
         a block is the reason, not whose), with 409 if the group already has
         10 people or the person is already in too many groups, and with 404 if
         the caller is not in the group. Adding someone already in the group
-        succeeds, so a retry is safe. Announced with a `dm.changed` event.
+        succeeds and announces nothing, so a retry is safe. Announced with a
+        `dm.changed` event.
       requestBody:
         required: true
         content:
@@ -4908,7 +5136,7 @@ paths:
       summary: Rename a role or change its permissions. Requires MANAGE_ROLES.
       description: >
         Every field is optional; a field left out is unchanged, and a null
-        `color` clears the colour. A permissions change is checked the same
+        `color` clears the colour, the exact one too. A permissions change is checked the same
         way `createRole` checks one, and is refused if it would leave the
         deployment with no administrator. Role ladder: the role must sit strictly below the caller's own highest role, unless the caller is the Space owner; refused as a 403 with `code` `role_hierarchy`.
         The Space owner holds every permission whatever their roles, so counts as an administrator here.
@@ -6162,6 +6390,14 @@ paths:
           $ref: "#/components/responses/Conflict"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          description: >
+            The answer cannot go to Discord, and nothing is stored: `not_on_discord` or
+            `discord_account_needed`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -7523,6 +7759,37 @@ paths:
                   $ref: "#/components/schemas/SavedMessage"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /copied-messages/{number}:
+    get:
+      operationId: findCopiedMessage
+      tags: [messages]
+      summary: Where a message of the copied Discord server is here.
+      description: >
+        For a link to a Discord message, `https://discord.com/channels/{server}/{channel}/{number}`:
+        answers with the copy of that message. 404 alike when nothing of that number was copied,
+        when the copy is gone and when the caller cannot view its channel, so it says nothing
+        about what is hidden.
+      parameters:
+        - name: number
+          in: path
+          required: true
+          description: Discord's number of the message, in digits.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Where the copy is.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CopiedMessagePlace"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -10917,15 +11184,22 @@ paths:
         owner and anyone with `MANAGE_CHANNELS` are never refused this way.
 
 
-        A member is on one call. The room this account last asked a token for
-        is the call it keeps: joining it ends the account's older call in any
-        other room, and a connection that walks back into another room on a
-        token the SFU renewed is removed. A client rejoining by itself after a
-        drop sends `automatic=true`, and is refused with a 409 carrying
-        `code: on_call_elsewhere` when the account is on a call in another
-        channel, or in this one on another device, so a call picked up
-        elsewhere is never taken back without anyone asking. Bots are exempt
-        from all of this.
+        A member is on one call. The room this account last chose is the call
+        it keeps: joining it ends the account's older call in any other room.
+        The server records that choice (channel and device) at each join a
+        person asks for, and records their hang-up. A client rejoining by
+        itself after a drop sends `automatic=true`, and is refused with a 409
+        carrying `code: on_call_elsewhere` unless the record still says this
+        channel on this device with no hang-up since. With nothing on record
+        only a device that is in the room at that moment is let through. After the
+        member was taken out (by a moderator, a block, the AFK timeout, lost
+        access, or leaving the group) the 409 carries `code: removed_from_call`,
+        until the member asks to join again. After the member's direct or
+        group call ended because nobody took it (declined or not answered) it
+        carries `code: call_ended`. A connection that walks back in on a token
+        the SFU renewed, after a hang-up, after such an end or after another
+        room or device was chosen, is removed. Bots are exempt from all of
+        this.
 
 
         Where encrypted calls are switched on, the answer's `call` says what
@@ -10945,6 +11219,24 @@ paths:
             call the account has made since; see the 409 above.
           schema:
             type: boolean
+        - name: moved
+          in: query
+          required: false
+          description: >
+            `true` when the client follows a move somebody made. Only the device
+            that holds the call follows it; another is refused with the same 409.
+          schema:
+            type: boolean
+        - name: waited_ms
+          in: query
+          required: false
+          description: >
+            For a join the person asked for while the server could not be
+            reached: how long ago they asked, in milliseconds. It is refused
+            with the same 409 when they hung up or chose another device since.
+          schema:
+            type: integer
+            format: int64
         - name: encryption
           in: query
           required: false
@@ -11951,7 +12243,8 @@ paths:
         Meant to be sent once, right after leaving a call, so the server
         drops the entry immediately rather than leaving it for the sweep to
         rediscover once it goes stale and evict a participant who already
-        disconnected on their own. Idempotent, and answers the same way on a
+        disconnected on their own. It is also the record that the person hung
+        up, after which no app of theirs may rejoin by itself. Idempotent, and answers the same way on a
         deployment with no SFU configured or a channel that does not exist:
         there is never anything to forget either way.
       parameters:
@@ -11965,6 +12258,15 @@ paths:
           schema:
             type: string
             pattern: "^[0-9a-f]{64}$"
+        - name: left_ms
+          in: query
+          required: false
+          description: >
+            How long ago the person hung up, in milliseconds, for a goodbye that
+            was held up. A join they asked for since then is not taken for hung up.
+          schema:
+            type: integer
+            format: int64
       responses:
         "204":
           description: The heartbeat entry was dropped, or there was none to drop.
@@ -12022,6 +12324,41 @@ paths:
                 $ref: "#/components/schemas/Error"
         "503":
           $ref: "#/components/responses/Unavailable"
+
+  /voice/rosters:
+    get:
+      operationId: listVoiceRosters
+      tags: [voice]
+      summary: Who is in every voice room the caller can see.
+      description: >
+        `listVoiceRoster` for every voice channel at once, by the same rules:
+        a channel is listed only with `VIEW_CHANNEL`, and a participant who
+        appears offline is omitted for everyone but themselves. A listed
+        channel with no participants is genuinely empty. A room the SFU could
+        not be asked about is left out, as is every channel without a room of
+        its own (direct messages among them), so ask about one of those with
+        `listVoiceRoster`. An older server answers 404.
+      parameters:
+        - $ref: "#/components/parameters/VoiceTab"
+      responses:
+        "200":
+          description: One roster for each voice channel that could be read.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VoiceRosters"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "501":
+          description: This deployment has no voice configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /channels/{channelId}/voice/participants/{userId}/kick:
     parameters:
@@ -12094,8 +12431,10 @@ paths:
         lowers it. Nothing is stored. A raise has its own limit, three at once
         and then one every two seconds. Refused with `not_in_call` (409) for a
         caller who is not in the call, with 409 in a direct message between
-        two people, and with 403 in the AFK channel or on a timeout. Served
-        where `/version` lists `raised_hands`.
+        two people, with 403 in the AFK channel or on a timeout, and with
+        `raised_hands_off` (403) for everyone while the Space has switched
+        raised hands off; lowering is never refused for that. Served where
+        `/version` lists `raised_hands`.
       requestBody:
         required: true
         content:
@@ -13229,7 +13568,7 @@ paths:
         own source actually disappears rather than lingering as a stale
         advertisement.
 
-        Caps: at most 50 commands; a prefix is 1 to 16 characters, has no
+        Caps: at most 50 commands and 100 `channels`; a prefix is 1 to 16 characters, has no
         whitespace, and must not be one of the composer's own reserved
         triggers `/`, `@`, `:`; a command name is 1 to 32 characters of
         letters, digits, `-` and `_` and must be unique (case-insensitively)
@@ -14356,6 +14695,87 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /bots/{botId}/call-tile-picture:
+    parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The bot's user id.
+    post:
+      operationId: uploadBotCallTilePicture
+      tags: [bots]
+      summary: Upload (or replace) the picture on a bot's call tile.
+      description: >-
+        For somebody who manages the bot. An image or a gif, at most 2 MiB and
+        4096 pixels on a side, as for `uploadCallTilePicture`. Needs MANAGE_SERVER, a
+        person's account, every permission the bot's roles grant and a rank
+        strictly above the bot, like `setBotPrefix`. The bot can still set its
+        own through `/me/call-tile-picture`; the last upload wins. Recorded in
+        the admin audit log as `bot.call_tile_picture`.
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The bot's updated profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The bot has been removed from the Space.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    delete:
+      operationId: deleteBotCallTilePicture
+      tags: [bots]
+      summary: Remove the picture on a bot's call tile.
+      description: >-
+        Same callers as the upload. Recorded in the admin audit log as
+        `bot.call_tile_picture_remove`.
+      responses:
+        "204":
+          description: The picture was removed (or there was none).
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The bot has been removed from the Space.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /webhooks/{webhookId}/{token}:
     parameters:
       - name: webhookId
@@ -14907,6 +15327,147 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /space/storage/smaller:
+    get:
+      operationId: getSmallerFiles
+      tags: [space]
+      summary: Read the state of the compression of stored media.
+      description: >
+        Gated on MANAGE_SERVER. Stored pictures, and videos where the operator
+        set up the video transcoder, can be replaced by smaller ones once, started
+        by hand; new uploads are what `/space/media-compression` is about. A
+        file keeps its id, and messages keep their files. Videos of a copied
+        server whose files were to be compressed follow the copy by themselves.
+      responses:
+        "200":
+          description: The last check or pass, and what it found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SmallerFiles"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /space/storage/smaller/check:
+    post:
+      operationId: checkSmallerFiles
+      tags: [space]
+      summary: Analyze what compressing the stored media would save.
+      description: >
+        Gated on MANAGE_SERVER. Changes nothing: up to 200 of the stored
+        pictures are tried in memory, and short pieces of up to 40 videos by the
+        video transcoder, and what comes out is thrown away. It takes the place of
+        an earlier check and of a paused pass. Refused with 409 while a check
+        or a pass is under way.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scope]
+              properties:
+                scope:
+                  $ref: "#/components/schemas/SmallerFilesScope"
+      responses:
+        "202":
+          description: It checks; read the result with `getSmallerFiles`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SmallerFiles"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /space/storage/smaller/start:
+    post:
+      operationId: startSmallerFiles
+      tags: [space]
+      summary: Compress the analyzed files, or resume after a pause.
+      description: >
+        Gated on ADMINISTRATOR, because the originals are deleted and nobody
+        can bring them back. A picture is only replaced by one that is at least
+        a tenth smaller and was read back whole, and a video by one that is at
+        least a quarter smaller. Pictures come first. It runs slowly, waits for
+        other work, and goes on after a restart. `turn` names the check that
+        was read, or the paused pass; refused with 409 when it is not the
+        current one, or when nothing was checked or paused.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [turn]
+              properties:
+                turn:
+                  type: integer
+                  format: int64
+                pictures:
+                  type: boolean
+                  default: true
+                  description: Not read when a paused pass goes on, which keeps its choice.
+                videos:
+                  type: boolean
+                  default: false
+                  description: >
+                    Refused with 409 without a video transcoder. One of the two has
+                    to be true.
+      responses:
+        "202":
+          description: It runs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SmallerFiles"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /space/storage/smaller/pause:
+    post:
+      operationId: pauseSmallerFiles
+      tags: [space]
+      summary: Pause the compression, or stop an analysis.
+      description: >
+        Gated on MANAGE_SERVER. The picture it is at may still be finished, and
+        a video is begun again later. A check that is stopped leaves no result.
+        Refused with 409 when nothing runs.
+      responses:
+        "200":
+          description: It is paused, or the check is stopped.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SmallerFiles"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "429":
           $ref: "#/components/responses/TooManyRequests"
   /debug-logs:
@@ -17165,6 +17726,33 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /threads/unread:
+    get:
+      operationId: listUnreadThreads
+      tags: [channels]
+      summary: List the threads with replies the caller has not read.
+      description: >
+        Public threads whose parent the caller wrote, which they replied in,
+        were asked into or were mentioned in, and which hold replies past
+        their read marker, across every channel they can view. Newest reply
+        first, at most 200. A thread the caller left is listed again only after
+        they write there or are mentioned. Replies by blocked accounts do not
+        count. Nothing about a channel the caller cannot view is listed.
+        Mute preferences are not applied; the client does that.
+      responses:
+        "200":
+          description: One entry per thread with something new.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UnreadThread"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /read-states:
     get:
       operationId: listReadStates
@@ -17592,6 +18180,9 @@ paths:
         gated on viewing a channel that references it - an emoji renders inside
         messages a member may already read, and gating it per channel would
         leak which channels use which emoji.
+        After them come the emoji of other Discord servers that the most
+        copied messages have, up to 1000, each with `bot` set to nobody's id.
+        Of those, only the ones in a channel the caller may view are named.
       responses:
         "200":
           description: The deployment's emoji, oldest first.
@@ -17732,6 +18323,9 @@ paths:
         Readable by any authenticated member. Served with the same security
         headers as an attachment and an immutable cache policy, since the
         bytes are content-addressed and cannot change under an id.
+        An emoji of another Discord server in a copied message is also found
+        by the name its text has, without the colons, whether `GET /emoji`
+        lists it or not.
       parameters:
         - name: emoji_id
           in: path
@@ -17772,8 +18366,9 @@ paths:
       tags: [soundboard]
       summary: Every soundboard clip in this Space.
       description: >
-        Unpaginated: the set is capped at 48. Readable by every authenticated
-        member. Decision 0118.
+        Unpaginated: people add at most 48, and a copied Discord server brings
+        its own beside them. Readable by every authenticated member. Decision
+        0118.
       responses:
         "200":
           description: The Space's clips, oldest first.
@@ -17796,7 +18391,8 @@ paths:
         bytes. The type is sniffed from the bytes and must be mp3 or wav; the
         length is read from the bytes and must be at most 5 seconds, and the
         upload at most 512 KB, or it is refused with 413. A name is 1 to 32
-        characters and unique ignoring case. At most 48 clips per Space.
+        characters and unique ignoring case. At most 48 clips per Space, not
+        counting those copied from a Discord server.
       parameters:
         - name: name
           in: query
@@ -17931,6 +18527,10 @@ paths:
                 type: string
                 format: binary
             audio/wav:
+              schema:
+                type: string
+                format: binary
+            audio/ogg:
               schema:
                 type: string
                 format: binary
@@ -18259,7 +18859,7 @@ paths:
       security: []
       summary: Internal - how a copy with the bot of the host is.
       description: >
-        Internal - for whoever hosts this server, never called by a client. The caller shows the key of `SLIMM_MOVE_GATE_KEY` as a bearer token. See docs/discord-compat/hosted-move.md.
+        Internal - for whoever hosts this server, never called by a client. The caller shows the key of `SLIMM_MOVE_GATE_KEY` as a bearer token. On a server with `SLIMM_HOST_LINE_URL` it shows its own key in the header `Slimm-Host` instead. See docs/discord-compat/hosted-move.md.
       responses:
         "200":
           description: How the copy is now.
@@ -18277,7 +18877,7 @@ paths:
       security: []
       summary: Internal - begin a copy with the bot of the host, or go on with it.
       description: >
-        Internal - for whoever hosts this server, never called by a client. The caller shows the key of `SLIMM_MOVE_GATE_KEY` as a bearer token. See docs/discord-compat/hosted-move.md.
+        Internal - for whoever hosts this server, never called by a client. The caller shows the key of `SLIMM_MOVE_GATE_KEY` as a bearer token. On a server with `SLIMM_HOST_LINE_URL` it shows its own key in the header `Slimm-Host` instead. See docs/discord-compat/hosted-move.md.
       requestBody:
         required: true
         content:
@@ -18307,7 +18907,7 @@ paths:
       security: []
       summary: Internal - stop it for good; what is copied stays.
       description: >
-        Internal - for whoever hosts this server, never called by a client. The caller shows the key of `SLIMM_MOVE_GATE_KEY` as a bearer token. See docs/discord-compat/hosted-move.md.
+        Internal - for whoever hosts this server, never called by a client. The caller shows the key of `SLIMM_MOVE_GATE_KEY` as a bearer token. On a server with `SLIMM_HOST_LINE_URL` it shows its own key in the header `Slimm-Host` instead. See docs/discord-compat/hosted-move.md.
       responses:
         "200":
           description: How the copy is now.
@@ -18328,7 +18928,7 @@ paths:
       security: []
       summary: Internal - let it rest.
       description: >
-        Internal - for whoever hosts this server, never called by a client. The caller shows the key of `SLIMM_MOVE_GATE_KEY` as a bearer token. See docs/discord-compat/hosted-move.md.
+        Internal - for whoever hosts this server, never called by a client. The caller shows the key of `SLIMM_MOVE_GATE_KEY` as a bearer token. On a server with `SLIMM_HOST_LINE_URL` it shows its own key in the header `Slimm-Host` instead. See docs/discord-compat/hosted-move.md.
       responses:
         "200":
           description: How the copy is now.
@@ -18349,7 +18949,7 @@ paths:
       security: []
       summary: Internal - an invite in the name of the owner of this Space.
       description: >
-        Internal - for whoever hosts this server, never called by a client. The caller shows the key of `SLIMM_MOVE_GATE_KEY` as a bearer token. See docs/discord-compat/hosted-move.md.
+        Internal - for whoever hosts this server, never called by a client. The caller shows the key of `SLIMM_MOVE_GATE_KEY` as a bearer token. On a server with `SLIMM_HOST_LINE_URL` it shows its own key in the header `Slimm-Host` instead. See docs/discord-compat/hosted-move.md.
       responses:
         "201":
           description: The invite.
@@ -18363,6 +18963,530 @@ paths:
           description: Nobody hosts this server with a bot.
         "409":
           description: Nobody has an account here yet, or the copy is not in a state for this.
+  /hosted/owner-reset:
+    post:
+      operationId: resetHostedOwner
+      tags: [imports]
+      security: []
+      summary: Internal - a reset code for the owner of this Space.
+      description: >
+        Internal - for whoever hosts this server, never called by a client, and only on a server with `SLIMM_HOST_LINE_URL`. The caller shows its own key in the header `Slimm-Host`. See docs/discord-compat/hosted-move.md.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HostedOwnerRequest"
+      responses:
+        "200":
+          description: The code, or why there is none yet.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedOwnerReset"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: The key is not that of the host.
+        "404":
+          description: Nobody hosts this server.
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+  /hosted/second-step-off:
+    post:
+      operationId: endHostedSecondStep
+      tags: [imports]
+      security: []
+      summary: Internal - turn the second step of the owner off.
+      description: >
+        Internal - for whoever hosts this server, never called by a client, and only on a server with `SLIMM_HOST_LINE_URL`. The caller shows its own key in the header `Slimm-Host`. See docs/discord-compat/hosted-move.md.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HostedOwnerRequest"
+      responses:
+        "204":
+          description: It is off.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: The key is not that of the host.
+        "404":
+          description: Nobody hosts this server.
+        "409":
+          description: They do not own this Space.
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+  /host:
+    get:
+      operationId: getHost
+      tags: [imports]
+      summary: What the host of this Space does for its owner.
+      description: >
+        The owner of this Space only, and only on a server with a host (`SLIMM_HOST_LINE_URL`).
+        With a host that does not answer, `is_away` is true and the rest is null.
+      responses:
+        "200":
+          description: How things stand now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Host"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /host/page:
+    post:
+      operationId: openHostPage
+      tags: [imports]
+      summary: The page of the host about this Space.
+      description: >
+        The owner of this Space only, and only on a server with a host (`SLIMM_HOST_LINE_URL`).
+        It takes the password, and the second step while that is on. The address
+        opens once, so open it in a browser at once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HostPageRequest"
+      responses:
+        "200":
+          description: Where to go.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: >
+            The host does not answer (`host_away`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /host/trip:
+    post:
+      operationId: startHostTrip
+      tags: [imports]
+      summary: The way to Discord and back.
+      description: >
+        The owner of this Space only, and only on a server with a host (`SLIMM_HOST_LINE_URL`).
+        Open the address in a browser. Its last page says that it can be closed, and
+        `trip` of `Host` says how it went.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HostTripRequest"
+      responses:
+        "200":
+          description: Where to go.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: >
+            The host does not answer (`host_away`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /host/server:
+    post:
+      operationId: chooseHostServer
+      tags: [imports]
+      summary: Choose one of the Discord servers in `servers`.
+      description: >
+        The owner of this Space only, and only on a server with a host (`SLIMM_HOST_LINE_URL`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HostServerRequest"
+      responses:
+        "200":
+          description: How things stand now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Host"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: >
+            The host does not answer (`host_away`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: letHostServerGo
+      tags: [imports]
+      summary: Let the chosen server go. The bot leaves it.
+      description: >
+        The owner of this Space only, and only on a server with a host (`SLIMM_HOST_LINE_URL`).
+      responses:
+        "200":
+          description: How things stand now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Host"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: >
+            The host does not answer (`host_away`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /host/ask:
+    post:
+      operationId: askDiscordOwner
+      tags: [imports]
+      summary: A link with which the owner of the Discord server agrees.
+      description: >
+        The owner of this Space only, and only on a server with a host (`SLIMM_HOST_LINE_URL`).
+        They need no account here.
+      responses:
+        "200":
+          description: How things stand now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Host"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: >
+            The host does not answer (`host_away`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: endDiscordOwnerAsk
+      tags: [imports]
+      summary: End that link.
+      description: >
+        The owner of this Space only, and only on a server with a host (`SLIMM_HOST_LINE_URL`).
+      responses:
+        "200":
+          description: How things stand now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Host"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: >
+            The host does not answer (`host_away`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /host/start:
+    post:
+      operationId: startHostCopy
+      tags: [imports]
+      summary: Copy, or go on with a paused copy.
+      description: >
+        The owner of this Space only, and only on a server with a host (`SLIMM_HOST_LINE_URL`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HostStartRequest"
+      responses:
+        "200":
+          description: How things stand now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Host"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: >
+            The host does not answer (`host_away`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /host/me:
+    post:
+      operationId: answerHostPerson
+      tags: [imports]
+      summary: Whether who came back from Discord is the owner.
+      description: >
+        The owner of this Space only, and only on a server with a host (`SLIMM_HOST_LINE_URL`).
+        A yes keeps that account as the way back after a lost password, and links it
+        to this one. It takes the password when there is a way back already.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HostPersonAnswer"
+      responses:
+        "200":
+          description: How things stand now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Host"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: >
+            The host does not answer (`host_away`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: removeHostWayBack
+      tags: [imports]
+      summary: Remove the way back.
+      description: >
+        The owner of this Space only, and only on a server with a host (`SLIMM_HOST_LINE_URL`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HostPasswordRequest"
+      responses:
+        "200":
+          description: How things stand now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Host"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: >
+            The host does not answer (`host_away`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /host/look:
+    post:
+      operationId: lookHostAgain
+      tags: [imports]
+      summary: Have the host look at the Discord server again.
+      description: >
+        The owner of this Space only, and only on a server with a host (`SLIMM_HOST_LINE_URL`).
+      responses:
+        "200":
+          description: How things stand now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Host"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: >
+            The host does not answer (`host_away`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /host/reset:
+    post:
+      operationId: answerHostReset
+      tags: [imports]
+      summary: Whether it was the owner who asked for a new password.
+      description: >
+        The owner of this Space only, and only on a server with a host (`SLIMM_HOST_LINE_URL`).
+        A no stops it for seven days.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HostResetAnswer"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /hosted/sync:
+    post:
+      operationId: followHostedSync
+      tags: [imports]
+      security: []
+      summary: Internal - how the sync with the bot of the host stands now.
+      description: >
+        Internal - for whoever hosts this server, never called by a client. The caller shows the host's own word as `Slimm-Host`. Said twice it changes nothing. See docs/discord-compat/link.md.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HostedSyncWord"
+      responses:
+        "200":
+          description: This Space follows.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedSyncFollowed"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: The caller is not the host.
+        "404":
+          description: Nobody hosts this server with a bot.
+        "409":
+          description: Nobody has an account here yet, no server was copied, or a bot of the owner's own does it.
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
   /discord-import:
     get:
       operationId: getDiscordImport
@@ -18823,6 +19947,322 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-link:
+    get:
+      operationId: getDiscordLink
+      tags: [imports]
+      summary: The sync with a copied Discord server, or the last one.
+      description: >
+        Every member may ask, and learns whether they can answer on Discord.
+        `link` is for administrators: null for everybody else, and when nobody
+        ever began a sync. The bot token is in no answer.
+      responses:
+        "200":
+          description: What a screen shows.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordLinkOverview"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: beginDiscordLink
+      tags: [imports]
+      summary: Take in the bot for a sync and get a code for the owner of the Discord server.
+      description: >
+        The owner of the Space only. The server has to be copied first. Its owner
+        types the returned `code` after the bot's `/move` command and agrees that
+        this Space goes on reading there and that members can send answers. The
+        token is stored sealed and deleted when the sync ends. Where the bot is the
+        one of whoever hosts this Space the body is empty and the answer has `ask`
+        in place of `code`. What the host refuses is a 409 with its `code`:
+        `not_now`, `needs_owner`, `taken`, `too_often`, `discord_away` or `closed`;
+        a host that does not answer is a 503 with `host_away`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BeginDiscordLinkRequest"
+      responses:
+        "201":
+          description: The link waits for the owner of the server.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordLink"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: stopDiscordLink
+      tags: [imports]
+      summary: End the link for good.
+      description: >
+        Administrators only. Its webhooks and the token are deleted. Every message
+        stays on both sides, and edits and deletes do not cross any more. While
+        deletes are held back, or did not get to Discord yet, `held` has to say
+        what becomes of them. Without it nothing changes and the answer is a 409
+        with `code: held_deletes`, whose `error` gives their number for each
+        side; `undone_from_discord` and `undone_to_discord` of `getDiscordLink`
+        are the same numbers. When nothing needs a choice but something is still
+        to be taken back on Discord, the answer has `ending` true, and a second
+        call ends the link at once. It holds as well when
+        Discord ended the link while deletes from there were held.
+      parameters:
+        - name: held
+          in: query
+          required: false
+          description: >
+            `carry_out` deletes them on the other side first: until that is done
+            the answer has `ending` true and another `state` than `ended`, also
+            while Discord cannot be reached.
+            `drop` ends the link at once, and the messages stay where they
+            still are, also with a later link. Without such deletes it changes
+            nothing.
+          schema:
+            type: string
+            enum: [carry_out, drop]
+      responses:
+        "200":
+          description: The link is over, or ends as soon as the deletes are carried out.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordLink"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-link/code:
+    post:
+      operationId: renewDiscordLinkCode
+      tags: [imports]
+      summary: A new code for the owner of the Discord server; the old one stops working.
+      description: >
+        The owner of the Space only, and only while `state` is `waiting`.
+      responses:
+        "200":
+          description: With the new code.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordLink"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-link/options:
+    put:
+      operationId: setDiscordLinkOptions
+      tags: [imports]
+      summary: Choose what the sync does.
+      description: >
+        The owner of the Space only. `mode` is for every channel that is not
+        `off` and for those that join later; left out it stays as it is. Every
+        other choice that is left out is off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscordLinkOptions"
+      responses:
+        "200":
+          description: The link with these choices.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordLink"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-link/start:
+    post:
+      operationId: runDiscordLink
+      tags: [imports]
+      summary: Begin to sync, or go on after a pause.
+      description: >
+        The owner of the Space only, once the owner of the Discord server agreed.
+      responses:
+        "200":
+          description: The link runs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordLink"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-link/pause:
+    post:
+      operationId: pauseDiscordLink
+      tags: [imports]
+      summary: Hold the link.
+      description: >
+        Administrators only. Nothing crosses until it is started again. What was said
+        on Discord meanwhile arrives then; answers that still waited to go there are
+        refused, and their authors can send them again.
+      responses:
+        "200":
+          description: The link rests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordLink"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-link/deletes:
+    post:
+      operationId: releaseDiscordLinkDeletes
+      tags: [imports]
+      summary: Decide about deletes that were held back.
+      description: >
+        Administrators only. More than 300 deletes from one side in ten minutes stop
+        crossing until somebody has looked.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReleaseDiscordLinkDeletesRequest"
+      responses:
+        "200":
+          description: They cross, or are forgotten.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordLink"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-link/aside/{message_id}:
+    delete:
+      operationId: dismissDiscordLinkMessage
+      tags: [imports]
+      summary: Give up a message that did not get to Discord.
+      description: >
+        Administrators only. The message leaves `aside`. One that Discord never got
+        does not go there later either; of one that is there only the change that was
+        refused is given up. Asking again changes nothing.
+      parameters:
+        - name: message_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-link/channels/{channel_id}:
+    put:
+      operationId: setDiscordLinkChannel
+      tags: [imports]
+      summary: Choose which way a channel is carried.
+      description: >
+        The owner of the Space only. Threads go with their channel. What is said while
+        a direction is off does not cross later.
+      parameters:
+        - name: channel_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscordLinkChannelRequest"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -19664,7 +21104,9 @@ components:
         duration_ms:
           type: integer
           format: int64
-          description: The length read from the bytes at upload, at most 5000.
+          description: >-
+            The length read from the bytes, at most 5000 for an upload and 5500
+            for a clip copied from a Discord server.
         uploader_id:
           type: string
           nullable: true
@@ -19679,6 +21121,13 @@ components:
             Shown beside the name, in the encoding reactions use: one emoji, or a
             custom emoji's id. Null when the clip has none, or once its custom
             emoji was deleted.
+        volume:
+          type: number
+          format: double
+          description: >-
+            How loud the clip is played before the listener's own setting, 0 to
+            1. 1 for every upload; a clip copied from a Discord server keeps its
+            own.
     ScreenStampRequest:
       type: object
       description: >-
@@ -19804,18 +21253,22 @@ components:
         bot:
           type: object
           description: >-
-            Set on an emoji that only one bot writes with. Draw it where text or
-            a reaction names it, and offer it to nobody. `DELETE /emoji/{id}`
-            removes it like any other; only the bot renames it.
+            Set on an emoji that only one bot writes with, and on one of
+            another Discord server that copied messages have, which nobody
+            writes with. Draw it where text or a reaction names it, and offer it
+            to nobody. `DELETE /emoji/{id}` removes it like any other; only the
+            bot renames it.
           required: [id, name]
           properties:
             id:
               type: string
-              description: The bot's user id.
+              description: >-
+                The bot's user id, or the nil id for one that came with copied
+                messages.
             name:
               type: string
               description: >-
-                What the bot calls it. The emoji's own `name` is made by the
+                What the bot, or the other server, calls it. The emoji's own `name` is made by the
                 server, and is what text and reactions hold.
         same_image_as:
           type: string
@@ -19895,7 +21348,9 @@ components:
           type: string
           description: >
             Why the request was refused, as a stable word, so a client never
-            reads `error`. `role_hierarchy` on a 403 from the role ladder: the
+            reads `error`. `held_deletes` on a 409 from `stopDiscordLink`
+            asked without `held` while deletes are not carried out.
+            `role_hierarchy` on a 403 from the role ladder: the
             role, or the member's highest role, is not strictly below the
             caller's own highest role, or the member is the Space owner.
             `role_follows_bot` on a 409 from granting or revoking by hand a role
@@ -19909,8 +21364,8 @@ components:
             direct message. `not_author` on a 403 from editing a message the
             caller did not write. `voice_muted` on a 403 from `speakTts` and
             `playSoundboardClip`: a moderator muted the caller in calls.
-            `on_call_elsewhere` on a 409 from
-            `mintVoiceToken` asked with `automatic=true`. `unusable_name` on a
+            `on_call_elsewhere`, `removed_from_call` or `call_ended` on a 409
+            from `mintVoiceToken` asked with `automatic=true`. `unusable_name` on a
             400 and `name_taken` on a 409 from adding or renaming a soundboard
             clip.
             `command_refused` on a 400 or 409 from sending text that spells a
@@ -20092,6 +21547,12 @@ components:
             Whether calls have a soundboard. When false nobody can play a
             clip, while the clips and their management stay. Absent on older
             servers, where every call has one.
+        raised_hands_enabled:
+          type: boolean
+          description: >
+            Whether hands can be raised in calls. When false `capabilities`
+            leaves `raised_hands` out as well, for apps from before this
+            field. Absent on older servers, where the capability alone tells.
         strong_noise_suppression:
           type: boolean
           description: >
@@ -20145,6 +21606,12 @@ components:
             Whether somebody else runs this machine (`SLIMM_MANAGED`), so a
             client leaves out hints only an operator can act on. Absent on older
             servers, read as false.
+        owner_reset_url:
+          type: string
+          format: uri
+          description: >
+            The page of this server's host where the owner gets back in without
+            a password. Absent when it has none.
         read_only:
           type: boolean
           description: >
@@ -20578,6 +22045,15 @@ components:
             When this user's profile banner image was last set, or null for
             the profile colour. A cache-busting query parameter on
             `getBanner`. Absent on servers older than the banner feature.
+        call_tile_picture_updated_at:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            When the picture their call tile stands on was last set, or null
+            while `call_tile` is not `picture`. A picture kept under another
+            choice is not named here. A cache-busting query parameter on
+            `getCallTilePicture`.
+            Absent on servers that keep no such picture.
         roles:
           type: array
           items:
@@ -20612,6 +22088,17 @@ components:
             non-null entry, so any member can colour names without `GET
             /roles`, which needs MANAGE_ROLES. Absent on servers older than
             this field, which reads as no colours.
+        role_colors_rgb:
+          type: array
+          items:
+            type: [integer, "null"]
+            format: int64
+          description: >
+            The same roles' exact colours as 0xRRGGBB, positionally matching
+            `roles` (the `color_rgb` a `Role` carries), or null where
+            `role_colors` says all there is. An exact colour wins over the
+            index beside it, which is then the nearest one. Absent on servers
+            older than this field.
         hoisted_role_id:
           type: [string, "null"]
           format: uuid
@@ -20686,11 +22173,12 @@ components:
             servers older than this field, which reads as true.
         call_tile:
           type: string
-          enum: [banner, color, plain]
+          enum: [banner, picture, color, plain]
           description: >
             What the member's tile stands on in a call, the same for everybody
             in it. `banner` is their banner picture, or a soft wash of their
-            colour without one; `color` is one full colour, `call_tile_rgb`;
+            colour without one; `picture` is a picture of its own, from
+            `getCallTilePicture`; `color` is one full colour, `call_tile_rgb`;
             `plain` is the theme's own surface. `banner` for an account that
             never chose. Absent on servers older than this field, where the
             tile is the profile colour. Read an unknown value as `banner`.
@@ -20750,7 +22238,35 @@ components:
             a copied Discord server. Nobody can sign in to it, and it is in no
             member list, mention or count. The interface draws a "from
             Discord" badge from this; `is_bot` and `is_webhook` say what they
-            were on Discord. Absent otherwise.
+            were on Discord. With `is_webhook` the account has no picture,
+            because each of its messages can have another. Absent otherwise.
+        copied_roles:
+          type: array
+          description: >
+            The roles an account with `is_imported` had on Discord, the highest
+            first, as they are called and coloured here now. Only to be shown:
+            the account holds none of them, so they give no right, are no
+            mention, and are not in `roles`, `role_ids`, `role_colors` or
+            `role_colors_rgb`. A name wears the first colour among them. Absent when there are none,
+            while the Space hides who copied people are, and on servers older
+            than this field.
+          items:
+            type: object
+            required: [id, name, color]
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              color:
+                type: [integer, "null"]
+                format: int64
+                description: As the `color` of a `Role`.
+              color_rgb:
+                type: [integer, "null"]
+                format: int64
+                description: As the `color_rgb` of a `Role`. Absent on servers older than this field.
         invite_code:
           type: [string, "null"]
           description: >
@@ -20848,6 +22364,13 @@ components:
           type: [integer, "null"]
           format: int64
           description: Same meaning as `UserProfile.banner_updated_at`.
+        call_tile_picture_updated_at:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            The caller's picture for their call tile, null for none, also
+            named while `call_tile` is something else. A
+            client offers the choice only where this is present, null or not.
         permissions:
           type: integer
           format: int64
@@ -20879,6 +22402,12 @@ components:
             type: [integer, "null"]
             format: int64
           description: The same roles' palette colours, as `UserProfile.role_colors`.
+        role_colors_rgb:
+          type: array
+          items:
+            type: [integer, "null"]
+            format: int64
+          description: The same roles' exact colours, as `UserProfile.role_colors_rgb`.
         timed_out_until:
           type: [integer, "null"]
           format: int64
@@ -20925,7 +22454,7 @@ components:
           description: The caller's own ring; see `UserProfile.profile_ring`.
         call_tile:
           type: string
-          enum: [banner, color, plain]
+          enum: [banner, picture, color, plain]
           description: >
             The caller's own call tile; see `UserProfile.call_tile`. Absent on
             servers that cannot keep it or the ring.
@@ -21020,10 +22549,10 @@ components:
           description: Whether the profile card draws the ring; see `UserProfile.profile_ring`.
         call_tile:
           type: string
-          enum: [banner, color, plain]
+          enum: [banner, picture, color, plain]
           description: >
             What the call tile stands on; see `UserProfile.call_tile`. Any other
-            word is a 400.
+            word is a 400, and so is `picture` for an account without one.
         call_tile_rgb:
           type: integer
           format: int64
@@ -21189,6 +22718,11 @@ components:
           type: boolean
           description: >
             Whether clips can be played into calls; see the same field on
+            `/version`.
+        raised_hands_enabled:
+          type: boolean
+          description: >
+            Whether hands can be raised in calls; see the same field on
             `/version`.
         strong_noise_suppression:
           type: boolean
@@ -21597,6 +23131,9 @@ components:
           description: At most 280 characters, no control or invisible characters.
         soundboard_enabled:
           type: boolean
+        raised_hands_enabled:
+          type: boolean
+          description: False also lowers every hand that is up, in every call.
         strong_noise_suppression:
           type: boolean
         new_account_limit_seconds:
@@ -22048,8 +23585,8 @@ components:
           description: >
             `livekit_unreachable`, `disk_low`, `sweep_failing`, `backup`,
             `module_breaker`, `module_stalled`, `module_failing`, `push_relay`, `plain_http`,
-            `data_key` or `claim_requests`, which only an ADMINISTRATOR sees. A client
-            shows an unknown kind by its `detail`.
+            `data_key`, `discord_link` or `claim_requests`, which only an ADMINISTRATOR sees. A
+            client shows an unknown kind by its `detail`.
         subject:
           type: string
           description: What the kind applies to, such as a module id or sweep name; empty otherwise.
@@ -22155,6 +23692,17 @@ components:
         type:
           type: string
           enum: [admin_alerts.changed]
+    DiscordImportChanged:
+      type: object
+      required: [type]
+      description: >
+        A copy of a server from Discord or Slack began, reached its next part, paused, ended, or is
+        being taken out again. Carries no fields and is delivered only to connections of the owner
+        of the Space, who asks `GET /discord-import` again. The counts in between are not told.
+      properties:
+        type:
+          type: string
+          enum: [discord_import.changed]
 
     SpaceRetention:
       type: object
@@ -22265,6 +23813,141 @@ components:
           description: >-
             Keep the uploaded file beside the compressed copy, offered as a
             download.
+    SmallerFilesScope:
+      type: string
+      enum: [all, copied]
+      description: >
+        `copied` is what nobody here uploaded, which a copied server brought.
+    FileAmount:
+      type: object
+      required: [files, bytes]
+      properties:
+        files:
+          type: integer
+          format: int64
+        bytes:
+          type: integer
+          format: int64
+    SmallerFilesFound:
+      type: object
+      required: [pictures, videos, sounds, others, originals, tried, saves_from, saves_to, takes_seconds, is_worth_it, video_estimate]
+      properties:
+        pictures:
+          description: Stored pictures, those compressed before included.
+          allOf:
+            - $ref: "#/components/schemas/FileAmount"
+        videos:
+          description: Stored videos, those compressed before included.
+          allOf:
+            - $ref: "#/components/schemas/FileAmount"
+        sounds:
+          description: Stored sound files, which stay as they are.
+          allOf:
+            - $ref: "#/components/schemas/FileAmount"
+        others:
+          description: Everything else, which stays as it is.
+          allOf:
+            - $ref: "#/components/schemas/FileAmount"
+        originals:
+          description: Originals kept beside compressed uploads; all of them would go.
+          allOf:
+            - $ref: "#/components/schemas/FileAmount"
+        tried:
+          type: integer
+          format: int64
+          description: How many pictures the estimate rests on.
+        saves_from:
+          type: integer
+          format: int64
+          description: >
+            Bytes the pictures would lose, at least. The same as `saves_to` when
+            every picture was tried.
+        saves_to:
+          type: integer
+          format: int64
+        takes_seconds:
+          type: integer
+          format: int64
+          description: How long compressing the pictures would take, its rests included.
+        is_worth_it:
+          type: boolean
+          description: False when next to nothing would be saved on pictures and kept originals.
+        video_estimate:
+          description: >
+            The same for videos, from encoding pieces of some of them. Null
+            without a video transcoder, and when it did not answer.
+          oneOf:
+            - $ref: "#/components/schemas/SmallerVideosEstimate"
+            - type: "null"
+    SmallerVideosEstimate:
+      type: object
+      required: [tried, saves_from, saves_to, takes_seconds, is_worth_it]
+      properties:
+        tried:
+          type: integer
+          format: int64
+        saves_from:
+          type: integer
+          format: int64
+        saves_to:
+          type: integer
+          format: int64
+        takes_seconds:
+          type: integer
+          format: int64
+        is_worth_it:
+          type: boolean
+    SmallerFiles:
+      type: object
+      required: [state, turn, scope, has_copied_files, has_video_transcoder, pictures, videos, found, total, looked, made, saved_bytes, waiting_for]
+      properties:
+        state:
+          type: [string, "null"]
+          enum: [checking, checked, running, paused, done, null]
+          description: Null before the first check, and after one that was stopped.
+        turn:
+          type: integer
+          format: int64
+          description: Which check or pass this is, for `startSmallerFiles` to name.
+        scope:
+          $ref: "#/components/schemas/SmallerFilesScope"
+        has_copied_files:
+          type: boolean
+          description: A server was copied into this Space, so `copied` is a choice.
+        has_video_transcoder:
+          type: boolean
+          description: The operator set up the video transcoder, so videos are a choice.
+        pictures:
+          type: boolean
+          description: The pass is about pictures.
+        videos:
+          type: boolean
+          description: The pass is about videos, after any pictures.
+        found:
+          description: What the last check found.
+          oneOf:
+            - $ref: "#/components/schemas/SmallerFilesFound"
+            - type: "null"
+        total:
+          type: integer
+          format: int64
+          description: Files to look at, or to try while it checks.
+        looked:
+          type: integer
+          format: int64
+        made:
+          type: integer
+          format: int64
+          description: Files that got smaller or lost the original kept beside them.
+        saved_bytes:
+          type: integer
+          format: int64
+        waiting_for:
+          type: [string, "null"]
+          enum: [copy, export, read_only, disk, transcoder, null]
+          description: >
+            Why a running pass does nothing right now. `transcoder` is
+            a video transcoder that does not answer.
     CreateUploadSession:
       type: object
       required: [size]
@@ -23773,6 +25456,12 @@ components:
             each client named itself in its `hello`; `unknown` is a client
             that named none. Absent whenever `status` is `offline`, so a
             member who chose `hidden` leaks nothing here either.
+        elsewhere:
+          type: boolean
+          description: >
+            True for an `online` member who has another Space on their screen
+            right now. Which one is never told, to nobody. Absent in every
+            other case, and for a member whose client does not say.
 
     SpaceThemeFile:
       type: object
@@ -24273,7 +25962,9 @@ components:
           description: >
             Null once the actor's account has been anonymized, and always null
             for `owner_handoff` and `owner_timeout_ended`, which the server
-            does on its own when ownership passes on (decision 0092).
+            does on its own when ownership passes on (decision 0092), for
+            `voice_access_lost`, and for `host_reset_code` and
+            `host_second_step_off`, which the host of this server did.
         subject_id:
           type: string
           format: uuid
@@ -24313,7 +26004,15 @@ components:
             - claim_request_decline
             - join_accept
             - join_decline
+            - voice_access_lost
+            - host_reset_code
+            - host_second_step_off
           description: >
+            `voice_access_lost` means a change of permissions ended the
+            subject's place on a call. For it and `voice_kick` the reason is
+            the channel's name, or "a private channel" to a reader who cannot
+            view it; a temporary room goes by its lobby's name, so no owner is
+            named, or `Voice room` when the lobby is gone.
             `owner_handoff` means ownership passed to the subject, and
             `owner_timeout_ended` that the subject's timeout ended because
             they became the owner. `message_pin_changed` and
@@ -24324,10 +26023,7 @@ components:
             held a token of it; no token was revoked by this, and the
             reason has the counts. `nickname_set`'s reason is the new name,
             and is null once the subject's account is deleted. `voice_silence`'s reason starts with the
-            state it set. `voice_kick`'s reason is the name of the
-            channel whose call the subject was disconnected from. For a
-            temporary room it is the lobby's name, so no owner is named, or
-            `Voice room` when the lobby is gone.
+            state it set.
             `claim_request_accept` is a yes to a member who asked for the
             subject, a copied account, and `claim_request_decline` a no to the
             subject, who asked.
@@ -24615,6 +26311,13 @@ components:
             The bot has a live WebSocket right now. Follows the connection,
             not the bot's visibility choice, and flips with the same
             `presence.changed` event a member's status does.
+        call_tile_picture_updated_at:
+          type: [integer, "null"]
+          format: int64
+          description: >-
+            The version of the bot's call tile picture, or null for none, also
+            while its tile stands on something else and its `UserProfile` says
+            null.
     DiscordRight:
       type: string
       enum: [manage_webhooks, manage_threads]
@@ -24940,6 +26643,12 @@ components:
             a pick list for one with `choices` after the keyword.
           items:
             $ref: "#/components/schemas/BotCommandOption"
+        dm:
+          type: boolean
+          default: true
+          description: >-
+            Whether the command is listed in the private chat between a person
+            and this bot.
     BotCommandOption:
       type: object
       required: [name]
@@ -24975,6 +26684,17 @@ components:
           default: []
           items:
             $ref: "#/components/schemas/BotCommandInput"
+        channels:
+          type: [array, "null"]
+          description: >-
+            The channels the bot answers in, at most 100 ids. Absent or null is
+            every channel it can view. Its commands are then listed only in
+            these channels and in their threads. The private chat between a
+            person and the bot lists every command whose `dm` is not false.
+            An id that names no channel is ignored.
+          items:
+            type: string
+            format: uuid
     SendEphemeralMessageRequest:
       type: object
       required: [content]
@@ -25810,7 +27530,8 @@ components:
       type: object
       required: [type, channel_id, message_id, attachments]
       description: >
-        A bot changed the files of its message by editing it. The whole current
+        The files of a message changed: a bot edited it, or files copied from
+        Discord arrived after it or were taken off there. The whole current
         list, like `message.embeds`.
       properties:
         type:
@@ -26559,6 +28280,16 @@ components:
             and `channel.updated` frames; absent (not `false`) from a server
             too old to send it or from any other response, which a client
             must treat as unknown rather than assuming public.
+        discord_sync:
+          type: string
+          enum: [replies, in]
+          description: >
+            While a sync with a Discord server carries this channel: `replies`
+            when an answer to a message with `on_discord` can go there now, `in`
+            when messages only come from there. Absent otherwise. On
+            `listChannels`, `openThread`, the answer to `updateChannel` and the
+            live `channel.created` and `channel.updated` frames; a change of it
+            arrives as `channel.updated`.
 
     RolePreview:
       type: object
@@ -27046,7 +28777,16 @@ components:
         color:
           type: [integer, "null"]
           format: int64
-          description: An index into the client's ten-colour role palette, or null for no colour.
+          description: An index into the client's role palette, or null for no colour. The last one, 10, is neutral; a client that does not know an index draws no colour.
+        color_rgb:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            The role's exact colour as 0xRRGGBB (0 to 16777215), which wins
+            over `color`, or null when the role has one of the palette or none.
+            `color` then holds the nearest index, for a client older than this
+            field. Absent on servers older than this field, which take no exact
+            colour either.
         created_at:
           type: integer
           format: int64
@@ -27158,7 +28898,14 @@ components:
         color:
           type: [integer, "null"]
           format: int64
-          description: A role palette index from 0 to 9, or null to clear the colour.
+          description: A role palette index from 0 to 10, or null to clear the colour. 10 is neutral, for a role that is white, grey or black elsewhere. Sent without `color_rgb` it also takes an exact colour away.
+        color_rgb:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            Any colour as 0xRRGGBB (0 to 16777215; outside it is a 400). Wins
+            over a `color` sent beside it, which the server sets to the nearest
+            index. Null says the same as leaving it out.
 
     ReorderRolesRequest:
       type: object
@@ -28051,6 +29798,34 @@ components:
             can read this message, because it was deleted since it was first
             sent, or because its text was a command and went to a bot. A client
             drops its own copy.
+        on_discord:
+          type: boolean
+          description: >-
+            Left out when false: this message came from Discord while a sync ran,
+            and an answer to it can go there (`to_discord` of `sendMessage`). Not on
+            what was copied before the sync. It is worked out on every read, so it
+            is gone when the sync rests; a client that kept it looks at the
+            channel's `discord_sync` as well.
+        sent_to_discord:
+          type: string
+          enum: [waiting, sent, refused]
+          description: >-
+            Only on an answer that was sent with `to_discord`. `refused` when it did
+            not get there; sending it again under the same `id` tries once more. A
+            change arrives as `message.edited` and as an `edit` op of a sync.
+        copied_mentions:
+          type: array
+          description: >-
+            Only on a message that was copied from Discord or Slack, and left
+            out when empty: whom the people named in `content` are here. What
+            stands there calls nobody and matches nobody of the same name; a
+            client may show it as a mention of the person, by the name they
+            have now. Worked out on every read, on a `message.edited` frame and
+            on the `edit` op of a sync, so a list that is missing means nobody.
+            Somebody who was removed is not in it, nor, while the names of
+            copied people are hidden, somebody who never joined here.
+          items:
+            $ref: "#/components/schemas/CopiedMention"
         silent:
           type: boolean
           description: >-
@@ -28197,6 +29972,31 @@ components:
         thumbnail_token:
           type: [string, "null"]
           description: Same treatment as image_token, for the smaller slot.
+        copied_mentions:
+          type: array
+          description: >-
+            As on a message, for `description`.
+          items:
+            $ref: "#/components/schemas/CopiedMention"
+
+    CopiedMention:
+      type: object
+      description: >-
+        A piece of a copied text that names a person, and who that is here now.
+      required: [user_id, start, text]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        start:
+          type: integer
+          format: int32
+          description: Where the piece begins in the text, in UTF-16 code units.
+        text:
+          type: string
+          description: >-
+            The piece as it stands there, such as `\@Ann`. A client whose text
+            has something else in that place leaves its text as it is.
 
     EmbedField:
       type: object
@@ -28211,6 +30011,12 @@ components:
           description: >-
             Whether this field may sit beside its neighbors rather than
             taking the embed's full width - Discord's own field shape.
+        copied_mentions:
+          type: array
+          description: >-
+            As on a message, for `value`.
+          items:
+            $ref: "#/components/schemas/CopiedMention"
 
     DownloadLinkRequest:
       type: object
@@ -28388,6 +30194,57 @@ components:
           oneOf:
             - $ref: "#/components/schemas/DiscordImportCopied"
             - type: "null"
+        has_video_transcoder:
+          type: boolean
+          description: >
+            `optimize_files` makes videos smaller too, after the copy. Absent on
+            a server that never does.
+        host_move:
+          description: >
+            How the move with the bot of whoever hosts this Space stands on the host's
+            page. Null when nobody hosts it, when there is nothing to show, and while the
+            host does not answer. Absent on older servers.
+          oneOf:
+            - $ref: "#/components/schemas/DiscordImportHostMove"
+            - type: "null"
+
+    DiscordImportHostMove:
+      type: object
+      required: [state, server, page, percent, trouble, bot_left_at, bot_name]
+      properties:
+        state:
+          type: string
+          enum: [none, chosen, copying, paused, done, stopped]
+          description: >
+            `none` for an owner who said that they come from Discord and has not chosen
+            a server yet; `chosen` until its copy begins.
+        server:
+          type: [string, "null"]
+          description: The name of the server that was chosen.
+        page:
+          type: [string, "null"]
+          description: >
+            The host's page where the owner goes on. Null where this Space speaks to its
+            host directly, so that the app does it all itself.
+        percent:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            How much of messages and files together is here, 0 to 100, as the page says
+            it. Null until a copy has begun.
+        trouble:
+          type: [string, "null"]
+          description: >
+            Why nothing moves, or why it ended early: `bot_gone` when the bot is not in
+            the server any more, `no_rights` when it may not read there, `owner_changed`
+            when the server got another owner. Later servers may know more words.
+        bot_left_at:
+          type: [integer, "null"]
+          format: int64
+          description: When Discord confirmed that the bot is out of the server, in milliseconds.
+        bot_name:
+          type: [string, "null"]
+          description: What the bot is called at Discord.
 
     DiscordImportCopied:
       type: object
@@ -28527,6 +30384,11 @@ components:
           type: string
           enum: [all, newest, none]
           description: "`newest` fetches the newest first and leaves out what there is no room for."
+        optimize_files:
+          type: boolean
+          description: >
+            Compress pictures and do not keep what was sent, and videos too
+            where the host set up the video transcoder. Default false.
     HostedMove:
       type: object
       required: [claimed, helpers, bots, file_bytes]
@@ -28549,8 +30411,268 @@ components:
         bots:
           type: array
           items: { type: string }
+        others_ever:
+          type: integer
+          format: int64
+          description: >
+            Accounts ever made besides the owner's. Waiting, removed and deleted ones count; bots
+            and copied people do not. Absent on older servers.
+        is_written_in:
+          type: boolean
+          description: >
+            Whether anybody but the copy and the server itself ever wrote a message, also one that
+            is deleted by now. Absent on older servers.
         file_bytes: { type: integer, format: int64 }
         file_bytes_max: { type: integer, format: int64, nullable: true }
+        can_optimize_files:
+          type: boolean
+          description: True when `optimize_files` may be asked for; absent on a server that does not know it.
+    HostPageRequest:
+      type: object
+      properties:
+        password: { type: string, nullable: true }
+        code:
+          type: string
+          nullable: true
+          description: The second step. Required only while that is on.
+    HostPasswordRequest:
+      type: object
+      properties:
+        password: { type: string, nullable: true }
+    HostTripRequest:
+      type: object
+      required: [for]
+      properties:
+        for:
+          type: string
+          enum: [bring, way_back, post]
+          description: >
+            `bring` chooses a Discord server to copy, `way_back` keeps a Discord account for a
+            lost password, `post` writes in a channel there that the owner picks.
+        text:
+          type: string
+          nullable: true
+          description: What to post, 1 to 2000 characters. For `post` only.
+    HostPage:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, format: uri }
+        seconds:
+          type: integer
+          format: int64
+          description: How long it opens for.
+    HostServerRequest:
+      type: object
+      required: [guild]
+      properties:
+        guild:
+          type: string
+          description: The Discord id of the server, as in `servers`.
+    HostStartRequest:
+      type: object
+      required: [files]
+      properties:
+        files:
+          type: string
+          enum: [all, newest, none]
+          description: Which files come along. `newest` takes as many as there is room for.
+        optimize_files:
+          type: boolean
+          description: >
+            Compress the pictures, and videos where the Space can, and discard the
+            originals. Absent or false keeps every file as it was sent. Offer it only
+            where `move.can_optimize_files` is true.
+    HostPersonAnswer:
+      type: object
+      required: [is_me]
+      properties:
+        is_me: { type: boolean }
+        which:
+          type: string
+          nullable: true
+          description: As `came` had it.
+        password:
+          type: string
+          nullable: true
+          description: Required for a yes that replaces a way back.
+    HostResetAnswer:
+      type: object
+      required: [is_me]
+      properties:
+        is_me: { type: boolean }
+    Host:
+      type: object
+      description: >
+        What the host of this Space does for its owner. Pass over a word that is new to you.
+      required: [bot, move, servers, ask, trip, came, way_back, post, notes, reset, is_away]
+      properties:
+        bot:
+          type: object
+          nullable: true
+          description: The host's own bot.
+          required: [name, is_offered]
+          properties:
+            name: { type: string }
+            is_offered: { type: boolean }
+        move:
+          type: object
+          nullable: true
+          description: The Discord server that is chosen, or was copied.
+          required: [state, server, counts, free_bytes, trouble, left_at]
+          properties:
+            state:
+              type: string
+              description: >
+                `asked` waits for the owner of the Discord server, who may also have `refused`.
+                `chosen` can start. Then `copying`, `paused`, `done` or `stopped`.
+            server: { type: string }
+            counts:
+              type: object
+              nullable: true
+              description: Null while the host still counts.
+              required: [messages, channels, hidden_channels, people, file_bytes, seconds]
+              properties:
+                messages: { type: integer, format: int64, nullable: true }
+                channels: { type: integer, format: int64, nullable: true }
+                hidden_channels:
+                  type: integer
+                  format: int64
+                  nullable: true
+                  description: Channels the bot cannot see.
+                people: { type: integer, format: int64, nullable: true }
+                file_bytes: { type: integer, format: int64, nullable: true }
+                seconds:
+                  type: integer
+                  format: int64
+                  nullable: true
+                  description: How long the copy will take, about.
+            free_bytes: { type: integer, format: int64, nullable: true }
+            trouble:
+              type: string
+              nullable: true
+              description: What stands in the way of the copy.
+            left_at:
+              type: integer
+              format: int64
+              nullable: true
+              description: When the bot left the Discord server.
+            can_optimize_files:
+              type: boolean
+              description: >
+                True when a start may ask for `optimize_files`; absent from a host or a
+                server that does not know it.
+        servers:
+          type: object
+          nullable: true
+          description: The Discord servers of who came back from there.
+          required: [known, list]
+          properties:
+            known:
+              type: string
+              description: "`no`, `looking`, `away` or `yes`."
+            list:
+              type: array
+              items:
+                type: object
+                required: [guild, name, is_theirs, taken_by]
+                properties:
+                  guild: { type: string }
+                  name: { type: string }
+                  is_theirs: { type: boolean }
+                  taken_by:
+                    type: string
+                    nullable: true
+                    description: The other Space it is copied into.
+        ask:
+          type: object
+          nullable: true
+          description: The link with which the owner of the Discord server agrees.
+          required: [url, until, server]
+          properties:
+            url: { type: string, format: uri }
+            until: { type: integer, format: int64 }
+            server: { type: string, nullable: true }
+        trip:
+          type: object
+          nullable: true
+          description: How the last way to Discord went.
+          required: [for, said]
+          properties:
+            for: { type: string }
+            said:
+              type: string
+              description: >
+                `ok`, `turned_back`, `no_server`, `no_rights`, `needs_owner`, `taken`,
+                `too_late` or `discord_away`.
+        came:
+          type: object
+          nullable: true
+          description: Who came back from Discord and is not yet said to be the owner.
+          required: [name]
+          properties:
+            name: { type: string }
+            which:
+              type: string
+              nullable: true
+              description: The host's word for this one; send it with the answer.
+        way_back:
+          type: object
+          nullable: true
+          description: The Discord account that opens this Space after a lost password.
+          required: [since, opens_page]
+          properties:
+            since: { type: integer, format: int64 }
+            opens_page: { type: boolean }
+        post:
+          type: object
+          nullable: true
+          description: The message to the group on Discord.
+          required: [state, url]
+          properties:
+            state: { type: string }
+            url: { type: string, format: uri, nullable: true }
+        notes:
+          type: array
+          nullable: true
+          description: >
+            What the owner has to know: `closing`, `pack_ready`, `read_only`, `domain_trouble`,
+            or `second_step_off` for a week after the host turned it off.
+          items: { type: string }
+        reset:
+          type: object
+          nullable: true
+          description: Somebody asks for a new password as the owner, and the owner can say no.
+          required: [asked_at, open_at]
+          properties:
+            asked_at: { type: integer, format: int64 }
+            open_at:
+              type: integer
+              format: int64
+              description: From then on it goes on without an answer.
+        is_away:
+          type: boolean
+          description: The host does not answer, so all but `reset` and `notes` is unknown.
+    HostedOwnerRequest:
+      type: object
+      required: [owner]
+      properties:
+        owner: { type: string, format: uuid }
+    HostedOwnerReset:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [code, waits, stopped, not_owner]
+        code: { type: string, description: "With `code`, a reset code for `/auth/reset`." }
+        expires_at: { type: integer, format: int64 }
+        username: { type: string }
+        open_at:
+          type: integer
+          format: int64
+          description: With `waits`, when it goes on without an answer of the owner's devices.
+        until: { type: integer, format: int64, description: "With `stopped`, when to ask again." }
     HostedInvite:
       type: object
       required: [code]
@@ -28583,6 +30705,11 @@ components:
           enum: [agreement, structure, people, history, finishing]
         bot_name:
           type: string
+        bot_of_host:
+          type: boolean
+          description: >
+            Whether it is the bot of whoever hosts this server. Its token was never the owner's, so
+            there is nothing to reset at Discord afterwards. Absent on older servers.
         guild_id:
           type: [string, "null"]
           description: Discord's id of the server, once its owner agreed.
@@ -28660,6 +30787,14 @@ components:
         files:
           type: boolean
           description: Copy the files of messages. Default true.
+        optimize_files:
+          type: boolean
+          description: >
+            Compress pictures where that saves at least a tenth, and do not
+            keep what was sent. With a video transcoder, videos follow after the copy
+            where that saves at least a quarter. Everything else stays as it is.
+            Default false; a server that leaves it out of its answer does not
+            know it.
         avatars:
           type: boolean
           description: Copy the pictures of people. Default true.
@@ -28715,16 +30850,101 @@ components:
         files_failed:
           type: integer
           format: int64
+        files_done:
+          type: integer
+          format: int64
+          description: Files of messages that came so far, with those of earlier copies of this server.
+        bytes_done:
+          type: integer
+          format: int64
+          description: How large those files are together.
+        people:
+          type: integer
+          format: int64
+          description: People of this server who have a place here.
+        roles:
+          type: integer
+          format: int64
+          description: Roles made here from this server.
+        emojis:
+          type: integer
+          format: int64
+          description: Emoji made here from this server.
         seconds_left:
           type: [integer, "null"]
           format: int64
-          description: An estimate, absent until there is a speed.
+          description: >
+            An estimate for the messages alone, absent until there is a speed. Files can take
+            hours longer; `files_seconds_left` counts them.
+        files_seconds_left:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            An estimate until messages and files are all here, with the files of messages that are
+            still to be read. Never less than `seconds_left`, and the same while files keep up with
+            the messages. Null while files have no speed yet, and when files are not copied.
         waiting_for:
           type: [string, "null"]
           description: >
             Why nothing moves, once Discord has let a running copy wait for ten seconds: `away`
             while it does not answer, `busy` while it asks for a rest. The copy goes on by itself.
             Later versions may add words.
+        now:
+          type: array
+          maxItems: 3
+          description: >
+            Channels being read, the longest first. Empty while the copy does not run. Private
+            threads are left out.
+          items:
+            $ref: "#/components/schemas/DiscordImportNow"
+        recent:
+          type: array
+          maxItems: 8
+          description: >
+            What was finished last, newest first. A pause keeps it; after a restart of the server
+            it begins empty.
+          items:
+            $ref: "#/components/schemas/DiscordImportRecent"
+
+    DiscordImportNow:
+      type: object
+      required: [channel]
+      properties:
+        channel:
+          type: string
+          description: Its name.
+        back_to:
+          type: [string, "null"]
+          format: date
+          description: >
+            The day in UTC that the reading has reached. A channel is read from its newest message
+            to its oldest. Null until the first messages are here.
+
+    DiscordImportRecent:
+      type: object
+      required: [at, kind]
+      properties:
+        at:
+          type: integer
+          format: int64
+          description: Unix milliseconds.
+        kind:
+          type: string
+          description: >
+            `structure` when the channels are laid out, `people`, `emojis`, `channel_done` when a
+            channel is here with its threads, or `files` for those that came since the last such
+            entry, about once a minute. Later versions may add words.
+        name:
+          type: [string, "null"]
+          description: >
+            The name of the channel for `channel_done`, null for the rest. Also null for a private
+            thread, and for the host of this server when the copy is not made with its bot.
+        count:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            How many channels without threads, people, emoji or files, or how many messages of the
+            channel and its threads.
 
     DiscordImportReport:
       type: object
@@ -28743,6 +30963,13 @@ components:
           type: integer
           format: int64
           description: How long it read, without the pauses.
+        smaller_pictures:
+          type: integer
+          format: int64
+          description: Pictures stored smaller than they were sent.
+        smaller_saved_bytes:
+          type: integer
+          format: int64
         differences:
           type: array
           description: Everything that is not as it was on Discord.
@@ -28840,6 +31067,321 @@ components:
       properties:
         shown:
           type: boolean
+
+    DiscordLinkOverview:
+      type: object
+      required: [link, can_reply]
+      properties:
+        can_reply:
+          type: boolean
+          description: >
+            Whether the caller can answer on Discord: the sync runs, and they
+            linked a Discord account that is a member of that server. Whether they
+            may write in one channel there is asked when an answer goes.
+        is_hosted:
+          type: boolean
+          description: >
+            True where the bot of whoever hosts this Space keeps it in step, or
+            would. `beginDiscordLink` takes no token then. Absent when false.
+        link:
+          oneOf:
+            - $ref: "#/components/schemas/DiscordLink"
+            - type: "null"
+
+    DiscordLink:
+      type: object
+      required:
+        [state, bot_name, space, space_confirmed, options, live, waiting, looked_through, to_look_through, deletes_held_from_discord, deletes_held_to_discord, channels, created_at]
+      properties:
+        state:
+          type: string
+          enum: [waiting, ready, running, paused, ended]
+          description: >
+            `waiting` for the owner of the Discord server, `ready` once they
+            agreed. When it `ended` by itself, `problem` says why.
+        bot_name:
+          type: string
+        guild_id:
+          type: [string, "null"]
+          description: Discord's id of the server, once its owner agreed.
+        guild_name:
+          type: [string, "null"]
+        space:
+          type: string
+          description: The address the owner of the server sees as the other side.
+        space_confirmed:
+          type: boolean
+          description: Whether whoever runs this server has set that address.
+        code:
+          type: [string, "null"]
+          description: What the owner types after `/move`, while `state` is `waiting`.
+        code_seconds_left:
+          type: [integer, "null"]
+          format: int64
+        ask:
+          $ref: "#/components/schemas/DiscordLinkAsk"
+        invite_url:
+          type: string
+          description: >
+            Where the bot is let into the Discord server, while `state` is
+            `waiting`. Absent where the bot is the one of whoever hosts this Space.
+        options:
+          $ref: "#/components/schemas/DiscordLinkOptions"
+        problem:
+          type: [string, "null"]
+        mode:
+          $ref: "#/components/schemas/DiscordLinkMode"
+        live:
+          type: boolean
+          description: Everything that was missed is read, and new messages cross at once.
+        catching_up:
+          type: integer
+          format: int64
+          description: >
+            Channels and threads in which something of Discord is still to be read.
+            How many messages that is, Discord does not say.
+        reachable:
+          type: boolean
+          description: False while Discord does not answer.
+        last_message_at:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            When the newest message was written on Discord that the sync brought, in
+            Unix milliseconds.
+        waiting:
+          type: integer
+          format: int64
+          description: Messages that wait to go to Discord.
+        waiting_since:
+          type: [integer, "null"]
+          format: int64
+          description: Since when the oldest of them waits, in Unix milliseconds.
+        looked_through:
+          type: integer
+          format: int64
+          description: >
+            After a gap every channel and thread is slowly read again for old
+            edits and deletes. How many are done.
+        to_look_through:
+          type: integer
+          format: int64
+        deletes_held_from_discord:
+          type: boolean
+          description: Too many messages were deleted there at once; an administrator has to look.
+        deletes_held_to_discord:
+          type: boolean
+          description: Too many messages were deleted here at once; an administrator has to look.
+        held_from_discord:
+          type: integer
+          format: int64
+          description: >
+            How many deletes that is. After Discord ended the link they still
+            wait for a choice, and no new link begins before it.
+        held_to_discord:
+          type: integer
+          format: int64
+        undone_from_discord:
+          type: integer
+          format: int64
+          description: >
+            How many deletes would be lost if the link ended now: those that are
+            held, and with the next field those that only wait for Discord.
+            While one of the two is not 0, `stopDiscordLink` needs `held`.
+        undone_to_discord:
+          type: integer
+          format: int64
+        to_take_back:
+          type: integer
+          format: int64
+          description: >
+            Messages of which the link still has to take something back on
+            Discord, because it came out in the wrong channel or the text got
+            shorter. The first `stopDiscordLink` waits for them, and a second
+            one does not.
+        kept_here:
+          type: integer
+          format: int64
+          description: >
+            Messages written here since the link began that never go to Discord,
+            because their channel was closed, nobody knew for sure who could
+            read it, or their author may not write there.
+        ending:
+          type: boolean
+          description: Only deletes still cross, and then the link is over.
+        left_out:
+          type: integer
+          format: int64
+          description: >
+            Messages of bots that were not carried because they repeat what the
+            link had just carried. Many mean that another bridge joins the same
+            two places.
+        set_aside:
+          type: integer
+          format: int64
+          description: >
+            How many messages did not get to Discord after several tries. They
+            are tried again from time to time.
+        aside:
+          type: array
+          description: The newest fifty of them.
+          items:
+            $ref: "#/components/schemas/DiscordLinkAside"
+        channels:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscordLinkChannel"
+        created_at:
+          type: integer
+          format: int64
+        ended_at:
+          type: [integer, "null"]
+          format: int64
+
+    DiscordLinkAside:
+      type: object
+      required: [channel_id, message_id, reason, since]
+      properties:
+        channel_id:
+          type: string
+          format: uuid
+        message_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+        since:
+          type: integer
+          format: int64
+          description: When it was to go to Discord first, in Unix milliseconds.
+
+    DiscordLinkOptions:
+      type: object
+      properties:
+        mode:
+          $ref: "#/components/schemas/DiscordLinkMode"
+        follow_channel_deletes:
+          type: boolean
+          description: >
+            When a channel is deleted on one side, delete it on the other side
+            too, with everything in it. Default false.
+        follow_bans:
+          type: boolean
+          description: >
+            When somebody is banned on Discord, ban them here too if they linked
+            their Discord account. Default false.
+
+    DiscordLinkChannel:
+      type: object
+      required: [channel_id, mode]
+      properties:
+        channel_id:
+          type: string
+          format: uuid
+        discord_id:
+          type: [string, "null"]
+          description: Absent until the channel exists on Discord as well.
+        mode:
+          $ref: "#/components/schemas/DiscordLinkMode"
+        closed_in:
+          type: [string, "null"]
+          description: Why nothing comes from Discord at the moment.
+        closed_out:
+          type: [string, "null"]
+          description: Why nothing goes to Discord at the moment.
+        problem:
+          type: [string, "null"]
+          description: What went wrong last, such as a right the bot lacks.
+
+    DiscordLinkMode:
+      type: string
+      enum: [replies, in, "off", both, out]
+      description: >
+        `replies`: everything on Discord arrives here, and an answer to it goes
+        there when its author sends it there. `in`: only from Discord. `both` and
+        `out` are for tests, and a server refuses them.
+
+    DiscordLinkAsk:
+      type: object
+      required: [url, until]
+      description: >
+        A page for the owner of the Discord server, on which they let the bot in or
+        agree. In place of `code` where the bot is the one of whoever hosts this
+        Space. Absent once it ran out.
+      properties:
+        url:
+          type: string
+        until:
+          type: integer
+          format: int64
+          description: Until when it opens, in Unix milliseconds.
+
+    BeginDiscordLinkRequest:
+      type: object
+      properties:
+        token:
+          type: string
+          maxLength: 200
+          description: >
+            The token of a bot that is in the Discord server. Left out where
+            `is_hosted` is true.
+
+    HostedSyncWord:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: ["on", held, ended, none]
+        guild_id:
+          type: [string, "null"]
+        guild_name:
+          type: [string, "null"]
+        owner_id:
+          type: [string, "null"]
+          description: Discord's id of whoever agreed.
+        agreed_at:
+          type: [integer, "null"]
+          format: int64
+        may_write:
+          type: [boolean, "null"]
+          description: Whether the bot may use webhooks there.
+        why:
+          type: [string, "null"]
+          description: Why it rests or is over, as a word.
+        ends_at:
+          type: [integer, "null"]
+          format: int64
+
+    HostedSyncFollowed:
+      type: object
+      required: [is_live]
+      properties:
+        is_live:
+          type: boolean
+          description: Everything that was missed is read.
+
+    ReleaseDiscordLinkDeletesRequest:
+      type: object
+      required: [from]
+      properties:
+        from:
+          type: string
+          enum: [discord, space]
+          description: The side on which the messages were deleted.
+        held:
+          type: string
+          enum: [carry_out, drop]
+          description: >
+            `drop` forgets them, so that the messages stay where they still are.
+            Left out they are carried out.
+
+    DiscordLinkChannelRequest:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          $ref: "#/components/schemas/DiscordLinkMode"
 
     DiscordClaimRequest:
       type: object
@@ -29098,6 +31640,21 @@ components:
           format: int64
           description: When the archive is deleted, unix milliseconds.
 
+    CopiedMessagePlace:
+      type: object
+      required: [channel_id, message_id]
+      properties:
+        channel_id:
+          type: string
+          format: uuid
+        message_id:
+          type: string
+          format: uuid
+        thread_parent_channel_id:
+          type: string
+          format: uuid
+          description: For a message in a thread, the channel the thread is in.
+
     SavedMessage:
       allOf:
         - $ref: "#/components/schemas/Message"
@@ -29218,6 +31775,12 @@ components:
             What the original said when it was forwarded. Empty once removed.
             A poll's question and options are written out here as text; its
             votes never are.
+        copied_mentions:
+          type: array
+          description: >-
+            As on a message, for this `content`.
+          items:
+            $ref: "#/components/schemas/CopiedMention"
         removed:
           type: boolean
           description: >
@@ -29300,6 +31863,32 @@ components:
             text:
               type: string
               description: Empty until `ready`, and when nothing was said.
+        width:
+          type: integer
+          format: int32
+          description: >-
+            The width a video or a `gif` is shown at, in pixels, so a player
+            can keep the right place before it loads the file: turned upright
+            as its recorder asked and with square pixels, and for a `gif` as
+            the page it came from says. Sent with `height` or not at all:
+            omitted for any other file, and for a video whose header does not
+            say or was not read yet.
+        height:
+          type: integer
+          format: int32
+          description: The height it is shown at; see `width`.
+        gif:
+          type: object
+          required: [link]
+          description: >-
+            Set on the gif that a link in the message stood for, on a message
+            copied from another service; omitted otherwise. The file is a short
+            silent video or a moving picture, to be played in a loop, and the
+            link need not be shown beside it. A forward keeps it.
+          properties:
+            link:
+              type: string
+              description: The address as it is in the text.
 
     GifResult:
       type: object
@@ -29478,6 +32067,12 @@ components:
           description: >-
             Set for the Space's AFK channel, where nobody speaks or raises a
             hand. Absent everywhere else.
+        comeback_checked:
+          type: boolean
+          description: >-
+            Set on a token asked with `automatic=true`, saying that the server
+            checked the call is still this device's. Absent from an older
+            server, where a client that cannot tell for itself stays out.
         call:
           $ref: "#/components/schemas/CallMode"
     CallMode:
@@ -29656,7 +32251,8 @@ components:
             How long the server waits for an answer before giving up on this
             ring on its own; a client renders its own countdown from this
             value rather than a hard-coded duration. 0 when the ring already
-            ended because nobody was left to ring.
+            ended because nobody was left to ring. A callee who asks to join
+            near the end has some seconds more to connect.
         do_not_disturb:
           type: array
           items:
@@ -29752,6 +32348,32 @@ components:
             leaves of those there before them. An age rather than a start time
             so every client reads the same length whatever its clock says.
             Null when nobody is listed.
+
+    VoiceRosters:
+      type: object
+      required: [channels]
+      properties:
+        channels:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChannelVoiceRoster"
+
+    ChannelVoiceRoster:
+      type: object
+      required: [channel_id, participants]
+      properties:
+        channel_id:
+          type: string
+          format: uuid
+        participants:
+          type: array
+          items:
+            $ref: "#/components/schemas/VoiceRosterParticipant"
+        call_age_ms:
+          type: integer
+          format: int64
+          nullable: true
+          description: As in `VoiceRoster`.
 
     VoiceRosterParticipant:
       type: object
@@ -30098,6 +32720,17 @@ components:
             or cannot see the channel. Ignored without reply_to_id. Defaults
             to false. An edit keeps the ping while they can still see the
             channel.
+        to_discord:
+          type: boolean
+          description: >-
+            On a reply to a message with `on_discord`: send it to Discord as well,
+            under the author's name and picture there. With `mention_reply` it pings
+            whoever is answered there, and never anybody else. Later edits and the delete of the message follow. A 422
+            with the code `not_on_discord` when it answers nothing that is there, and
+            with `discord_account_needed` when the sender has no linked Discord
+            account that is a member of that server; nothing is stored then. Whoever
+            sends many of them in a minute gets a 429 with `retry_after_seconds`. Defaults
+            to false.
         forwarded_from_id:
           type: [string, "null"]
           format: uuid
@@ -30503,6 +33136,64 @@ components:
           type: string
           description: The handoff code the callback page showed.
 
+    SpaceListState:
+      type: object
+      required: [revision]
+      properties:
+        revision:
+          type: [integer, "null"]
+          format: int64
+
+    OpenSpaceListRequest:
+      type: object
+      properties:
+        password:
+          type: [string, "null"]
+          description: The caller's current password.
+        proof:
+          type: [string, "null"]
+          description: The `proof` the list was stored with. Wins over a password.
+
+    SpaceList:
+      type: object
+      required: [sealed, revision]
+      properties:
+        sealed:
+          type: [string, "null"]
+          description: Base64 of the bytes the caller's app sealed, at most 32 KiB decoded.
+        revision:
+          type: [integer, "null"]
+          format: int64
+          description: What a write replacing this list names.
+
+    PutSpaceListRequest:
+      type: object
+      required: [sealed, proof]
+      properties:
+        sealed:
+          type: string
+          description: Base64 of 1 to 32768 bytes, which the server does not look into.
+        proof:
+          type: string
+          description: >
+            Base64 of 32 bytes the app makes from the key, for reading the list
+            back later without the password. The server keeps their hash.
+        replaces:
+          type: [integer, "null"]
+          format: int64
+          description: The revision this was made from. Absent to start a list.
+        password:
+          type: [string, "null"]
+          description: The caller's current password. Required to start a list, and checked whenever it is sent.
+
+    SpaceListRevision:
+      type: object
+      required: [revision]
+      properties:
+        revision:
+          type: integer
+          format: int64
+
     SetHoldMusicRequest:
       type: object
       required: [enabled]
@@ -30859,6 +33550,12 @@ components:
           description: >-
             When the server stored the parent message, in epoch milliseconds
             like `Message.created_at`. Null for a deleted parent or no parent.
+        copied_mentions:
+          type: array
+          description: >-
+            As on a message, for `parent_content`.
+          items:
+            $ref: "#/components/schemas/CopiedMention"
 
     ThreadLock:
       type: object
@@ -30945,6 +33642,69 @@ components:
             How many of this thread's live messages the caller has not yet
             read - the same read-tracking every channel already carries,
             surfaced here for the first time.
+        copied_mentions:
+          type: array
+          description: >-
+            As on a message, for `parent_content`.
+          items:
+            $ref: "#/components/schemas/CopiedMention"
+
+    UnreadThread:
+      description: One row of `listUnreadThreads`.
+      type: object
+      required:
+        [
+          id,
+          parent_channel_id,
+          parent_message_id,
+          parent_content,
+          parent_author_id,
+          unread_count,
+          mention_count,
+          first_unread_message_id,
+          latest_seq,
+          last_reply_at,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The thread's own channel id.
+        parent_channel_id:
+          type: string
+          format: uuid
+        parent_message_id:
+          type: string
+          format: uuid
+        parent_content:
+          type: string
+          description: The first 200 characters of the parent message's current text.
+        parent_author_id:
+          type: [string, "null"]
+          format: uuid
+        unread_count:
+          type: integer
+          format: int64
+          description: Unread replies, reported as at most 1000.
+        mention_count:
+          type: integer
+          format: int64
+          description: Unread replies that mention the caller, a reply in their own thread included.
+        first_unread_message_id:
+          type: string
+          format: uuid
+        latest_seq:
+          type: integer
+          format: int64
+          description: The seq of the thread's newest live reply.
+        last_reply_at:
+          type: integer
+          format: int64
+        copied_mentions:
+          type: array
+          description: As on a message, for `parent_content`.
+          items:
+            $ref: "#/components/schemas/CopiedMention"
 
     ReadState:
       type: object
@@ -31130,6 +33890,12 @@ components:
             deleted, and absent on every edit but the last naming a message
             within one page. An op with no content still carries its `seq`, so
             a cursor advances through it.
+        copied_mentions:
+          type: array
+          description: >-
+            Whom `content` means, as on a message. Missing when that is nobody.
+          items:
+            $ref: "#/components/schemas/CopiedMention"
         edited_at:
           type: integer
           format: int64
@@ -31187,6 +33953,9 @@ components:
             then says whether the person is at the device right now. With it,
             pings never reset the idle clock, and false keeps a reconnect
             after sleep from counting as use. Absent keeps ping-based presence.
+        elsewhere:
+          type: boolean
+          description: As in ClientViewing, for the moment until the first such report.
 
     ClientPing:
       type: object
@@ -31234,8 +34003,8 @@ components:
         replacing its previous report; an empty list clears it. A client
         re-sends it about every 30 seconds while it holds, because the
         server lets a report lapse after 60 seconds. It is used only to skip
-        a push notification for a message this account is already reading,
-        is never broadcast, and is unaffected by presence visibility. At
+        a push notification for a message this account is already reading;
+        the channels are never broadcast. At
         most 8 ids are honoured and ids that do not parse are ignored.
       properties:
         type:
@@ -31255,6 +34024,14 @@ components:
             other devices are skipped; calls and security alerts are not.
             Absent means false. A client may send this frame with an empty
             channel_ids and active true, for example from a settings screen.
+        elsewhere:
+          type: boolean
+          description: >
+            True while the app shows another Space. It never says which, and
+            unlike the channels it holds until the next report. When every
+            connection of a member who is plainly `online` says so, others are
+            told `elsewhere` beside it. Absent means that this Space is on
+            screen, or that the client does not say.
 
     ClientCanvasWatch:
       type: object
@@ -31624,10 +34401,12 @@ components:
         - $ref: "#/components/schemas/ImportedPeopleChanged"
         - $ref: "#/components/schemas/ReportsChanged"
         - $ref: "#/components/schemas/AdminAlertsChanged"
+        - $ref: "#/components/schemas/DiscordImportChanged"
         - $ref: "#/components/schemas/ReadStateChanged"
         - $ref: "#/components/schemas/NotificationOverrideChanged"
         - $ref: "#/components/schemas/CategoryMuteChanged"
         - $ref: "#/components/schemas/BlocksChanged"
+        - $ref: "#/components/schemas/HostChanged"
         - $ref: "#/components/schemas/AccountNotificationsChanged"
         - $ref: "#/components/schemas/MessageEphemeral"
         - $ref: "#/components/schemas/MessageComponents"
@@ -31637,6 +34416,7 @@ components:
         - $ref: "#/components/schemas/InteractionAnswered"
         - $ref: "#/components/schemas/InteractionForm"
         - $ref: "#/components/schemas/NewDeviceSignIn"
+        - $ref: "#/components/schemas/SpaceListChanged"
         - $ref: "#/components/schemas/VoiceMoved"
         - $ref: "#/components/schemas/VoiceRemoved"
         - $ref: "#/components/schemas/VoiceNotice"
@@ -33006,6 +35786,12 @@ components:
             each client named itself in its `hello`; `unknown` is a client
             that named none. Absent whenever `status` is `offline`, so a
             member who chose `hidden` leaks nothing here either.
+        elsewhere:
+          type: boolean
+          description: >
+            True for an `online` member who has another Space on their screen
+            right now. Which one is never told, to nobody. Absent in every
+            other case, and for a member whose client does not say.
 
     MemberTimeout:
       type: object
@@ -33299,6 +36085,11 @@ components:
           type: integer
           format: int64
           nullable: true
+        color_rgb:
+          type: integer
+          format: int64
+          nullable: true
+          description: As the `color_rgb` of a `Role`. Absent on servers older than this field.
         hoist:
           type: boolean
         mentionable:
@@ -33461,7 +36252,9 @@ components:
       required: [type]
       description: >
         People copied from Discord or Slack changed in bulk: their names were
-        hidden or shown again, or claimed messages have another author now.
+        hidden or shown again, claimed messages have another author now, or an
+        account from there was linked or unlinked, so that a copied text may
+        mean somebody else.
         Carries no fields; a client reads profiles and message history again.
         Several changes within a few seconds are told as one.
       properties:
@@ -33578,6 +36371,17 @@ components:
           type: string
           enum: [blocks.changed]
 
+    HostChanged:
+      type: object
+      required: [type]
+      description: >
+        The host of this server asks the owner something, or has its answer.
+        Delivered only to the owner's own connections. Read `GET /host` back.
+      properties:
+        type:
+          type: string
+          enum: [host.changed]
+
     NewDeviceSignIn:
       type: object
       required: [type, device_id, device_name, signed_in_at]
@@ -33605,6 +36409,19 @@ components:
           type: integer
           format: int64
           description: Unix milliseconds.
+
+    SpaceListChanged:
+      type: object
+      required: [type]
+      description: >
+        This account's sealed list of Spaces was written or deleted on another
+        device. Delivered only to the account's other connections, and says
+        nothing else: read it back with
+        `POST /me/space-list/open`.
+      properties:
+        type:
+          type: string
+          enum: [space_list.changed]
 
     VoiceMoved:
       type: object

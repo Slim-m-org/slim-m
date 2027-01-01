@@ -13,6 +13,7 @@ import 'mic_trouble_notice.dart';
 
 import 'package:slimm_rtc/rtc.dart';
 
+import '../providers/noise_suppression.dart';
 import '../providers/mic_preview.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
@@ -45,9 +46,12 @@ class InputSensitivityMeter extends ConsumerWidget {
     final preview = inCall ? null : ref.watch(micMeterProvider);
     final level = inCall ? reading?.levelDb : preview?.levelDb;
     final voice = inCall ? reading?.voice : preview?.voice;
+    final studio = ref.watch(studioMicrophoneProvider);
     final status = switch ((inCall && !flags.microphoneEnabled, level, voice)) {
       (true, _, _) => InputLevelStatus.muted,
       (_, null, _) => InputLevelStatus.waiting,
+      // Nothing is silenced under Studio, wherever the line is.
+      _ when studio => InputLevelStatus.sending,
       (_, _, true) => InputLevelStatus.sending,
       (_, final db?, _) when db >= threshold => InputLevelStatus.notVoice,
       _ => InputLevelStatus.notSent,
@@ -75,7 +79,8 @@ class InputSensitivityMeter extends ConsumerWidget {
               status: status,
               auto: auto,
               compact: compact,
-              onChanged: auto
+              gated: !studio,
+              onChanged: auto || studio
                   ? null
                   : (db) => ref
                         .read(voiceSettingsControllerProvider.notifier)
@@ -101,14 +106,19 @@ class AutoSensitivityToggle extends ConsumerWidget {
     final enabled = ref.watch(
       voiceSettingsControllerProvider.select((s) => s.inputThresholdAuto),
     );
+    final studio = ref.watch(studioMicrophoneProvider);
     return SettingsToggleRow(
       label: 'Automatic sensitivity',
-      description: 'Follows the background noise in your room.',
-      value: enabled,
+      description: studio
+          ? offWhileStudio
+          : 'Follows the background noise in your room.',
+      value: enabled && !studio,
       semanticLabel: 'Automatic sensitivity',
-      onChanged: (value) => ref
-          .read(voiceSettingsControllerProvider.notifier)
-          .setInputThresholdAuto(value),
+      onChanged: studio
+          ? null
+          : (value) => ref
+                .read(voiceSettingsControllerProvider.notifier)
+                .setInputThresholdAuto(value),
     );
   }
 }
@@ -122,14 +132,17 @@ class EvenOutLoudSoundsToggle extends ConsumerWidget {
     final enabled = ref.watch(
       voiceSettingsControllerProvider.select((s) => s.evenOutLoudSounds),
     );
+    final studio = ref.watch(studioMicrophoneProvider);
     return SettingsToggleRow(
       label: 'Even out loud sounds',
-      description: 'Softens shouts and sudden bangs.',
-      value: enabled,
+      description: studio ? offWhileStudio : 'Softens shouts and sudden bangs.',
+      value: enabled && !studio,
       semanticLabel: 'Even out loud sounds',
-      onChanged: (value) => ref
-          .read(voiceSettingsControllerProvider.notifier)
-          .setEvenOutLoudSounds(value),
+      onChanged: studio
+          ? null
+          : (value) => ref
+                .read(voiceSettingsControllerProvider.notifier)
+                .setEvenOutLoudSounds(value),
     );
   }
 }

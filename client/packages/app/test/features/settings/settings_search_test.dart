@@ -13,7 +13,10 @@ import 'package:slimm_app/src/features/settings/providers/settings_index_gates.d
 import 'package:slimm_app/src/features/settings/providers/theme_selection.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_slot.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_source.dart';
+import 'package:slimm_app/src/permissions.dart';
+import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/providers.dart' show keyStoreProvider;
+import 'package:slimm_app/src/routing/space_panes.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_search.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
@@ -59,14 +62,43 @@ void main() {
     test('noise finds both the personal and the Space setting', () {
       expect(
         _labels('noise'),
-        containsAll(['Noise suppression', 'Strong by default']),
+        containsAll(['Noise suppression', 'Strong noise removal']),
       );
+    });
+
+    test('a row still answers to the name it had before it moved', () {
+      const now = {
+        'Raised hands in calls': 'Raised hands',
+        'Soundboard in calls': 'Soundboard',
+        'Strong by default': 'Strong noise removal',
+        'AFK timeout': 'Silent members',
+        'AFK channel': 'Silent members',
+        'Video limits': 'Video and connection',
+        'Uplink test': 'Test uplink',
+        'Use voice commands': 'Voice commands',
+        'Call transcript retention': 'Keep transcripts',
+        'Voice messages': 'Transcribe voice messages',
+        'Canvas object cap': 'Objects on one canvas',
+        'Preview links': 'Link previews',
+        'Attachment size limit': 'Largest file',
+        'Photo compression': 'Compress photos',
+        'File types': 'Photo formats',
+      };
+      for (final MapEntry(key: before, value: label) in now.entries) {
+        expect(_labels(before), contains(label), reason: before);
+      }
     });
 
     test('a label prefix ranks first, and nonsense finds nothing', () {
       expect(_labels('theme').first, 'Theme');
       expect(_labels('qqzx'), isEmpty);
       expect(_labels('   '), isEmpty);
+    });
+
+    test('the way a bot is run finds where it is made', () {
+      for (final query in ['docker compose', 'compose file', 'docker']) {
+        expect(_labels(query), contains('Create bot'), reason: query);
+      }
     });
 
     test('every word of a query has to match', () {
@@ -83,6 +115,9 @@ void main() {
       }
       expect(_labels('scale'), contains('Interface size'));
       expect(_labels('motion'), contains('Motion'));
+      for (final word in ['compress', 'shrink', 'disk', 'files smaller']) {
+        expect(_labels(word), contains('Compress stored media'), reason: word);
+      }
       for (final word in ['dark mode', 'dark', 'light', 'system', 'night']) {
         expect(_labels(word), contains('Theme'), reason: word);
       }
@@ -120,6 +155,30 @@ void main() {
         expect(offered(), isTrue);
       },
     );
+
+    test('whoever may only let people in finds the waiting list, not the '
+        'settings beside it', () {
+      List<String> joining(int permissions) {
+        final container = ProviderContainer(
+          overrides: [
+            keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+            myPermissionsProvider.overrideWithValue(permissions),
+          ],
+        );
+        addTearDown(container.dispose);
+        return [
+          for (final e in container.read(spaceSearchEntriesProvider))
+            if (e.pane == SpacePane.joining) e.label,
+        ];
+      }
+
+      expect(joining(Perm.kickMembers), ['Waiting to join']);
+      expect(
+        joining(Perm.manageServer),
+        allOf(contains('Pause new members'), isNot(contains('Old messages'))),
+      );
+      expect(joining(Perm.administrator), contains('Old messages'));
+    });
 
     test('a pane this person cannot open contributes nothing', () {
       final visible = settingsEntriesFor(spaceSettingsIndex, {'invites'});
@@ -183,6 +242,25 @@ void main() {
 
     expect(find.text('More display options'), findsOneWidget);
     expect(_tint(tester, 'Clock'), AppTokens.dark.accentSoft);
+    await tester.pump(const Duration(seconds: 2));
+    await teardownFixture(tester, fixture.container, fixture.db);
+  });
+
+  testWidgets('a result for a folded row opens its fold', (tester) async {
+    final fixture = await pumpSettingsAt(
+      tester,
+      '/settings/space',
+      size: const Size(1400, 880),
+    );
+    await tester.enterText(_field, 'codec');
+    await tester.pump();
+    await tester.tap(_result('Codec'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 350));
+    }
+
+    expect(find.text('Maximum bitrate'), findsOneWidget);
+    expect(_tint(tester, 'Codec'), AppTokens.dark.accentSoft);
     await tester.pump(const Duration(seconds: 2));
     await teardownFixture(tester, fixture.container, fixture.db);
   });

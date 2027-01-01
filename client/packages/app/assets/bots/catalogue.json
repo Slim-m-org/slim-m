@@ -1,0 +1,372 @@
+{
+  "version": "0.32",
+  "bots": [
+    {
+      "id": "automod",
+      "name": "Automod",
+      "summary": "Deletes floods and unwanted links, and gives the sender a break.",
+      "next": "Type !automod rules to see what is on.",
+      "permissions": 78,
+      "settings": [
+        {
+          "name": "AUTOMOD_FLOOD_MESSAGES",
+          "label": "Messages in ten seconds that are too many",
+          "example": "6"
+        }
+      ]
+    },
+    {
+      "id": "canvas-board",
+      "name": "Canvas board",
+      "summary": "Keeps a to-do list as notes on a call's canvas.",
+      "next": "Type !board add and a task in that channel's chat.",
+      "permissions": 8198,
+      "settings": [
+        {
+          "name": "SLIMM_CHANNELS",
+          "label": "Voice channel with the board",
+          "channel": true
+        }
+      ]
+    },
+    {
+      "id": "casino",
+      "name": "Casino",
+      "summary": "Coin flips and blackjack with play chips.",
+      "next": "Type !daily in the channel for the first chips.",
+      "permissions": 6,
+      "settings": [
+        {
+          "name": "SLIMM_CHANNELS",
+          "label": "Channel to play in",
+          "channel": true
+        }
+      ]
+    },
+    {
+      "id": "cs2",
+      "name": "Counter-Strike 2",
+      "summary": "Says when members start Counter-Strike 2 and calls a group together.",
+      "next": "Type !cs2 link and your Steam profile address.",
+      "permissions": 6,
+      "settings": [
+        {
+          "name": "STEAM_API_KEY",
+          "label": "Steam Web API key",
+          "secret": true
+        },
+        {
+          "name": "CS2_CHANNEL",
+          "label": "Channel for announcements",
+          "channel": true
+        }
+      ]
+    },
+    {
+      "id": "deals",
+      "name": "Steam deals",
+      "summary": "Posts free Steam games and watches prices for members.",
+      "next": "Type !deals setup in the channel for the free games.",
+      "permissions": 6,
+      "settings": []
+    },
+    {
+      "id": "draw",
+      "name": "Draw",
+      "summary": "Draws what you ask for on the canvas of your call.",
+      "next": "Join a call and type !draw photo cat.",
+      "permissions": 9222,
+      "settings": []
+    },
+    {
+      "id": "events",
+      "name": "Events",
+      "summary": "Plans an evening, asks who is coming and reminds them.",
+      "next": "Type !event \"movie night\" fri 8pm in a channel.",
+      "permissions": 6,
+      "settings": [
+        {
+          "name": "EVENTS_TZ",
+          "label": "Time zone",
+          "example": "Europe/Berlin"
+        }
+      ]
+    },
+    {
+      "id": "feeds",
+      "name": "Feeds",
+      "summary": "Posts new items from feeds and YouTube channels.",
+      "next": "Type !feed add and an address in the channel.",
+      "permissions": 6,
+      "settings": []
+    },
+    {
+      "id": "game-status",
+      "name": "Game status",
+      "summary": "Shows whether your game servers are up and who plays.",
+      "next": "Type !gameserver add minecraft mc.example.com 25565 Survival, then !gameserver board.",
+      "permissions": 6,
+      "settings": []
+    },
+    {
+      "id": "github-releases",
+      "name": "GitHub releases",
+      "summary": "Posts each new release of a GitHub project.",
+      "next": "The next release appears in the channel.",
+      "permissions": 6,
+      "settings": [
+        {
+          "name": "SLIMM_CHANNELS",
+          "label": "Channel for releases",
+          "channel": true
+        },
+        {
+          "name": "GH_REPO",
+          "label": "GitHub project",
+          "example": "owner/name"
+        },
+        {
+          "name": "GH_TAG_PREFIXES",
+          "label": "How its release tags begin",
+          "example": "v"
+        }
+      ]
+    },
+    {
+      "id": "greeter",
+      "name": "Greeter",
+      "summary": "Welcomes new members in a channel you pick.",
+      "next": "Type !welcome here in the channel.",
+      "permissions": 6,
+      "settings": []
+    },
+    {
+      "id": "jellyfin",
+      "name": "Jellyfin",
+      "summary": "Plays films and shows from your Jellyfin in a call.",
+      "next": "Join a call and type !watch and a title.",
+      "permissions": 7174,
+      "settings": [
+        {
+          "name": "SLIMM_CHANNELS",
+          "label": "Channel for new films and commands",
+          "channel": true
+        },
+        {
+          "name": "JELLYFIN_URL",
+          "label": "Address of your Jellyfin, with https",
+          "example": "https://jellyfin.example.com",
+          "address": true
+        },
+        {
+          "name": "JELLYFIN_API_KEY",
+          "label": "Jellyfin API key",
+          "secret": true
+        }
+      ]
+    },
+    {
+      "id": "memories",
+      "name": "Memories",
+      "summary": "Quotes a message from this day in earlier months and years.",
+      "next": "Type !onthisday in a public channel.",
+      "permissions": 6,
+      "settings": []
+    },
+    {
+      "id": "modlog",
+      "name": "Moderation log",
+      "summary": "Writes down who was removed, timed out or given a role.",
+      "next": "The next moderation action appears in the channel.",
+      "permissions": 6,
+      "settings": [
+        {
+          "name": "SLIMM_CHANNELS",
+          "label": "Channel for the log",
+          "channel": true
+        }
+      ]
+    },
+    {
+      "id": "music",
+      "name": "Music",
+      "summary": "Plays radio streams and songs in a call.",
+      "next": "Join a call and type ~play and a link to a song.",
+      "permissions": 6150,
+      "settings": [
+        {
+          "name": "SLIMM_CHANNELS",
+          "label": "Channel for commands",
+          "channel": true
+        }
+      ]
+    },
+    {
+      "id": "pelican",
+      "name": "Pelican",
+      "summary": "Shows and restarts the game servers of your Pelican panel.",
+      "next": "Type !servers in a channel.",
+      "permissions": 6,
+      "settings": [
+        {
+          "name": "PELICAN_URL",
+          "label": "Address of your panel, with https",
+          "example": "https://panel.example.com",
+          "address": true
+        },
+        {
+          "name": "PELICAN_API_KEY",
+          "label": "Client API key of the panel",
+          "secret": true
+        }
+      ]
+    },
+    {
+      "id": "radarr",
+      "name": "Radarr",
+      "summary": "Announces new films from your Radarr and adds more.",
+      "next": "Type !radarr search and a title in the channel.",
+      "permissions": 6,
+      "settings": [
+        {
+          "name": "SLIMM_CHANNELS",
+          "label": "Channel for films and commands",
+          "channel": true
+        },
+        {
+          "name": "RADARR_URL",
+          "label": "Address of your Radarr",
+          "example": "https://radarr.example.com",
+          "address": true,
+          "allow_http": "RADARR_ALLOW_HTTP"
+        },
+        {
+          "name": "RADARR_API_KEY",
+          "label": "Radarr API key",
+          "secret": true
+        }
+      ]
+    },
+    {
+      "id": "reminders",
+      "name": "Reminders",
+      "summary": "Reminds you once or every week.",
+      "next": "Type !remind in 10m tea in the channel.",
+      "permissions": 6,
+      "settings": [
+        {
+          "name": "SLIMM_CHANNELS",
+          "label": "Channel for reminders",
+          "channel": true
+        }
+      ]
+    },
+    {
+      "id": "seerr",
+      "name": "Seerr",
+      "summary": "Lets members ask for films and shows from your Seerr.",
+      "next": "Type !request link, a member and their Seerr name.",
+      "permissions": 6,
+      "settings": [
+        {
+          "name": "SLIMM_CHANNELS",
+          "label": "Channel for requests",
+          "channel": true
+        },
+        {
+          "name": "SEERR_URL",
+          "label": "Address of your Seerr",
+          "example": "https://seerr.example.com",
+          "address": true,
+          "allow_http": "SEERR_ALLOW_HTTP"
+        },
+        {
+          "name": "SEERR_API_KEY",
+          "label": "Seerr API key",
+          "secret": true
+        }
+      ]
+    },
+    {
+      "id": "sonarr",
+      "name": "Sonarr",
+      "summary": "Announces new episodes from your Sonarr and adds shows.",
+      "next": "Type !sonarr search and a title in the channel.",
+      "permissions": 6,
+      "settings": [
+        {
+          "name": "SLIMM_CHANNELS",
+          "label": "Channel for shows and commands",
+          "channel": true
+        },
+        {
+          "name": "SONARR_URL",
+          "label": "Address of your Sonarr",
+          "example": "https://sonarr.example.com",
+          "address": true,
+          "allow_http": "SONARR_ALLOW_HTTP"
+        },
+        {
+          "name": "SONARR_API_KEY",
+          "label": "Sonarr API key",
+          "secret": true
+        }
+      ]
+    },
+    {
+      "id": "starboard",
+      "name": "Starboard",
+      "summary": "Reposts messages with many stars to a highlights channel.",
+      "next": "Three star reactions on a message make a highlight.",
+      "permissions": 1030,
+      "settings": [
+        {
+          "name": "SLIMM_CHANNELS",
+          "label": "Channel to watch",
+          "channel": true
+        },
+        {
+          "name": "STARBOARD_CHANNEL",
+          "label": "Highlights channel",
+          "channel": true
+        }
+      ]
+    },
+    {
+      "id": "tickets",
+      "name": "Tickets",
+      "summary": "Opens a private channel between a member and your staff.",
+      "next": "Move the Bots role above your staff role, then type !ticket panel.",
+      "permissions": 1590,
+      "settings": [
+        {
+          "name": "TICKETS_STAFF_ROLE",
+          "label": "Name of the staff role",
+          "example": "Support"
+        }
+      ]
+    },
+    {
+      "id": "warns",
+      "name": "Warns",
+      "summary": "Keeps a list of warnings and acts at a number you pick.",
+      "next": "Type !warnrule add 3 timeout 1h, then !warn and a member.",
+      "permissions": 70,
+      "settings": []
+    },
+    {
+      "id": "youtube",
+      "name": "YouTube",
+      "summary": "Watches YouTube together in a call.",
+      "next": "Join a call and type !yt and a link.",
+      "permissions": 2054,
+      "settings": [
+        {
+          "name": "SLIMM_CHANNELS",
+          "label": "Channel for commands",
+          "channel": true
+        }
+      ]
+    }
+  ]
+}

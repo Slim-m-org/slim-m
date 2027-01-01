@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Space settings: reports, invites, roles, channel permissions, who can
-/// join, and emoji, in the same nav-and-pane shape personal settings has
-/// ([SettingsPanesScaffold]) rather than a scroll of rows that each push a
-/// separate route. Reached only from the rail's Space menu, which hides
+/// Space settings, in the same nav-and-pane shape personal settings has
+/// ([SettingsPanesScaffold]); its list is `space_settings_section.dart`. Reached only from the rail's Space menu, which hides
 /// itself for a caller holding none of the gating bits.
 ///
 /// A caller holding none of them gets a stated reason rather than nothing.
@@ -13,12 +11,13 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_design_system/design_system.dart';
 
 import '../../channels/providers/channel_permissions.dart';
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart' show rolesProvider;
 import '../../../providers/effective_me.dart' show meProvider;
+import '../../../sync/providers/shown_sync_status.dart';
+import '../../../widgets/answer_wait.dart';
 import '../../../widgets/load_error_block.dart';
 import '../../../routing/routes.dart';
 import '../widgets/settings_notice.dart';
@@ -35,14 +34,22 @@ class SpaceSettingsScreen extends ConsumerWidget {
   const SpaceSettingsScreen({
     super.key,
     this.initialPaneId,
+    this.initialPageId,
     this.onPaneChanged,
+    this.onPageChanged,
   });
 
   /// See [SettingsPanesScaffold.initialPaneId].
   final String? initialPaneId;
 
+  /// See [SettingsPanesScaffold.initialPageId].
+  final String? initialPageId;
+
   /// See [SettingsPanesScaffold.onPaneChanged].
   final ValueChanged<String?>? onPaneChanged;
+
+  /// See [SettingsPanesScaffold.onPageChanged].
+  final void Function(String paneId, String? pageId)? onPageChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -60,12 +67,14 @@ class SpaceSettingsScreen extends ConsumerWidget {
           backTooltip: _backTooltip,
           backFallback: Routes.channels,
           scrollable: false,
-          child: me.hasError && !me.isLoading
+          child: me.hasError && !me.isLoading && !ref.watch(saysOfflineProvider)
               ? LoadErrorBlock(
                   message: 'Could not load your permissions.',
                   onRetry: () => ref.invalidate(meProvider),
                 )
-              : const Center(child: AppSpinner(size: AppSpinnerSize.lg)),
+              : const AnswerWait(
+                  message: 'Space settings open when the server answers.',
+                ),
         );
       }
       return const SettingsScreenScaffold(
@@ -83,11 +92,14 @@ class SpaceSettingsScreen extends ConsumerWidget {
     return SettingsPanesScaffold(
       searchEntries: ref.watch(spaceSearchEntriesProvider),
       initialPaneId: initialPaneId,
+      initialPageId: initialPageId,
       onPaneChanged: onPaneChanged,
+      onPageChanged: onPageChanged,
+      returnsFromLink: true,
       title: _title,
       backTooltip: _backTooltip,
       backFallback: Routes.channels,
-      groups: spaceSettingsPaneGroups(context, ref),
+      groups: spaceSettingsPaneGroups(ref),
     );
   }
 }

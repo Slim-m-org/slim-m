@@ -371,6 +371,8 @@ mod tests {
             original: None,
             voice: None,
             transcript: None,
+            video: None,
+            gif: None,
         };
         let mut with_file = EphemeralMessage::clone(&message(2, 1));
         with_file.attachments = vec![file];

@@ -7,6 +7,7 @@ library;
 // ignore_for_file: invalid_use_of_internal_member
 
 import 'dart:async';
+import 'dart:math' show Random;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
@@ -26,11 +27,14 @@ import 'package:livekit_client/src/support/region_url_provider.dart'
 import 'package:livekit_client/src/types/internal.dart' as lk_internal;
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
+import 'call_return.dart';
+import 'call_seal.dart';
 import 'guarded_connectivity.dart';
 import 'owed_offer.dart';
 import 'publish_withdrawal.dart';
 import 'reach_return.dart';
 import 'readable_failure.dart';
+import 'sealed_codecs.dart';
 import 'signal_route.dart';
 import 'stereo_share_engine.dart';
 import 'stuck_offer.dart';
@@ -41,10 +45,19 @@ class CallEngine extends lk_engine.Engine {
     super.peerConnectionCreate,
     super.signalClient,
     super.connectOptions = const lk.ConnectOptions(),
+    this.seal,
+    CallReturn? comeback,
+    this.askLimit = const Duration(seconds: 10),
+    this.askPauses = const [
+      Duration(seconds: 1),
+      Duration(seconds: 2),
+      Duration(seconds: 4),
+      Duration(seconds: 7),
+    ],
     Duration stuckOfferGrace = kStuckOfferGrace,
     @visibleForTesting bool Function()? signalLive,
     HostReach reach = quietReach,
-  }) {
+  }) : comeback = comeback ?? CallReturn() {
     final live = signalLive ?? _signalLive;
     _stuckOffer = StuckOfferWatch(
       pendingOffer: () => pendingOffer(publisher?.pc),
@@ -59,7 +72,12 @@ class CallEngine extends lk_engine.Engine {
     );
     events.on<lk_events.EngineResumedEvent>((_) => _stuckOffer.watch());
     _reachReturn = ReachReturn(
-      () => attemptReconnect(lk_internal.ClientDisconnectReason.reconnectRetry),
+      () {
+        if (this.comeback.over) return;
+        unawaited(attemptReconnect(
+          lk_internal.ClientDisconnectReason.reconnectRetry,
+        ));
+      },
       reach: reach,
     );
     events
@@ -77,6 +95,23 @@ class CallEngine extends lk_engine.Engine {
       _reachReturn.cancel();
     });
   }
+
+  /// What encrypts this call's media; null in a call that is not encrypted.
+  final CallSeal? seal;
+
+  /// Ended by a hang-up, and asked before this engine joins the call again from the start.
+  final CallReturn comeback;
+
+  /// How long one question may take before it counts as unanswered.
+  final Duration askLimit;
+
+  /// The pauses between questions while the call still runs; the last one repeats.
+  final List<Duration> askPauses;
+
+  bool _restarting = false;
+
+  /// The answer of the attempt under way, so a region failover does not ask twice.
+  String? _answer;
 
   /// LiveKit lets a dial run on after a leave, and it landed as somebody who had hung up.
   void _endDial() {
@@ -155,13 +190,16 @@ class CallEngine extends lk_engine.Engine {
     });
     try {
       await Future.any([
-        super.connect(
-          url,
+        _dial(
           token,
-          connectOptions: connectOptions,
-          roomOptions: roomOptions,
-          fastConnectOptions: fastConnectOptions,
-          regionUrlProvider: regionUrlProvider,
+          (answer) => super.connect(
+            url,
+            answer,
+            connectOptions: connectOptions,
+            roomOptions: roomOptions,
+            fastConnectOptions: fastConnectOptions,
+            regionUrlProvider: regionUrlProvider,
+          ),
         ),
         left.future.then<void>((_) => throw const CallClosedWhileConnecting()),
       ]);
@@ -170,13 +208,106 @@ class CallEngine extends lk_engine.Engine {
     }
   }
 
+  /// livekit reconnects with the token it holds and the server never hears of it: somebody who
+  /// hung up, or took the call on another device, would walk back in. The SFU resumes by identity
+  /// alone, so even a resume can take the other device's connection.
+  ///
+  /// False once nothing may be dialled; throws while nobody can say and the media is gone too.
+  Future<bool> _mayReturn() async {
+    final ask = comeback.ask;
+    if (ask == null) return true;
+    final answer = _answer ??= await _answerTo(ask);
+    if (comeback.over || isClosed) return false;
+    if (answer == null) {
+      await _stayOut();
+      return false;
+    }
+    token = answer;
+    return true;
+  }
+
+  /// Media flows on without the signal socket, so a server that restarts costs nobody the call:
+  /// it is asked for as long as that lasts, and only then do livekit's own ten attempts count.
+  Future<String?> _answerTo(AskBeforeRestart ask) async {
+    for (var asked = 0;; asked++) {
+      try {
+        return await ask(token!).timeout(askLimit);
+      } on Object {
+        if (comeback.over || isClosed) return null;
+        if (!await _mediaFlows()) rethrow;
+      }
+      final pause = askPauses[asked.clamp(0, askPauses.length - 1)];
+      // Spread out, so a whole Space does not ask a server that just came back at once.
+      await Future<void>.delayed(pause * (1 + Random().nextDouble() / 4));
+      if (comeback.over || isClosed) return null;
+    }
+  }
+
+  Future<bool> _mediaFlows() async {
+    try {
+      return await primary?.pc.getConnectionState() ==
+          rtc.RTCPeerConnectionState.RTCPeerConnectionStateConnected;
+    } on Object catch (error, stack) {
+      AppLog.swallowed(
+        LogTag.voice,
+        'Read no connection state; the connection is likely closed',
+        error,
+        stack,
+      );
+      return false;
+    }
+  }
+
+  /// Ends the call here, which the room reports as a disconnect.
+  Future<void> _stayOut() async {
+    if (signalClient.connectionState == lk.ConnectionState.connected) {
+      await signalClient.sendLeave();
+    }
+    await signalClient.cleanUp();
+    await disconnect(reason: lk.DisconnectReason.disconnected);
+  }
+
+  /// A first connect dials the token it was given; a restart asks first.
+  Future<void> _dial(
+    String given,
+    Future<void> Function(String token) dial,
+  ) async {
+    if (!_restarting) return dial(given);
+    if (!await _mayReturn()) throw const CallClosedWhileConnecting();
+    await dial(token!);
+  }
+
+  @override
+  Future<void> restartConnection({String? regionUrl}) async {
+    if (comeback.over) return;
+    if (regionUrl == null) {
+      _answer = null;
+      // Asked before livekit takes down media that still flows.
+      if (await _mediaFlows() && !await _mayReturn()) return;
+    }
+    _restarting = true;
+    try {
+      await super.restartConnection(regionUrl: regionUrl);
+    } finally {
+      _restarting = false;
+    }
+  }
+
   /// A publish whose answer never comes may already be sending: its sender is
   /// taken off the publisher, so nothing leaves that no publication can mute.
   @override
   Future<lk_models.TrackInfo> addTrack(lk_rtc.AddTrackRequest req) async {
     markShareAudioStereo(req);
+    if (seal != null) {
+      req.encryption = lk_models.Encryption_Type.GCM;
+      refuseOpenCodecs([for (final codec in req.simulcastCodecs) codec.codec]);
+    }
     try {
-      return await super.addTrack(req);
+      final track = await super.addTrack(req);
+      if (seal != null) {
+        refuseOpenCodecs([for (final codec in track.codecs) codec.mimeType]);
+      }
+      return track;
     } catch (_) {
       await _withdraw(req.cid);
       rethrow;
@@ -210,12 +341,15 @@ class CallEngine extends lk_engine.Engine {
     lk_internal.ClientDisconnectReason reason, {
     lk_models.ReconnectReason? reconnectReason,
   }) async {
+    if (comeback.over) return;
     if (await pendingOffer(publisher?.pc) != null) {
       fullReconnectOnNext = true;
       throw lk.NegotiationError(
         'an offer was unanswered when the signal connection dropped',
       );
     }
+    _answer = null;
+    if (!await _mayReturn()) return;
     await _untilSignalLost(
       () => super.resumeConnection(reason, reconnectReason: reconnectReason),
     );

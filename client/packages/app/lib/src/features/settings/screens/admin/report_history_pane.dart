@@ -2,11 +2,8 @@
 /// The History tab beside the open-reports queue: `GET /reports/history`'s
 /// merged feed of resolved reports and `moderation_audit_log` entries -
 /// docs/decisions/0015-moderation-audit-log.md's audit trail, finally
-/// reachable from the app (MOD4). Requires MANAGE_MESSAGES, the same bit
-/// `reports_screen.dart`'s open queue already requires and enforces the same
-/// way: there is no separate client-side gate, so a non-holder reaching this
-/// pane by deep link sees the server's 403 rendered as an error rather than
-/// any moderation content.
+/// reachable from the app (MOD4). Requires MANAGE_MESSAGES or
+/// VIEW_MODERATION_HISTORY.
 ///
 /// A plain `ListView.separated`, matching the open queue's own idiom and
 /// never eager: the audit log grows without bound, and building every row up
@@ -20,10 +17,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../../permissions.dart';
+import '../../../../providers/admin_providers.dart' show myPermissionsProvider;
+import '../../../../routing/space_panes.dart';
 import '../../../members/providers/moderation_history_controller.dart';
 import '../../../members/providers/user_profiles.dart';
 import '../../widgets/settings_empty.dart';
+import '../../widgets/settings_link_row.dart';
 import '../../widgets/settings_section_header.dart';
+import '../../widgets/settings_sub_pages.dart';
 import 'paged_first_load.dart';
 import 'report_history_row.dart';
 import 'paged_load_more_row.dart';
@@ -44,6 +46,9 @@ class ReportHistoryPane extends ConsumerWidget {
 
     // Watched so a cleared or evicted profile re-runs the call below.
     ref.watch(batchProfilesControllerProvider);
+    final canReadAuditLog = ref
+        .watch(myPermissionsProvider)
+        .hasPermission(Perm.manageServer);
     // See this pane's own class doc for why this call sits here.
     resolveAuthorProfiles(ref, items.expand(_namedIds));
 
@@ -55,11 +60,14 @@ class ReportHistoryPane extends ConsumerWidget {
       ),
       errorMessage: 'Could not load the moderation history.',
       onRetry: controller.refresh,
+      fromTop: 0,
       data: (context, list) => ListView(
+        padding: EdgeInsets.only(
+          bottom: SettingsSubPages.bottomInsetOf(context),
+        ),
         children: [
           SettingsSectionCard(
-            title: 'History',
-            description: 'Closed reports and moderation actions, newest first.',
+            topGap: 0,
             children: [
               if (list.isEmpty)
                 const SettingsEmptyState(
@@ -80,6 +88,17 @@ class ReportHistoryPane extends ConsumerWidget {
               loading: history.loading,
               error: history.error,
               onTap: controller.loadMore,
+            ),
+          if (canReadAuditLog)
+            SettingsSectionCard(
+              children: [
+                SettingsLinkRow(
+                  icon: AppIcons.activityLog,
+                  title: 'Audit log',
+                  detail: 'What admins changed in this Space.',
+                  onTap: () => openSpacePane(context, SpacePane.auditLog),
+                ),
+              ],
             ),
         ],
       ),

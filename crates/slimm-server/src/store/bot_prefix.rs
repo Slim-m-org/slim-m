@@ -11,6 +11,7 @@ use crate::ids::UserId;
 
 use super::Store;
 use super::now_ms;
+use crate::arrange::Arrange as _;
 
 /// Why changing a bot's prefix failed.
 #[derive(Debug)]
@@ -143,7 +144,7 @@ async fn clashing_commands(
         .into_iter()
         .filter(|name| theirs.contains(&name.to_lowercase()))
         .collect();
-    clashes.sort();
+    clashes.arrange();
     Ok(clashes)
 }
 

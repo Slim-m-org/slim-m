@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! A bot's picture and banner set by somebody who manages the bot.
+//! A bot's picture, banner and call tile picture set by somebody who manages the bot.
 //! Same checks and limits as a person's own; the last upload wins, whoever made it.
 
 use axum::Router;
@@ -16,8 +16,8 @@ use super::messages::parse_uuid;
 use super::participant::Participant;
 use super::space_owner::turn_for;
 use super::user_avatars::{avatar_was_cleared, fitted_avatar, not_kept, show};
-use super::user_banners::{banner_was_cleared, fitted_banner};
 use super::users::{AVATAR_MAX_BYTES, UserDto, to_dto};
+use super::wide_pictures::WidePicture;
 use crate::ids::UserId;
 use crate::store::SessionContext;
 
@@ -30,6 +30,10 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/bots/{bot_id}/banner",
             post(upload_bot_banner).delete(delete_bot_banner),
+        )
+        .route(
+            "/bots/{bot_id}/call-tile-picture",
+            post(upload_bot_call_tile_picture).delete(delete_bot_call_tile_picture),
         )
         .layer(DefaultBodyLimit::max(AVATAR_MAX_BYTES as usize))
 }
@@ -53,7 +57,7 @@ const NO_BOT: ApiError = ApiError::NotFound("no such bot");
 #[derive(Clone, Copy)]
 enum Look {
     Avatar,
-    Banner,
+    Wide(WidePicture),
 }
 
 /// Judged once more in the turn, for reading and fitting the picture took a while. Until then
@@ -67,20 +71,20 @@ async fn set_look(
     let bot = managed_bot(state, caller.user_id, bot_id).await?;
     let picture = match look {
         Look::Avatar => fitted_avatar(body).await?,
-        Look::Banner => fitted_banner(body).await?,
+        Look::Wide(which) => which.fitted(body).await?,
     };
     let _guard = state.media.profile_guard().await;
     let account = bot.to_string();
     let picture = match look {
         Look::Avatar => state.media.hold_avatar(&account, picture).await,
-        Look::Banner => state.media.hold_user_banner(&account, picture).await,
+        Look::Wide(which) => which.hold(&state.media, &account, picture).await,
     };
     let picture = picture.map_err(not_kept)?;
     let (judge, mut turn) = turn_for(state, caller).await?;
     managed_bot(&judge, caller.user_id, bot_id).await?;
     let stamped = match look {
         Look::Avatar => judge.store.stamp_avatar(&mut turn, bot).await?,
-        Look::Banner => judge.store.stamp_banner(&mut turn, bot).await?,
+        Look::Wide(which) => which.stamp(&judge.store, &mut turn, bot).await?,
     };
     if !stamped {
         return Err(NO_BOT);
@@ -108,10 +112,10 @@ async fn clear_look(
             judge.store.clear_avatar_in(turn, bot).await?;
             avatar_was_cleared(state, bot, had_one).await;
         }
-        Look::Banner => {
-            let had_one = before.is_some_and(|user| user.banner_updated_at.is_some());
-            judge.store.clear_banner_in(turn, bot).await?;
-            banner_was_cleared(state, bot, had_one).await;
+        Look::Wide(which) => {
+            let had_one = before.is_some_and(|user| which.version_of(&user).is_some());
+            which.clear_in(&judge.store, turn, bot).await?;
+            which.was_cleared(state, bot, had_one).await;
         }
     }
     Ok(StatusCode::NO_CONTENT)
@@ -140,7 +144,13 @@ async fn upload_bot_banner(
     Path(bot_id): Path<String>,
     Bytes(body): Bytes,
 ) -> Result<Json<UserDto>, ApiError> {
-    set_look(&state, &ctx, &bot_id, (Look::Banner, &body)).await
+    set_look(
+        &state,
+        &ctx,
+        &bot_id,
+        (Look::Wide(WidePicture::Banner), &body),
+    )
+    .await
 }
 
 async fn delete_bot_banner(
@@ -148,5 +158,23 @@ async fn delete_bot_banner(
     State(state): State<AppState>,
     Path(bot_id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
-    clear_look(&state, &ctx, &bot_id, Look::Banner).await
+    clear_look(&state, &ctx, &bot_id, Look::Wide(WidePicture::Banner)).await
+}
+
+async fn upload_bot_call_tile_picture(
+    Participant(ctx): Participant<UPLOAD>,
+    State(state): State<AppState>,
+    Path(bot_id): Path<String>,
+    Bytes(body): Bytes,
+) -> Result<Json<UserDto>, ApiError> {
+    let look = Look::Wide(WidePicture::CallTile);
+    set_look(&state, &ctx, &bot_id, (look, &body)).await
+}
+
+async fn delete_bot_call_tile_picture(
+    Participant(ctx): Participant<PROFILE_EDIT>,
+    State(state): State<AppState>,
+    Path(bot_id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    clear_look(&state, &ctx, &bot_id, Look::Wide(WidePicture::CallTile)).await
 }

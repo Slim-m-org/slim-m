@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_app/src/features/settings/screens/admin/member_invites_section.dart';
+import 'package:slimm_app/src/features/settings/widgets/member_invites_row.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_toggle_row.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/server_info.dart';
@@ -68,7 +68,7 @@ void main() {
           container: container,
           child: MaterialApp(
             theme: buildTheme(Brightness.light, AppTokens.light),
-            home: const Scaffold(body: MemberInvitesSection()),
+            home: const Scaffold(body: MemberInvitesRow()),
           ),
         ),
       );
@@ -132,7 +132,7 @@ void main() {
         container: container,
         child: MaterialApp(
           theme: buildTheme(Brightness.light, AppTokens.light),
-          home: const Scaffold(body: MemberInvitesSection()),
+          home: const Scaffold(body: MemberInvitesRow()),
         ),
       ),
     );

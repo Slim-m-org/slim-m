@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO space_lists (user_id, sealed, proof_hash, revision, updated_at)\n             SELECT id, ?, ?, ?, ? FROM users WHERE id = ? AND deleted_at IS NULL\n             ON CONFLICT (user_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "3acadba228e1d17e3c72842711208dc0f50c6e071de6e384d26e17a3f7a1825c"
+}

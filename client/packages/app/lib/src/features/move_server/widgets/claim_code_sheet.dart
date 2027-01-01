@@ -11,6 +11,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../members/providers/avatar_subject.dart';
 import '../../../api_failure.dart';
+import '../../../format.dart';
 import '../../../widgets/labeled_field.dart';
 import '../../auth/widgets/reauth_sheet.dart';
 import '../../members/widgets/one_time_code_sheet.dart';
@@ -297,8 +298,8 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
       Text(
         '${countOf(claimed.messages, 'message', 'messages')} by '
         '${claimed.displayName} '
-        '${claimed.messages == 1 ? 'is' : 'are'} yours now. You sign in as before; '
-        'any nickname and roles from there came along.',
+        '${claimed.messages == 1 ? 'is' : 'are'} yours now. You sign in as before; any nickname and roles from '
+        'there were copied, and the picture if you had none.',
         style: words,
       ),
       if (claimed.heldBack.isNotEmpty) ...[

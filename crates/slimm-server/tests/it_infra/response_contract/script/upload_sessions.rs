@@ -79,4 +79,26 @@ pub(super) async fn upload_session_calls(c: &mut Contract, root: &str) {
         json!({"enabled": true, "metadata": "remove_all"}),
     )
     .await;
+    smaller_files(c, root).await;
+}
+
+async fn smaller_files(c: &mut Contract, root: &str) {
+    let page = "/space/storage/smaller";
+    let (check, start) = (format!("{page}/check"), format!("{page}/start"));
+    let scope = json!({"scope": "all"});
+    c.json("checkSmallerFiles", "POST", &check, root, scope)
+        .await;
+    // Starting is refused until the check is over.
+    let mut turn = json!(0);
+    for _ in 0..100 {
+        let said = c.get("getSmallerFiles", page, root).await;
+        turn = said["turn"].clone();
+        if said["state"] != "checking" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    let turn = json!({ "turn": turn });
+    c.json("startSmallerFiles", "POST", &start, root, turn)
+        .await;
 }

@@ -181,6 +181,9 @@ pub async fn run_voice_session_sweep_pass(store: &Store) {
         Ok(swept) => crate::sweeps::record_sweep_run(store, "voice_sessions", swept as i64).await,
         Err(err) => tracing::warn!(%err, "could not sweep old voice sessions"),
     }
+    if let Err(err) = store.sweep_call_choices().await {
+        tracing::warn!(%err, "could not sweep old call choices");
+    }
 }
 
 /// Runs the retention sweep in the background; see [`spawn_recorded_sweep`].

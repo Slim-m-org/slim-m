@@ -399,6 +399,9 @@ class DesktopWindowShell {
   /// Brings the window forward for a notification click or a second launch.
   Future<void> raise() => _raiser.raise();
 
+  /// Shows a hidden window for a link, where the system does not.
+  Future<void> raiseForLink() => _raiser.raiseForLink();
+
   /// Wires geometry persistence, close-to-tray/minimise and the tray icon, all
   /// of which need [container] for the running call's state.
   ///

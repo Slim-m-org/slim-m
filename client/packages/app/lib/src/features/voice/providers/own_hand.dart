@@ -168,6 +168,13 @@ class OwnHandController extends Notifier<OwnHand> {
     try {
       await ref.read(apiProvider).setHandRaised(channelId, raised: true);
     } catch (error, stack) {
+      // Everybody's hand went down for good while this device was away.
+      if (error case api.ForbiddenException(
+        code: api.ForbiddenException.raisedHandsOffCode,
+      )) {
+        _forget();
+        return;
+      }
       if (!isRetry) {
         _lost = Timer(
           kHandRetryAfter,

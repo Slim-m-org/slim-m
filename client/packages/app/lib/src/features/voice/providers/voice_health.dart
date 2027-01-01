@@ -25,13 +25,47 @@ class ListenableState<T> extends StateNotifier<T> {
   }
 }
 
-/// Identities whose audio is breaking up right now; empty while all is well.
+/// Whose trouble breaking-up audio is; null while all is well.
+final connectionCauseProvider =
+    StateNotifierProvider.autoDispose<
+      ListenableState<ConnectionCause?>,
+      ConnectionCause?
+    >(
+      (ref) => ListenableState(
+        ref.watch(voiceControllerProvider.notifier).health.cause,
+      ),
+    );
+
+/// Whether the marks blame nobody, because the cause cannot be told.
+final connectionUnclearProvider = Provider.autoDispose<bool>(
+  (ref) => ref.watch(connectionCauseProvider) == ConnectionCause.unclear,
+);
+
+/// People whose tile is marked: their own trouble, or a cause that cannot be told.
 final poorConnectionsProvider =
     StateNotifierProvider<ListenableState<Set<String>>, Set<String>>(
       (ref) => ListenableState(
         ref.watch(voiceControllerProvider.notifier).health.poorConnections,
       ),
     );
+
+/// Moves once per reading; see [VoiceHealth.sampled].
+final _sampledProvider =
+    StateNotifierProvider.autoDispose<ListenableState<int>, int>(
+      (ref) => ListenableState(
+        ref.watch(voiceControllerProvider.notifier).health.sampled,
+      ),
+    );
+
+/// What an open connection card says about one person; nothing else watches it.
+final connectionReadingProvider = Provider.autoDispose
+    .family<ConnectionReading, String>((ref, identity) {
+      ref.watch(_sampledProvider);
+      return ref
+          .watch(voiceControllerProvider.notifier)
+          .health
+          .readingFor(identity);
+    });
 
 /// Whether the call's media path is being rebuilt, as opposed to only its signalling.
 final voiceRestartingProvider =

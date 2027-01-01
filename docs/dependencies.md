@@ -109,7 +109,10 @@ It is on 2.x.
 
 The notification schedule (`docs/decisions/0033-notification-schedule.md`) needs a real IANA time zone database to evaluate a per-weekday window correctly across a daylight-saving transition; a fixed UTC offset, which is all quiet hours ever stored, is exactly the bug that decision replaces.
 
-Built with `default-features = false` plus `std`, `tzdb-bundle-always` and `serde`: `tzdb-bundle-always` compiles the whole IANA database into the binary, since the release image (`gcr.io/distroless/static-debian12`) ships no `/usr/share/zoneinfo` for a runtime `TZDIR` lookup to find.
+Built with `default-features = false` plus `std` and `serde`.
+The whole IANA database is in the binary, since the release image (`gcr.io/distroless/static-debian12`) ships no `/usr/share/zoneinfo` for a runtime `TZDIR` lookup to find.
+It comes from `jiff-tzdb`, a build dependency: `build.rs` deflates it from 202,414 to about 48,000 bytes and `src/time_zones.rs` reads a zone when it is first asked for.
+So ask `time_zones::time_zone` for a zone; jiff's own `TimeZone::get` knows none in the shipped image.
 `chrono-tz` was the obvious alternative and was rejected only because this project has no existing `chrono` dependency to piggyback on; see the decision record for the full comparison.
 
 ## image
@@ -143,6 +146,9 @@ An unusually image-heavy PDF near the cap may still hit the limit and go unsearc
 `main` dispatches that argument before any runtime exists, because a multi-threaded runtime plus jemalloc arenas map more address space than the limit allows.
 `libc` is already in the lockfile through tokio; `tokio`'s `process` feature spawns and kills the child.
 The same binary is used so the distroless image needs no second executable or shell.
+
+lopdf is a patched copy in `vendor/lopdf`, because the published one costs half a megabyte that no PDF needs.
+Its `README.md` says what differs and what to do when lopdf moves on.
 
 ## tikv-jemallocator
 
@@ -210,6 +216,46 @@ The migrations are read at every start and the rest only when first asked for.
 The migrations keep their text and therefore their checksums, which `db/migrations.rs` holds against `sqlx::migrate!` in a test.
 Measured 2026-12-28 on the static musl build: 37,386,176 to 36,882,624 bytes.
 The soundboard's clips are MP3 already and stay as they are.
+
+### The cuts of 2026-12-30
+
+The release after 0.176 would have been 38,017,280 bytes, over the 36 MiB, with the Discord sync still to come.
+Measured on the glibc build `server-ci` gates:
+
+| change | bytes less |
+|---|---|
+| lopdf's glyph names as a table and UTF-16 without `encoding_rs` (`vendor/lopdf`) | about 520,000 |
+| time zones deflated | about 150,000 |
+| `--icf=all`: the linker keeps one copy of functions that compiled to the same bytes | 258,048 |
+| no unwind tables for C code (`.cargo/config.toml`) | about 247,000 |
+| crates' source paths without the folder of the registry | about 65,000 |
+| one sort (`arrange.rs`) and one task harness (`blocking.rs`, `sleep/work.rs`) for each result | 782,208 |
+
+Together 38,017,280 to 36,006,144 bytes.
+
+`build.rs` of the server asks for `--icf=all`, because GNU ld, which the musl toolchains use by default, cannot fold.
+`--icf=safe` saves nothing: rustc does not mark the functions whose address is taken.
+With `all`, two functions may share an address, so do not tell functions apart by their pointers.
+A profiler's stack ends at a C function now; set `CFLAGS_x86_64-unknown-linux-gnu` to nothing to profile SQLite.
+
+Generic code is compiled again for every type and closure it is used with.
+Use `arrange_by` and `arrange_by_key` for a short list, `blocking::blocking` for work on a thread and `sleep::work::spawn` for a task, and the standard ones only where a list has many thousands of items.
+
+### The second cuts of 2026-12-30
+
+The joined work of the next release took the same glibc build to 38,197,504 bytes.
+
+| change | bytes less |
+|---|---|
+| `tracing` without its `log` records (`vendor/tracing`), measured on its own | 427,776 |
+| spawned futures boxed (`blocking::detached`, `blocking::boxed`), and the sorts and collected `BTreeMap`s that were left, measured together | 685,568 |
+
+Together 38,197,504 to 37,084,160 bytes, 664,576 under the budget.
+
+Tokio compiles its part of a task for every type of future it is handed, about 4 KB each.
+So use `blocking::detached` where `tokio::spawn` would do, and `blocking::boxed` for a future that goes into a `JoinSet`.
+Neither keeps a Space awake; work that must is still for `sleep::work::spawn`.
+Collecting pairs into a `BTreeMap` sorts a copy with the standard sort, so use `arrange::map_of` for a short one.
 
 ### SQLite without FTS3 and dbstat
 
@@ -474,9 +520,10 @@ The video renderer clears a stale track instead of keeping it, and follows track
 On Windows an unpicked microphone opens the communications default device, and playback stays on the console default.
 The audio session's ducking opt-out is what stops Windows turning every other app down during a call.
 On Linux it lets the portal's chooser offer windows beside monitors, never reuses an earlier choice, and says which kind was picked; on X11 it lists windows with a picture each and reports a minimized shared window as a pause.
+The share limiter holds back a frame with a side under 16 pixels, as it came or once fitted, because libwebrtc can round such a side to 0 and that ends the app on Windows and Linux alike; a minimized or hidden window sends a single pixel, from X11 and from the Windows capturer that asks the window to paint.
 It is an override rather than a dependency of `slimm_rtc` because `livekit_client` requires `flutter_webrtc` from pub.dev, and pub refuses two sources for one package.
 An override also ignores the version `livekit_client` asks for; 2.13.2 names `1.6.3`, while the fork is based on `1.6.2+hotfix.4` since 0078.
-On Android the newest WebRTC build that any plugin names wins, so 150.7871.04 from `livekit_client` 2.13.2 is the one in the app; iPhone and Mac use the build the fork names.
+On Android the newest WebRTC build that any plugin names wins: 150.7871.10 from the fork, above the 150.7871.04 that `livekit_client` 2.13.2 names. iPhone and Mac use the build the fork names, 150.7871.10 as well.
 `scripts/check-dart-licenses.py` reads the fork's LICENSE (MIT) from the pub cache's checkout, so it is classified like a hosted package.
 Rebase steps are in `docs/research/linux-wayland-share-switch-2026-09-29/README.md`.
 

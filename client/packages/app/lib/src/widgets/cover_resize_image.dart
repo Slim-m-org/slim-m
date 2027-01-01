@@ -11,6 +11,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../providers/bounded_image_decode.dart';
+import '../providers/held_picture.dart';
+
 /// The decode size that makes the shorter side of a [width] x [height] picture
 /// [edge] pixels, or null to keep its own size when that is already smaller.
 ui.TargetImageSize? coverTargetSize(int width, int height, int edge) =>
@@ -32,9 +35,32 @@ ui.TargetImageSize? coverBoxSize(
   );
 }
 
+/// Where the picture cache keeps a [CoverResizeImage], without its file.
+@immutable
+class CoverResizeKey {
+  const CoverResizeKey._(this.picture, this.width, this.height, this.still);
+
+  final PictureKey picture;
+  final int width;
+  final int height;
+  final bool still;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CoverResizeKey &&
+      other.picture == picture &&
+      other.width == width &&
+      other.height == height &&
+      other.still == still;
+
+  @override
+  int get hashCode => Object.hash(picture, width, height, still);
+}
+
 /// [source] decoded to just cover a box, never upscaled.
 @immutable
-class CoverResizeImage extends ImageProvider<CoverResizeImage> {
+class CoverResizeImage extends ImageProvider<CoverResizeKey>
+    with ResumedPicture {
   /// Covers a square of [edge] pixels.
   const CoverResizeImage(this.source, {required int edge})
     : width = edge,
@@ -49,7 +75,7 @@ class CoverResizeImage extends ImageProvider<CoverResizeImage> {
     this.still = false,
   });
 
-  final MemoryImage source;
+  final BoundedMemoryImage source;
   final int width;
   final int height;
 
@@ -57,12 +83,12 @@ class CoverResizeImage extends ImageProvider<CoverResizeImage> {
   final bool still;
 
   @override
-  Future<CoverResizeImage> obtainKey(ImageConfiguration configuration) =>
-      SynchronousFuture<CoverResizeImage>(this);
+  Future<CoverResizeKey> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(CoverResizeKey._(source.key, width, height, still));
 
   @override
   ImageStreamCompleter loadImage(
-    CoverResizeImage key,
+    CoverResizeKey key,
     ImageDecoderCallback decode,
   ) {
     Future<ui.Codec> resized(
@@ -78,7 +104,9 @@ class CoverResizeImage extends ImageProvider<CoverResizeImage> {
       return still ? _FirstFrame(codec) : codec;
     }
 
-    return source.loadImage(source, resized);
+    final completer = source.loadImage(key.picture, resized);
+    if (completer is PictureCompleter) completer.cacheKey = key;
+    return completer;
   }
 
   @override

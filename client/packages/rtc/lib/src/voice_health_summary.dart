@@ -179,11 +179,13 @@ String _echoParts(double? loss, double? enhancement) => [
 String? minuteLine(
   List<NamedWindow> windows, {
   List<QuietPerson> quiet = const [],
+  List<String> causes = const [],
 }) {
   if (windows.isEmpty && quiet.isEmpty) return null;
   final parts = [
     for (final w in windows) _windowPart(w),
     for (final q in quiet) '${q.name}: no audio (${q.reason})',
+    ...causes,
   ];
   return '$kHealthMinutePrefix | ${parts.join(' | ')}';
 }

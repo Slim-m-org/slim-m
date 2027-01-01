@@ -4,6 +4,7 @@
 
 use uuid::Uuid;
 
+use crate::hub::Event;
 use crate::push::AdminAlertPush;
 use crate::state::AppState;
 use crate::store::discord_import::{ImportState, Origin, Phase};
@@ -42,8 +43,15 @@ fn words(
     Some(AdminAlertPush { title, body })
 }
 
-/// By itself, because whoever notices that a copy stopped is often stopped along with it.
+/// An open app of the owner looks at the copy again, and so may the host; nobody else hears of it.
+pub(super) fn open_apps(state: &AppState) {
+    state.discord_imports.ask_host_again();
+    state.hub.publish(Event::ImportChanged);
+}
+
+/// The open apps, and by a push whoever is not looking. By itself, because whoever notices that a copy stopped is often stopped along with it.
 pub(super) fn owner(state: &AppState, id: Uuid) {
+    open_apps(state);
     let state = state.clone();
     crate::sleep::work::spawn("pushes", async move {
         if let Err(err) = tell(&state, id).await {

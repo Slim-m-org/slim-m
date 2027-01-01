@@ -13,7 +13,7 @@ Map<String, Object?> _import({String state = 'waiting'}) => {
       'id': 'i1',
       'state': state,
       'phase': 'agreement',
-      'bot_name': 'Move to slim-m',
+      'bot_name': 'Mover',
       'space': 'https://space.example',
       'code': 'ABCD-EFGH',
       'code_seconds_left': 900,
@@ -47,6 +47,18 @@ Map<String, Object?> _import({String state = 'waiting'}) => {
     };
 
 void main() {
+  test('the live word of a copy carries nothing', () {
+    final event =
+        ServerEvent.parse(jsonEncode({'type': 'discord_import.changed'}));
+    expect(event, isA<DiscordImportChanged>());
+  });
+
+  test('an older server does not say whose bot it is', () {
+    expect(DiscordImport.fromJson(_import()).botOfHost, isFalse);
+    final hosted = DiscordImport.fromJson({..._import(), 'bot_of_host': true});
+    expect(hosted.botOfHost, isTrue);
+  });
+
   test('beginning sends the token once and reads the code', () async {
     final api = testApi((request) async {
       expect((request.method, request.url.path), ('POST', '/discord-import'));
@@ -78,6 +90,35 @@ void main() {
           http.Response(jsonEncode({'names_shown': true, 'import': null}), 200),
     );
     expect((await api.getDiscordImport()).import, isNull);
+  });
+
+  test('a host says how its move stands, in words that may be new', () async {
+    Future<DiscordImportOverview> read(Object? move) => testApi(
+          (_) async => http.Response(
+            jsonEncode(
+                {'names_shown': true, 'import': null, 'host_move': move}),
+            200,
+          ),
+        ).getDiscordImport();
+    expect((await read(null)).hostMove, isNull);
+    final move = {
+      'state': 'paused',
+      'server': 'Harbour',
+      'page': 'https://host.example/space/1/discord',
+      'percent': 41,
+      'trouble': 'bot_gone',
+      'bot_left_at': 7,
+      'bot_name': 'Pilot',
+    };
+    final said = (await read(move)).hostMove!;
+    expect(said.state, DiscordHostMoveState.paused);
+    expect(said.trouble, DiscordHostMove.botGone);
+    expect(
+      (said.server, said.page, said.percent, said.botLeftAt, said.botName),
+      ('Harbour', move['page'], 41, 7, 'Pilot'),
+    );
+    final later = (await read({...move, 'state': 'sailing'})).hostMove!;
+    expect(later.state, DiscordHostMoveState.unknown);
   });
 
   test('what waits for an administrator and what a removal left is read',

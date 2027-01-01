@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The Space analytics screen: the toggle's two shapes (a full explanation
-/// off, a collapsed row on), the off-state ghost preview, and that the
-/// headline numbers are visible text rather than only pixels in a chart.
+/// The Space analytics screen: the switch, which says what it counts on and
+/// off alike, the off-state ghost preview, and that the headline numbers are
+/// visible text rather than only pixels in a chart.
 ///
 /// Retention, the canvas object cap and the screen-share resolution ceiling
 /// used to live on this same screen and so used to be exercised here; they
@@ -23,11 +23,11 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/analytics_ghost.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/analytics_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/analytics_toggle.dart';
 import 'package:slimm_app/src/widgets/analytics_bar_chart.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
+
+import '../../support/space_screens.dart';
 
 const _tokens = api.TokenPair(
   userId: 'admin',
@@ -102,8 +102,8 @@ void main() {
       await tester.pumpWidget(_app(container));
       await tester.pumpAndSettle();
 
-      expect(find.text('Record Space analytics'), findsOneWidget);
-      expect(find.text(analyticsToggleDescription), findsOneWidget);
+      expect(find.text('Record analytics'), findsOneWidget);
+      expect(find.textContaining('never per-member activity'), findsOneWidget);
       expect(find.byType(AnalyticsGhostPreview), findsOneWidget);
       expect(find.textContaining('Total messages'), findsNothing);
       expect(find.byType(AnalyticsBarChart), findsNothing);
@@ -141,42 +141,10 @@ void main() {
       {'enabled': true},
     ]);
     expect(find.byType(AnalyticsGhostPreview), findsNothing);
-    expect(find.text('Space analytics is on'), findsOneWidget);
+    expect(find.text('Record analytics'), findsOneWidget);
+    expect(find.textContaining('never per-member activity'), findsOneWidget);
     expect(find.text('42'), findsOneWidget);
   });
-
-  testWidgets(
-    'enabled collapses the toggle to a single row, with the explanation '
-    'reachable but closed by default',
-    (tester) async {
-      final client = MockClient((request) async {
-        return http.Response(
-          jsonEncode(_enabledBody),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
-      });
-      final container = _containerFor(client);
-      addTearDown(container.dispose);
-
-      await tester.pumpWidget(_app(container));
-      await tester.pumpAndSettle();
-
-      // Collapsed: the label shows, the paragraph does not.
-      expect(find.text('Space analytics is on'), findsOneWidget);
-      expect(find.text(analyticsToggleDescription), findsNothing);
-
-      // The info button reveals it in place.
-      await tester.tap(find.byTooltip('What this records'));
-      await tester.pumpAndSettle();
-      expect(find.text(analyticsToggleDescription), findsOneWidget);
-
-      // And hides it again on a second tap.
-      await tester.tap(find.byTooltip('Hide what this records'));
-      await tester.pumpAndSettle();
-      expect(find.text(analyticsToggleDescription), findsNothing);
-    },
-  );
 
   testWidgets(
     'the toggle flips the instant it is tapped, ahead of the server',
@@ -336,74 +304,6 @@ void main() {
       expect(find.text('Could not load analytics.'), findsOneWidget);
       // The stats already on screen stay there rather than being replaced.
       expect(find.text('42'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'member_storage renders as a sibling section naming a real member, '
-    'never inside the aggregate stats',
-    (tester) async {
-      final client = MockClient((request) async {
-        if (request.url.path == '/users') {
-          return http.Response(
-            jsonEncode([
-              {
-                'id': 'nia',
-                'username': 'nia',
-                'display_name': 'Nia',
-                'created_at': 0,
-                'role_ids': <String>[],
-                'roles': <String>[],
-              },
-            ]),
-            200,
-            headers: {'content-type': 'application/json'},
-          );
-        }
-        return http.Response(
-          jsonEncode({
-            ..._enabledBody,
-            'member_storage': [
-              {'user_id': 'nia', 'attachment_bytes': 5000},
-            ],
-          }),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
-      });
-      final container = _containerFor(client);
-      addTearDown(container.dispose);
-
-      await tester.pumpWidget(_app(container));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Attachment storage by member'), findsOneWidget);
-      expect(find.text('Nia'), findsOneWidget);
-      expect(find.text('4.9 KB'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'no attachment uploader shows the empty notice, not a blank card',
-    (tester) async {
-      final client = MockClient((request) async {
-        return http.Response(
-          jsonEncode(_enabledBody),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
-      });
-      final container = _containerFor(client);
-      addTearDown(container.dispose);
-
-      await tester.pumpWidget(_app(container));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Attachment storage by member'), findsOneWidget);
-      expect(
-        find.text('Nobody has uploaded an attachment yet.'),
-        findsOneWidget,
-      );
     },
   );
 }

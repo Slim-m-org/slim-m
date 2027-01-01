@@ -57,6 +57,7 @@ class SpaceSettings {
     this.newAccountLimitSeconds,
     this.newAccountLimitAutomatic = false,
     this.soundboardEnabled = true,
+    this.raisedHandsEnabled = true,
     this.linkPreviewsAllowed = true,
   });
 
@@ -137,6 +138,9 @@ class SpaceSettings {
   /// Whether anybody can play clips into a call; the clips stay either way.
   final bool soundboardEnabled;
 
+  /// Whether hands can be raised in calls; on where the server is older than the switch.
+  final bool raisedHandsEnabled;
+
   /// False when whoever runs the server has not allowed link previews.
   final bool linkPreviewsAllowed;
 
@@ -185,6 +189,7 @@ class SpaceSettings {
         newAccountLimitAutomatic:
             json['new_account_limit_automatic'] as bool? ?? false,
         soundboardEnabled: json['soundboard_enabled'] as bool? ?? true,
+        raisedHandsEnabled: json['raised_hands_enabled'] as bool? ?? true,
         linkPreviewsAllowed: json['link_previews_allowed'] as bool? ?? true,
       );
 }
@@ -215,6 +220,7 @@ class SpaceSettingsUpdate {
     this.newAccountLimitSeconds,
     this.newAccountLimitAutomatic = false,
     this.soundboardEnabled,
+    this.raisedHandsEnabled,
   });
 
   final String? name;
@@ -243,4 +249,5 @@ class SpaceSettingsUpdate {
   /// Sends null for the limit, which goes back to following who may join.
   final bool newAccountLimitAutomatic;
   final bool? soundboardEnabled;
+  final bool? raisedHandsEnabled;
 }

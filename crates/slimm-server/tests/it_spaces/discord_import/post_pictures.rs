@@ -8,6 +8,7 @@ use serde_json::Value;
 use slimm_fake_discord::Spec;
 use slimm_server::discord::import::Options;
 use slimm_server::http::link_preview::LinkPreviews;
+use slimm_server::hub::Event;
 use slimm_server::profile_sweep::collect_profile_files;
 use uuid::Uuid;
 
@@ -93,6 +94,33 @@ async fn each_picture_is_kept_once_and_shown_without_discord() {
         (side.count(KEPT).await, files(&side).await as i64),
         (kept, kept)
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn open_apps_are_told_of_pictures_that_only_posts_have() {
+    let mut side = copied("import-post-pictures-told").await;
+    // News of the first copy would put off that of the next one.
+    side.restarted().await;
+    // As if one had not come yet, while everybody else is here with a face.
+    let (_, id) = shown_with_one(&side).await;
+    for sql in [
+        "UPDATE webhook_message_pictures SET url =
+            (SELECT address FROM discord_post_pictures WHERE name = url) WHERE message_id = ?1",
+        "DELETE FROM discord_post_pictures WHERE address =
+            (SELECT url FROM webhook_message_pictures WHERE message_id = ?1)",
+    ] {
+        let done = sqlx::query(sql).bind(id).execute(&side.pool).await;
+        assert_eq!(done.unwrap().rows_affected(), 1, "{sql}");
+    }
+    let kept = side.count(KEPT).await;
+    let mut heard = side.state.hub.subscribe();
+    side.copy(Options::default()).await;
+    assert_eq!(side.count(KEPT).await, kept + 1);
+    let mut is_told = false;
+    while let Ok(event) = heard.try_recv() {
+        is_told |= matches!(event, Event::ImportedPeopleChanged);
+    }
+    assert!(is_told, "open channels go on showing posts without it");
 }
 
 #[tokio::test(flavor = "multi_thread")]

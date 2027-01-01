@@ -122,7 +122,8 @@ pub(super) fn own_executable() -> io::Result<PathBuf> {
 fn limit_of(status: std::process::ExitStatus) -> Limit {
     use std::os::unix::process::ExitStatusExt;
     match status.signal() {
-        Some(libc::SIGABRT | libc::SIGXCPU | libc::SIGKILL) => Limit::Resources,
+        // A stack that has no memory left to grow into ends in a segmentation fault.
+        Some(libc::SIGABRT | libc::SIGSEGV | libc::SIGXCPU | libc::SIGKILL) => Limit::Resources,
         _ => Limit::Failed,
     }
 }

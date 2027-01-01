@@ -10,7 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_app/src/features/settings/screens/admin/link_previews_section.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/link_previews_row.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -130,15 +130,13 @@ void main() {
         child: MaterialApp(
           theme: buildTheme(Brightness.dark, AppTokens.dark),
           home: const Scaffold(
-            body: SingleChildScrollView(child: LinkPreviewsSection()),
+            body: SingleChildScrollView(child: LinkPreviewsRow()),
           ),
         ),
       ),
     );
     await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(
-      find.bySemanticsLabel('Preview links for the whole Space'),
-    );
+    await tester.tap(find.bySemanticsLabel('Link previews').last);
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 500));
     expect(

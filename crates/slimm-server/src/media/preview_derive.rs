@@ -15,6 +15,7 @@ use super::image_header::{
 };
 use super::preview::BUCKETS;
 use super::preview_scale::fit;
+use crate::arrange::Arrange as _;
 
 /// Pictures with more pixels are served as the original instead of decoded in full.
 const MAX_SOURCE_PIXELS: u64 = 40_000_000;
@@ -129,7 +130,7 @@ pub(super) fn plan(variant: Variant, probe: &[u8], len: u64) -> Option<Plan> {
 /// The start of `original`, as much as is needed to plan its decode, and its length.
 async fn read_probe(original: &BlobRef) -> Option<(Vec<u8>, u64)> {
     let original = original.clone();
-    tokio::task::spawn_blocking(move || {
+    crate::blocking::blocking(move || {
         let mut file = original.open_sync().ok()?;
         let len = file.len();
         let mut probe = vec![0u8; HEADER_PROBE_BYTES.min(usize::try_from(len).ok()?)];
@@ -254,7 +255,7 @@ fn render_buckets(
 ) -> Vec<Option<Vec<u8>>> {
     let mut derived = vec![None; buckets.len()];
     let mut order: Vec<usize> = (0..buckets.len()).collect();
-    order.sort_by_key(|index| std::cmp::Reverse(buckets[*index]));
+    order.arrange_by_key(|index| std::cmp::Reverse(buckets[*index]));
     let mut previous: Option<DynamicImage> = None;
     for index in order {
         if !wanted(buckets[index]) {
@@ -263,7 +264,8 @@ fn render_buckets(
         let fitted = fit(previous.as_ref().unwrap_or(full), buckets[index]);
         let mut upright = fitted.clone();
         upright.apply_orientation(orientation);
-        derived[index] = encode(&upright, lossless).filter(|encoded| accept(encoded.len() as u64));
+        derived[index] =
+            encode(&upright, lossless, JPEG_QUALITY).filter(|encoded| accept(encoded.len() as u64));
         previous = Some(fitted);
     }
     derived
@@ -298,13 +300,13 @@ pub(super) fn decode(bytes: &[u8]) -> Option<(DynamicImage, Orientation)> {
 
 /// Photographs go to JPEG; a picture with real transparency, or a PNG that
 /// might be flat graphics, is also tried as lossless WebP and the smaller wins.
-fn encode(img: &DynamicImage, try_lossless: bool) -> Option<Vec<u8>> {
+pub(super) fn encode(img: &DynamicImage, try_lossless: bool, quality: u8) -> Option<Vec<u8>> {
     let rgba = img.to_rgba8();
     let transparent = rgba.pixels().any(|p| p.0[3] < 255);
     let jpeg = (!transparent).then(|| {
         let mut out = Vec::new();
         let rgb = img.to_rgb8();
-        JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY)
+        JpegEncoder::new_with_quality(&mut out, quality)
             .encode(
                 rgb.as_raw(),
                 rgb.width(),

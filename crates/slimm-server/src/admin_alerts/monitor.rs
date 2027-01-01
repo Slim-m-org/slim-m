@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use super::backup_status::BackupReport;
-use super::watch::{self, LivekitWatch};
+use super::watch::{self, LivekitWatch, SweepStanding};
 use super::{AlertKind, Notifier};
 use crate::http::FAILURE_LIMIT;
 use crate::push::PushSender;
@@ -188,12 +188,16 @@ impl Monitor {
             return;
         };
         let recorded = crate::sleep::excuse_the_sleep(recorded);
-        let failing = watch::failing_sweeps(&RECORDED_SWEEPS, &recorded, now, uptime);
-        for (name, _) in RECORDED_SWEEPS {
-            let problem = failing
-                .iter()
-                .any(|f| f == name)
-                .then(|| format!("The {name} sweep has not completed in several scheduled runs."));
+        for (name, interval) in RECORDED_SWEEPS {
+            let last = recorded.iter().find(|sweep| sweep.name == name);
+            let last = last.map(|sweep| sweep.last_run_at);
+            let problem = match watch::sweep_standing(interval, last, now, uptime) {
+                SweepStanding::Waiting => continue,
+                SweepStanding::Fine => None,
+                SweepStanding::Failing => {
+                    Some(format!("The {name} sweep has not completed on schedule."))
+                }
+            };
             self.settle(AlertKind::SweepFailing, name, problem).await;
         }
     }
@@ -316,7 +320,7 @@ fn is_look_due(connections: usize, ticks: u64) -> bool {
 pub fn spawn_monitor(state: AppState, settings: MonitorSettings) {
     let started = Instant::now();
     let mut monitor = Monitor::new(&state, settings);
-    tokio::spawn(async move {
+    crate::blocking::detached(async move {
         let mut ticker = tokio::time::interval(TICK);
         ticker.tick().await;
         let mut ticks = 0_u64;

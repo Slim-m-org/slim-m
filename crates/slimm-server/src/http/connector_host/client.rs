@@ -289,7 +289,7 @@ impl SupervisorClient {
         let (mut sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
             .await
             .map_err(|e| down("supervisor handshake failed", &e))?;
-        tokio::spawn(conn);
+        crate::blocking::detached(conn);
         let request = hyper::Request::builder()
             .method(method)
             .uri(path)

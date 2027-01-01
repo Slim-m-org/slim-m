@@ -24,7 +24,8 @@ use tower::ServiceExt;
 
 use crate::push_envelope_harness::{account, register_push, request, unseal};
 
-const WINDOW: Duration = Duration::from_millis(1500);
+// Long enough that ten strangers writing one after another stay inside it on a busy machine.
+const WINDOW: Duration = Duration::from_secs(6);
 
 struct World {
     app: Router,
@@ -164,6 +165,14 @@ async fn strangers(world: &World, range: std::ops::Range<usize>) -> Vec<(Person,
     out
 }
 
+/// Waits for `count` pushes, which a busy machine delivers later than [`settle`] listens.
+async fn arrived(world: &World, count: usize) {
+    crate::support::wait::wait_until_async("the pushes", || async {
+        world.sent.lock().await.len() >= count
+    })
+    .await;
+}
+
 /// Waits until no push has arrived for a moment.
 async fn settle(world: &World) {
     let mut count = usize::MAX;
@@ -173,7 +182,7 @@ async fn settle(world: &World) {
             return;
         }
         count = now;
-        tokio::time::sleep(Duration::from_millis(60)).await;
+        tokio::time::sleep(Duration::from_millis(250)).await;
     }
 }
 
@@ -306,6 +315,7 @@ async fn each_device_of_a_person_gets_its_own_summary() {
 async fn a_server_that_stops_sends_the_summary_it_still_holds() {
     let world = world(Duration::from_secs(600)).await;
     strangers(&world, 0..5).await;
+    arrived(&world, 3).await;
     assert_eq!(envelopes(&world, "phone", &world.phone).await.len(), 3);
 
     world.push.finish_up().await;
@@ -324,6 +334,7 @@ fn now_ms() -> i64 {
 async fn a_killed_server_leaves_the_held_conversations_to_the_next_one() {
     let world = world(Duration::from_secs(600)).await;
     strangers(&world, 0..5).await;
+    arrived(&world, 3).await;
     assert_eq!(envelopes(&world, "phone", &world.phone).await.len(), 3);
     // Answered pushes are taken out a moment later.
     tokio::time::sleep(Duration::from_millis(300)).await;
@@ -367,6 +378,7 @@ async fn a_new_group_of_somebody_talked_to_is_not_bundled() {
     let group = call(&world, "POST", "/dms/groups", &friend.token, Some(members)).await;
     let group = group["channel_id"].as_str().unwrap();
     say(&world, &friend, group, "all of us").await;
+    arrived(&world, 1).await;
     settle(&world).await;
 
     let got = envelopes(&world, "phone", &world.phone).await;

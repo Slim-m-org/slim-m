@@ -5,8 +5,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/joining_screen.dart';
-import 'package:slimm_app/src/features/settings/widgets/join_policy_row.dart';
-import 'package:slimm_app/src/features/settings/widgets/trial_accounts_row.dart';
+import 'package:slimm_app/src/features/settings/widgets/settings_toggle_row.dart';
 import 'package:slimm_app/src/permissions.dart';
 
 import '../../support/join_server.dart';
@@ -25,8 +24,13 @@ void main() {
       ),
       size: const Size(900, 1800),
     );
-    final above = find.widgetWithText(JoinPolicyRow, 'Who can join');
-    final below = find.widgetWithText(TrialAccountsRow, 'Trial accounts');
+    await tester.tap(find.text('More checks'));
+    await settleJoin(tester);
+    Finder row(String label) => find.byWidgetPredicate(
+      (w) => w is SettingsToggleRow && w.label == label,
+    );
+    final above = row('Require an email address');
+    final below = row('Trial accounts');
     // One divider between the two, not one for each side of a row that is not there.
     expect(
       tester.getRect(below).top - tester.getRect(above).bottom,

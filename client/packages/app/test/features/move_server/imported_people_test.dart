@@ -118,7 +118,8 @@ Widget Function(BuildContext context) _cardOf(api.UserProfile profile) =>
 void main() {
   testWidgets('the card offers no message, call or moderation', (tester) async {
     await _pump(tester, _card, permissions: Perm.all);
-    expect(find.text('FROM DISCORD'), findsOneWidget);
+    expect(find.bySemanticsLabel('Copied from Discord'), findsOneWidget);
+    expect(find.text('FROM DISCORD'), findsNothing);
     expect(find.textContaining('has not joined yet'), findsOneWidget);
     expect(find.text('Report user'), findsOneWidget);
     expect(find.text('Block'), findsOneWidget);
@@ -314,6 +315,7 @@ void main() {
     expect(requests.last.$2, {'code': 'ab'});
     expect(find.text('Your old messages are back'), findsOneWidget);
     expect(find.textContaining('You sign in as before'), findsOneWidget);
+    expect(find.textContaining('picture if you had none'), findsOneWidget);
     expect(find.textContaining('1,204 messages'), findsOneWidget);
     expect(find.textContaining('Helpers'), findsOneWidget);
   });

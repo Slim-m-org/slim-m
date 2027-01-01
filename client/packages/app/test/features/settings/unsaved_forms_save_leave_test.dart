@@ -25,11 +25,10 @@ void main() {
 
   for (final (pane, field, text, save) in [
     ('customize', 'Space name', 'Hearth Home', 'Save changes'),
-    ('customize', 'Welcome message', 'Hello there', 'Save'),
-    ('joining', 'Rules', 'No shouting.', 'Save'),
-    ('space-voice', 'Wake phrase', 'hey there hearth', 'Save phrase'),
-    ('retention', 'File types to compress', 'jpg, tiff', 'Save types'),
-    ('emoji', 'Custom emoji limit', '40', 'Save limit'),
+    ('welcome', 'Welcome message', 'Hello there', 'Save changes'),
+    ('welcome', 'Rules', 'No shouting.', 'Save changes'),
+    ('retention', 'Photo formats', 'jpg, tiff', 'Save changes'),
+    ('emoji', 'Custom emoji limit', '40', 'Save changes'),
   ]) {
     final location = '${Routes.spaceSettings}?pane=$pane';
 
@@ -45,7 +44,7 @@ void main() {
     testWidgets('$field: no question once saved', (tester) async {
       await openForm(tester, location);
       await typeInto(tester, field, text);
-      await pressSave(tester, save);
+      await pressSave(tester, save, under: field);
       await press(tester, close);
       expect(find.text(discardQuestion), findsNothing);
       expect(find.text('app below'), findsOneWidget);
@@ -55,7 +54,7 @@ void main() {
       await openForm(tester, location);
       await typeInto(tester, field, text);
       holdWrites = Completer<void>();
-      await pressSave(tester, save);
+      await pressSave(tester, save, under: field);
       await press(tester, close);
       expect(find.text(discardQuestion), findsNothing);
       expect(find.text('app below'), findsOneWidget);
@@ -69,7 +68,7 @@ void main() {
       await openForm(tester, location);
       await typeInto(tester, field, text);
       refuseWrites = true;
-      await pressSave(tester, save);
+      await pressSave(tester, save, under: field);
       expect(find.text(text), findsWidgets);
       expect(
         find.byWidgetPredicate(
@@ -82,15 +81,13 @@ void main() {
     });
   }
 
-  testWidgets('Photo file types: still asks while another switch saves', (
+  testWidgets('Photo formats: still asks while another switch saves', (
     tester,
   ) async {
     await openForm(tester, '${Routes.spaceSettings}?pane=retention');
-    await typeInto(tester, 'File types to compress', 'jpg, tiff');
+    await typeInto(tester, 'Photo formats', 'jpg, tiff');
     holdWrites = Completer<void>();
-    final keep = find.bySemanticsLabel(
-      'Keep the original of compressed photos',
-    );
+    final keep = find.bySemanticsLabel('Keep originals');
     await tester.ensureVisible(keep);
     await press(tester, keep);
     await press(tester, close);
@@ -122,7 +119,7 @@ void main() {
   });
 
   testWidgets('Module access: no question while the save runs', (tester) async {
-    await openForm(tester, '${Routes.adminDock}/ladder');
+    await openForm(tester, Routes.adminDockModule('ladder'));
     final access = find.bySemanticsLabel('Remember data for ladder');
     await tester.ensureVisible(access);
     await press(tester, access);

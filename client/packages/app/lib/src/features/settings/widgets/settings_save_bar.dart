@@ -81,3 +81,47 @@ class SettingsSaveBar extends StatelessWidget {
     );
   }
 }
+
+/// A card whose edits wait for one save: the bar stands under it only while
+/// something changed, and a failed save stays there to read.
+class SettingsDraftColumn extends StatelessWidget {
+  const SettingsDraftColumn({
+    super.key,
+    required this.changeCount,
+    required this.saving,
+    required this.onDiscard,
+    required this.onSave,
+    required this.error,
+    required this.onDismissError,
+    required this.child,
+  });
+
+  final int changeCount;
+  final bool saving;
+  final VoidCallback onDiscard;
+  final VoidCallback onSave;
+  final String? error;
+  final VoidCallback onDismissError;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      child,
+      if (error case final message?) ...[
+        const SizedBox(height: AppSpacing.s8),
+        AppErrorState(message: message, onDismiss: onDismissError),
+      ],
+      if (changeCount > 0) ...[
+        const SizedBox(height: AppSpacing.s8),
+        SettingsSaveBar(
+          changeCount: changeCount,
+          saving: saving,
+          onDiscard: onDiscard,
+          onSave: onSave,
+        ),
+      ],
+    ],
+  );
+}

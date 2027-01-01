@@ -5,6 +5,7 @@
 use unicode_normalization::UnicodeNormalization;
 
 use super::{edits, words};
+use crate::arrange::Arrange as _;
 use crate::hidden_chars::fold_name;
 use crate::ids::UserId;
 use crate::look_alike::look_alike;
@@ -54,7 +55,7 @@ pub fn match_people(heard: &str, people: &[Person]) -> Found {
             hits.extend(best.map(|tier| (tier, at)));
         }
     }
-    hits.sort();
+    hits.arrange();
     Found {
         more: hits.len() > MAX_FOUND,
         ids: hits

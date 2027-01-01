@@ -322,7 +322,7 @@ class _Controls extends StatelessWidget {
             onPressed: controller.toggleCamera,
           ),
         AppIconButton(
-          icon: voice.deafened ? AppIcons.speakerOff : AppIcons.headphones,
+          icon: voice.deafened ? AppIcons.headphonesOff : AppIcons.headphones,
           semanticLabel: voice.deafened ? 'Undeafen' : 'Deafen',
           tooltip: voice.deafened ? 'Undeafen' : 'Deafen',
           onPressed: controller.toggleDeafen,

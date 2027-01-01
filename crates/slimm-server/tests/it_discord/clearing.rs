@@ -99,6 +99,38 @@ async fn an_emoji_or_every_reaction_is_cleared() {
     assert_eq!(live.until_quiet().await, [] as [String; 0]);
 }
 
+/// Counts copied from Discord name nobody, so taking one person's away leaves them.
+#[tokio::test]
+async fn counts_copied_from_discord_are_cleared_too() {
+    let world = World::start("clear-copied").await;
+    let (path, native) = voted(&world).await;
+    for (emoji, count) in [("\u{1f44d}", 5), ("\u{1f389}", 7)] {
+        let sql = "INSERT INTO imported_reactions (message_id, emoji, count) VALUES (?, ?, ?)";
+        sqlx::query(sql)
+            .bind(native.parse::<uuid::Uuid>().unwrap())
+            .bind(emoji)
+            .bind(count)
+            .execute(&world.app.pool)
+            .await
+            .unwrap();
+    }
+    let party = ("\u{1f389}".to_owned(), 7);
+    let shown = counts(&world, &path).await;
+    assert!(shown.contains(&up(7)) && shown.contains(&party));
+    let one = format!("{path}/reactions/{YES}/{}", world.member_number());
+    world.ok("DELETE", &one, Value::Null).await;
+    assert!(counts(&world, &path).await.contains(&up(6)));
+
+    let mut live = Live::start(&world, EVERYTHING).await;
+    let copied = format!("{path}/reactions/%F0%9F%8E%89");
+    world.ok("DELETE", &copied, Value::Null).await;
+    live.next("MESSAGE_REACTION_REMOVE_EMOJI").await;
+    assert!(!counts(&world, &path).await.contains(&party));
+    let all = format!("{path}/reactions");
+    world.ok("DELETE", &all, Value::Null).await;
+    assert_eq!(counts(&world, &path).await, []);
+}
+
 /// Taking back one's own needs no right; what others left needs Manage Messages.
 #[tokio::test]
 async fn only_a_moderator_clears_what_others_left() {

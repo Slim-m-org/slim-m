@@ -27,6 +27,9 @@ class _Server {
     'bob': [],
   };
   final colours = <String, int?>{'r-mods': 1};
+
+  /// Roles of somebody copied from another server, who holds none.
+  final copied = <String, List<String>>{};
   final requests = <Uri>[];
 
   /// Holds every answer until completed, so a test can look mid-flight.
@@ -40,6 +43,10 @@ class _Server {
     'roles': held[id],
     'role_ids': held[id],
     'role_colors': [for (final r in held[id]!) colours[r]],
+    if (copied[id] case final roles?)
+      'copied_roles': [
+        for (final r in roles) {'id': r, 'name': r, 'color': colours[r]},
+      ],
   };
 
   Future<http.Response> answer(http.Request request) async {
@@ -164,6 +171,22 @@ void main() {
       rig.container.read(batchProfilesControllerProvider)['ada']!.roleColors,
       [9],
     );
+  });
+
+  test('and those copied from another server who had it', () async {
+    final server = _Server()..copied['bob'] = ['r-mods'];
+    final rig = _rig(server);
+    final batch = rig.container.read(batchProfilesControllerProvider.notifier);
+    await batch.resolve(['bob']);
+
+    server.colours['r-mods'] = 9;
+    rig.events.add(const RoleChanged(roleId: 'r-mods'));
+    await _settle();
+    await _settle();
+
+    final bob = rig.container.read(batchProfilesControllerProvider)['bob']!;
+    expect(bob.copiedRoles.single.color, 9);
+    expect(bob.roleIds, isEmpty);
   });
 
   test('a live profile override follows a role edit too', () async {

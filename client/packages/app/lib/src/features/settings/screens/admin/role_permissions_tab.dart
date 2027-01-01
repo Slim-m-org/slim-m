@@ -29,7 +29,7 @@ const _administratorDescription =
 
 /// Opens the shell as this role sees it (decision 0124).
 const viewAsRoleKey = Key('role-detail-view-as');
-const viewAsRoleLabel = 'View server as this role';
+const viewAsRoleLabel = 'View Space as this role';
 
 class RolePermissionsTab extends ConsumerStatefulWidget {
   const RolePermissionsTab({

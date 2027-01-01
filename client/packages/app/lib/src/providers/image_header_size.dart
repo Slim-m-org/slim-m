@@ -8,7 +8,8 @@ library;
 import 'dart:typed_data';
 
 /// The width and height [bytes] declare, or null when the header is not one of
-/// the four formats above or is cut short.
+/// the four formats above or is cut short. A JPEG that says it lies on its side
+/// is measured upright, as it is drawn.
 ({int width, int height})? declaredImageSize(Uint8List bytes) {
   if (_has(bytes, const [0x89, 0x50, 0x4E, 0x47])) return _png(bytes);
   if (_has(bytes, const [0x47, 0x49, 0x46, 0x38])) return _gif(bytes);
@@ -49,6 +50,7 @@ int _le24(Uint8List b, int at) => b[at] | (b[at + 1] << 8) | (b[at + 2] << 16);
 
 ({int width, int height})? _jpeg(Uint8List b) {
   var at = 2;
+  var onItsSide = false;
   while (at + 4 <= b.length) {
     if (b[at] != 0xFF) return null;
     final marker = b[at + 1];
@@ -72,12 +74,37 @@ int _le24(Uint8List b, int at) => b[at] | (b[at + 1] << 8) | (b[at + 2] << 16);
         marker != 0xCC;
     if (isFrame) {
       if (at + 9 > b.length) return null;
-      return (width: _be16(b, at + 7), height: _be16(b, at + 5));
+      final (width, height) = (_be16(b, at + 7), _be16(b, at + 5));
+      return onItsSide
+          ? (width: height, height: width)
+          : (width: width, height: height);
     }
     if (length < 2) return null;
+    if (marker == 0xE1) onItsSide |= _exifOrientation(b, at + 4) >= 5;
     at += 2 + length;
   }
   return null;
+}
+
+/// The orientation in the EXIF block at [at], 1 to 8, or 1 where there is none.
+int _exifOrientation(Uint8List b, int at) {
+  if (!_has(b, const [0x45, 0x78, 0x69, 0x66, 0, 0], at)) return 1;
+  final tiff = at + 6;
+  if (tiff + 8 > b.length) return 1;
+  final data = ByteData.sublistView(b);
+  final endian = b[tiff] == 0x49 ? Endian.little : Endian.big;
+  final list = tiff + data.getUint32(tiff + 4, endian);
+  if (list + 2 > b.length) return 1;
+  final count = data.getUint16(list, endian);
+  for (var i = 0; i < count; i++) {
+    final entry = list + 2 + 12 * i;
+    if (entry + 10 > b.length) return 1;
+    if (data.getUint16(entry, endian) == 0x0112) {
+      final value = data.getUint16(entry + 8, endian);
+      return value <= 8 ? value : 1;
+    }
+  }
+  return 1;
 }
 
 ({int width, int height})? _webp(Uint8List b) {

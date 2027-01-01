@@ -153,6 +153,15 @@ fn a_webhook_is_told_from_an_application_that_answers() {
     assert!(hook.author.unwrap().webhook);
     let answer = read(json!({ "webhook_id": "70", "type": 20 }));
     assert!(!answer.author.unwrap().webhook);
+    // The number of many a bot is that of its application, and so of the webhook it answers with.
+    for of_a_bot in [
+        json!({ "webhook_id": "7", "type": 20 }),
+        json!({ "webhook_id": "7", "type": 23 }),
+        json!({ "webhook_id": "7", "interaction_metadata": { "id": "5" } }),
+        json!({ "webhook_id": "7", "interaction": { "id": "5" } }),
+    ] {
+        assert!(!read(of_a_bot).author.unwrap().webhook);
+    }
 }
 
 #[test]
@@ -193,4 +202,30 @@ fn servers_roles_and_members_read_from_very_little() {
         rights_without_a_place(1 << 34 | 1 << 11),
         ["manage threads"]
     );
+}
+
+#[test]
+fn a_sticker_that_is_no_picture_is_named_and_a_forwarded_one_comes_too() {
+    let wave = json!({ "id": "9", "name": "wave *hi*", "format_type": 3 });
+    let gif = json!({ "id": "8", "name": "dance", "format_type": 4 });
+    let message = read(json!({ "sticker_items": [wave] }));
+    assert_eq!(message.content, "hi\nSticker: wave \\*hi\\*");
+    let alone = read(json!({ "content": "", "sticker_items": [wave] }));
+    assert_eq!(alone.content, "Sticker: wave \\*hi\\*");
+    let forward = read(
+        json!({ "content": "", "message_reference": { "type": 1, "message_id": "3", "channel_id": "2" },
+        "message_snapshots": [{ "message": { "content": "", "timestamp": "2020-01-01T00:00:00+00:00",
+            "sticker_items": [gif, wave] } }] }),
+    );
+    let path = From::Sticker("stickers/8.gif".to_owned());
+    assert_eq!(forward.files[0].from, path);
+    assert_eq!(forward.forward.unwrap().content, "Sticker: wave \\*hi\\*");
+}
+
+#[test]
+fn a_reaction_with_a_deleted_emoji_has_a_number_and_no_name() {
+    let message =
+        read(json!({ "reactions": [{ "emoji": { "id": "4", "name": null }, "count": 2 }] }));
+    let reaction = &message.reactions[0];
+    assert_eq!((reaction.emoji.unwrap().0, reaction.count), (4, 2));
 }

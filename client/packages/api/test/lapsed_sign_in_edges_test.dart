@@ -165,6 +165,19 @@ void main() {
     });
   });
 
+  test(
+      'a clock a little short of a token\'s life ahead does not keep refreshing',
+      () {
+    const ahead = Duration(minutes: 14, seconds: 30);
+    run(setUp: (s) => s.deviceAhead = ahead, (a, s, api, st) {
+      for (var i = 0; i < 40; i++) {
+        unawaited(api.listChannels());
+        a.elapse(const Duration(seconds: 10));
+      }
+      expect(s.spent, hasLength(1));
+    });
+  });
+
   test('a clock hours behind falls back to the 401', () {
     run(setUp: (s) => s.deviceAhead = const Duration(hours: -5),
         (a, s, api, st) {

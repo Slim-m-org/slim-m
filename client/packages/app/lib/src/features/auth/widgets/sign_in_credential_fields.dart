@@ -42,6 +42,9 @@ class SignInCredentialFields extends StatelessWidget {
     required this.onSubmit,
     this.onEdited,
     required this.onRecoverAccount,
+    this.wayOn,
+    this.usernameFocus,
+    this.passwordFocus,
   });
 
   final TextEditingController username;
@@ -68,6 +71,11 @@ class SignInCredentialFields extends StatelessWidget {
   /// only, since a new account has nothing to recover.
   final VoidCallback onRecoverAccount;
 
+  /// Drawn in place of "Forgot password?"; see `sign_in_way_on.dart`.
+  final Widget? wayOn;
+  final FocusNode? usernameFocus;
+  final FocusNode? passwordFocus;
+
   @override
   Widget build(BuildContext context) {
     return AutofillGroup(
@@ -77,6 +85,7 @@ class SignInCredentialFields extends StatelessWidget {
         children: [
           UsernameField(
             controller: username,
+            focusNode: usernameFocus,
             explainRejections: creatingAccount,
             serverError: errorFor(SignInErrorField.username),
             invalid: usernameInvalid,
@@ -100,6 +109,7 @@ class SignInCredentialFields extends StatelessWidget {
         child: AppInput(
           maxLength: InputLimits.password,
           controller: password,
+          focusNode: passwordFocus,
           errorText: errorFor(SignInErrorField.password),
           obscureText: true,
           autofillHints: [
@@ -113,7 +123,8 @@ class SignInCredentialFields extends StatelessWidget {
           onSubmitted: (_) => busy ? null : onSubmit(),
         ),
       ),
-      if (!creatingAccount)
+      if (!creatingAccount) AppRevealBand(child: wayOn),
+      if (!creatingAccount && wayOn == null)
         Align(
           alignment: Alignment.centerRight,
           child: AppButton(
@@ -136,9 +147,11 @@ class UsernameField extends StatefulWidget {
     this.serverError,
     this.invalid = false,
     this.onChanged,
+    this.focusNode,
   });
 
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final VoidCallback? onChanged;
 
   /// Only while creating an account; signing in never needs the rule.
@@ -169,6 +182,7 @@ class _UsernameFieldState extends State<UsernameField> {
         maxLength: InputLimits.username,
         inputFormatters: [_formatter],
         controller: widget.controller,
+        focusNode: widget.focusNode,
         errorText: widget.serverError ?? (explain ? usernameRule : null),
         invalid: widget.invalid,
         autocorrect: false,

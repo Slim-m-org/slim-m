@@ -160,7 +160,6 @@ void main() {
         signedIn: true,
       ),
     );
-    final settings = Routes.personalSettingsPane(connectionsPane);
     expect(rig.container.read(visit('discord')), Routes.channels);
     await settle(tester);
     await tester.pump(linkDoneShownFor);
@@ -169,7 +168,7 @@ void main() {
 
     await tester.tap(find.text('Continue'));
     await settle(tester);
-    expect(rig.container.read(visit('slack')), settings);
+    expect(rig.container.read(visit('slack')), Routes.channels);
     await settle(tester);
   });
 

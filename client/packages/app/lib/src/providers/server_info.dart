@@ -34,6 +34,18 @@ final soundboardSwitchableProvider = Provider.autoDispose<bool>(
   (ref) => ref.watch(serverInfoProvider).valueOrNull?.soundboardEnabled != null,
 );
 
+/// Whether this Space lets people raise a hand in calls; true until the server has said otherwise.
+final raisedHandsEnabledProvider = Provider.autoDispose<bool>(
+  (ref) =>
+      ref.watch(serverInfoProvider).valueOrNull?.raisedHandsEnabled ?? true,
+);
+
+/// Whether the server can switch raised hands off; false until it has said so.
+final raisedHandsSwitchableProvider = Provider.autoDispose<bool>(
+  (ref) =>
+      ref.watch(serverInfoProvider).valueOrNull?.raisedHandsEnabled != null,
+);
+
 /// The name every Space starts with, so an owner is asked for one only while it is still there.
 const unnamedSpace = 'slim-m';
 

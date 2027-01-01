@@ -17,6 +17,7 @@ import '../../../widgets/control_menu_entries.dart';
 import '../../../widgets/control_options_menu.dart';
 import '../../../widgets/control_swatch_row.dart' show ControlOptionEntry;
 import '../providers/noise_suppression.dart';
+import '../providers/phone_quality.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_settings_controller.dart';
 import 'call_device_options.dart';
@@ -100,6 +101,7 @@ class _MicOptionsMenuState extends ConsumerState<MicOptionsMenu> {
     final noise = ref.watch(noiseSuppressionProvider);
     final controller = ref.read(voiceControllerProvider.notifier);
     final gated = controller.input.supportsInputGate;
+    final studio = noise == NoiseSuppressionChoice.studio;
     final spaceStrong = controller.input.spaceStrongNoiseSuppression.value;
     final notifier = ref.read(voiceSettingsControllerProvider.notifier);
     return ControlOptionsMenu(
@@ -118,6 +120,9 @@ class _MicOptionsMenuState extends ConsumerState<MicOptionsMenu> {
                 devices: _inputs,
                 selectedId: settings.audioInputDeviceId,
                 onPick: notifier.setAudioInputDevice,
+                phoneQuality:
+                    ref.watch(phoneQualityInputsProvider).valueOrNull ??
+                    const {},
               ),
             ),
           if (gated) const ControlInline(_inputMeter),
@@ -138,15 +143,17 @@ class _MicOptionsMenuState extends ConsumerState<MicOptionsMenu> {
           if (gated) ...[
             ControlSwitch(
               label: 'Automatic sensitivity',
-              value: settings.inputThresholdAuto,
-              onChanged: (value) =>
-                  unawaited(notifier.setInputThresholdAuto(value)),
+              value: settings.inputThresholdAuto && !studio,
+              onChanged: studio
+                  ? null
+                  : (value) => unawaited(notifier.setInputThresholdAuto(value)),
             ),
             ControlSwitch(
               label: 'Even out loud sounds',
-              value: settings.evenOutLoudSounds,
-              onChanged: (value) =>
-                  unawaited(notifier.setEvenOutLoudSounds(value)),
+              value: settings.evenOutLoudSounds && !studio,
+              onChanged: studio
+                  ? null
+                  : (value) => unawaited(notifier.setEvenOutLoudSounds(value)),
             ),
           ],
         ],
@@ -172,7 +179,10 @@ class _MicOptionsMenuState extends ConsumerState<MicOptionsMenu> {
     bool? spaceStrong,
   ) {
     final supported = ref.watch(strongestSupportedProvider);
-    final choices = NoiseSuppressionChoice.offered(supported: supported);
+    final choices = NoiseSuppressionChoice.offered(
+      supported: supported,
+      studioSupported: ref.watch(studioSupportedProvider),
+    );
     return ControlSegmented(
       label: _noiseSuppression,
       options: [

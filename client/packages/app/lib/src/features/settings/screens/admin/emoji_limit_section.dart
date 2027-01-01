@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The custom emoji limit, above the list it counts.
+/// The custom emoji limit, below the list it counts.
 library;
 
 import 'package:flutter/material.dart';
@@ -14,6 +14,7 @@ import '../../../../widgets/run_guarded.dart';
 import '../../../emoji/providers/space_emoji_provider.dart';
 import '../../providers/emoji_limit.dart';
 import '../../widgets/settings_draft_guard.dart';
+import '../../widgets/settings_save_bar.dart';
 import '../../widgets/settings_save_feedback.dart';
 import '../../widgets/settings_section_header.dart';
 
@@ -69,11 +70,18 @@ class _EmojiLimitSectionState extends ConsumerState<EmojiLimitSection>
     if (ok) container.invalidate(customEmojiLimitProvider);
   }
 
+  void _discard() => setState(() {
+    _input.text = _textOf(_shown ?? 0);
+    clearActionError();
+  });
+
+  static String _textOf(int limit) => limit == 0 ? '' : '$limit';
+
   /// Takes the served value into the field, unless somebody is typing another.
   void _follow(int? served) {
     if (served == null || served == _shown) return;
     if (_shown == null || _typed == _shown) {
-      _input.text = served == 0 ? '' : '$served';
+      _input.text = _textOf(served);
     }
     _shown = served;
   }
@@ -85,59 +93,38 @@ class _EmojiLimitSectionState extends ConsumerState<EmojiLimitSection>
     if (limit.hasValue && limit.value == null) return const SizedBox.shrink();
     _follow(limit.valueOrNull);
     final served = _shown;
+    final isDirty = served != null && _typed != served && _typed != _sent;
 
     return DraftLeaveScope(
-      dirty: served != null && _typed != served && _typed != _sent,
+      dirty: isDirty,
       saving: _saving,
-      child: _card(limit, count),
+      child: _card(limit, count, isDirty: isDirty),
     );
   }
 
-  Widget _card(AsyncValue<int?> limit, int count) {
+  Widget _card(AsyncValue<int?> limit, int count, {required bool isDirty}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsSectionCard(
           title: 'Custom emoji limit',
-          topGap: AppSpacing.s8,
           children: [
             if (_shown case final served?)
               SettingsCardBlock(
-                gap: AppSpacing.s4,
                 children: [
-                  // The note sits below the row, so the button centres on the field alone.
-                  Row(
-                    spacing: AppSpacing.s8,
-                    children: [
-                      Expanded(
-                        child: AppInput(
-                          key: const ValueKey('emoji-limit-field'),
-                          controller: _input,
-                          placeholder: 'No limit',
-                          semanticLabel: 'Custom emoji limit',
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                            LengthLimitingTextInputFormatter(9),
-                          ],
-                          onChanged: (_) => setState(() {}),
-                          onSubmitted: (_) => _save(),
-                        ),
-                      ),
-                      AppButton(
-                        label: 'Save limit',
-                        disabled: _saving || _typed == served,
-                        onPressed: _save,
-                      ),
+                  AppInput(
+                    key: const ValueKey('emoji-limit-field'),
+                    controller: _input,
+                    placeholder: 'No limit',
+                    semanticLabel: 'Custom emoji limit',
+                    helperText: emojiLimitNote(limit: served, count: count),
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(9),
                     ],
-                  ),
-                  Text(
-                    emojiLimitNote(limit: served, count: count),
-                    style: AppText.caption.copyWith(
-                      color: Theme.of(
-                        context,
-                      ).extension<AppTokens>()!.textSecondary,
-                    ),
+                    onChanged: (_) => setState(() {}),
+                    onSubmitted: (_) => _save(),
                   ),
                 ],
               )
@@ -148,6 +135,15 @@ class _EmojiLimitSectionState extends ConsumerState<EmojiLimitSection>
               ),
           ],
         ),
+        if (isDirty) ...[
+          const SizedBox(height: AppSpacing.s8),
+          SettingsSaveBar(
+            changeCount: 1,
+            saving: _saving,
+            onDiscard: _discard,
+            onSave: _save,
+          ),
+        ],
         SettingsSaveFeedback(
           tick: _saved,
           error: actionError,

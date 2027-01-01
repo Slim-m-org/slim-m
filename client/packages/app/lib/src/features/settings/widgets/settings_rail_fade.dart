@@ -11,6 +11,8 @@ class SettingsRailFade extends StatefulWidget {
 
   final Widget child;
 
+  static const double height = AppSpacing.s32;
+
   @override
   State<SettingsRailFade> createState() => _SettingsRailFadeState();
 }
@@ -40,7 +42,7 @@ class _SettingsRailFadeState extends State<SettingsRailFade> {
           left: 0,
           right: 0,
           bottom: 0,
-          height: AppSpacing.s32,
+          height: SettingsRailFade.height,
           child: IgnorePointer(
             child: AnimatedOpacity(
               key: const ValueKey('settings-rail-fade'),

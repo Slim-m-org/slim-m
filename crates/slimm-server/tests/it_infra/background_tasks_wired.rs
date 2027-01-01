@@ -110,15 +110,17 @@ fn a_read_only_space_still_deletes_what_it_promised_to() {
         assert_eq!(calls_of(&promised, name), 1, "{name}");
         assert_eq!(calls_of(&resting, name), 0, "{name}");
     }
-    for name in [
-        "spawn_poll_end_sweep",
-        "spawn_waiting_pushes",
-        "spawn_resume",
-        "spawn_monitor",
-        "spawn_module_events",
+    for (name, starts) in [
+        ("spawn_poll_end_sweep", 1),
+        ("spawn_waiting_pushes", 1),
+        // The copy from Discord and the sync with it.
+        ("spawn_resume", 2),
+        ("spawn_smaller_files", 1),
+        ("spawn_monitor", 1),
+        ("spawn_module_events", 1),
     ] {
         assert_eq!(calls_of(&promised, name), 0, "{name}");
-        assert_eq!(calls_of(&resting, name), 1, "{name}");
+        assert_eq!(calls_of(&resting, name), starts, "{name}");
     }
 }
 

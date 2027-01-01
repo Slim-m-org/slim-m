@@ -4,6 +4,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' show min;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
@@ -11,6 +12,7 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../providers/live_events.dart';
 import 'presence_activity.dart';
 import 'presence_devices.dart';
+import 'presence_elsewhere.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/session_scope.dart';
 
@@ -31,13 +33,19 @@ class PresenceController extends StateNotifier<Map<String, api.PresenceState>> {
           unawaited(refreshOwnVisibility());
         }
         _liveEventAt[event.userId] = ++_eventClock;
-        state = {...state, event.userId: event.status};
+        // Every member list goes through this map, so a mere turn to another Space leaves it alone.
+        if (state[event.userId] != event.status) {
+          state = {...state, event.userId: event.status};
+        }
         _ref
             .read(presenceActivityProvider.notifier)
             .apply(event.userId, event.activities);
         _ref
             .read(presenceDevicesProvider.notifier)
             .apply(event.userId, event.devices);
+        _ref
+            .read(presenceElsewhereProvider.notifier)
+            .apply(event.userId, elsewhere: event.elsewhere);
       }
     });
   }
@@ -111,42 +119,49 @@ class PresenceController extends StateNotifier<Map<String, api.PresenceState>> {
   /// a longer list outright and one refusal used to leave a large roster all
   /// unreported. Best-effort: a failed batch leaves its ids as they were
   /// rather than surfacing an error the member pane has nowhere to show.
+  ///
+  /// The answers land together: one by one, each would sort a large roster anew
+  /// under the reader, with everybody not answered for yet above Online.
   Future<void> refresh(Iterable<String> userIds) async {
     final ids = userIds.toList(growable: false);
-    for (var start = 0; start < ids.length; start += _presenceBatchLimit) {
-      final end = start + _presenceBatchLimit;
-      await _refreshBatch(
-        ids.sublist(start, end > ids.length ? ids.length : end),
-      );
-    }
-  }
-
-  Future<void> _refreshBatch(List<String> ids) async {
+    if (ids.isEmpty) return;
     final askedAt = ++_eventClock;
     for (final id in ids) {
       _askedAt[id] = askedAt;
     }
-    try {
-      final all = await _ref.read(apiProvider).listPresence(ids);
+    final answers = <api.PresenceStatus>[];
+    for (var start = 0; start < ids.length; start += _presenceBatchLimit) {
+      final end = min(start + _presenceBatchLimit, ids.length);
+      answers.addAll(await _lookUp(ids.sublist(start, end)));
       if (!mounted) return;
+    }
+    // A live event or a lookup newer than this one is fresher than its snapshot.
+    final statuses = answers
+        .where(
+          (status) =>
+              (_liveEventAt[status.userId] ?? 0) < askedAt &&
+              _askedAt[status.userId] == askedAt,
+        )
+        .toList(growable: false);
+    if (statuses.isEmpty) return;
+    state = {
+      ...state,
+      for (final status in statuses) status.userId: status.status,
+    };
+    _ref.read(presenceActivityProvider.notifier).applyBatch(statuses);
+    _ref.read(presenceDevicesProvider.notifier).applyBatch(statuses);
+    _ref.read(presenceElsewhereProvider.notifier).applyBatch(statuses);
+  }
+
+  Future<List<api.PresenceStatus>> _lookUp(List<String> ids) async {
+    try {
+      final statuses = await _ref.read(apiProvider).listPresence(ids);
       _seeded.addAll(ids);
-      // A live event or a lookup newer than this one is fresher than its snapshot.
-      final statuses = all
-          .where(
-            (status) =>
-                (_liveEventAt[status.userId] ?? 0) < askedAt &&
-                _askedAt[status.userId] == askedAt,
-          )
-          .toList(growable: false);
-      state = {
-        ...state,
-        for (final status in statuses) status.userId: status.status,
-      };
-      _ref.read(presenceActivityProvider.notifier).applyBatch(statuses);
-      _ref.read(presenceDevicesProvider.notifier).applyBatch(statuses);
+      return statuses;
     } on api.ApiException catch (error, stack) {
       api.reportFailure(api.LogTag.ui, 'refresh member presence', error, stack);
       // Nothing useful to do; the next refresh (or a live event) corrects it.
+      return const [];
     }
   }
 
@@ -202,6 +217,10 @@ api.PresenceVisibility? _ownVisibility(
 /// [ownVisibilityProvider] read from its sources, for code that runs with no
 /// frame drawn: the tray sets "appear offline" on a window that draws none.
 api.PresenceVisibility? ownVisibilityNow(Ref ref) => _ownVisibility(ref.read);
+
+/// [ownVisibilityNow] for another Space's container.
+api.PresenceVisibility? ownVisibilityIn(ProviderContainer container) =>
+    _ownVisibility(container.read);
 
 /// Runs [onChange] at once when the caller's own visibility may have changed.
 void onOwnVisibilityChanged(Ref ref, void Function() onChange) {

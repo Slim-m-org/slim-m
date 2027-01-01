@@ -16,6 +16,7 @@ use crate::auth::{generate_secret, hash_secret};
 use crate::ids::{SessionId, UserId};
 use crate::store::Turn;
 
+use super::host_reset::end_owner_reset;
 use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
 use super::sessions::revoke_all_live;
 use super::totp::discard_challenges;
@@ -90,9 +91,6 @@ impl Store {
         user_id: UserId,
     ) -> Result<(String, i64), IssueResetError> {
         let now = now_ms();
-        let expires_at = now + RESET_CODE_TTL_MS;
-        let code = generate_secret();
-        let hash = hash_secret(&code);
         let target = sqlx::query!(
             r#"SELECT is_bot AS "is_bot!: bool", is_webhook AS "is_webhook!: bool"
                FROM users WHERE id = ? AND deleted_at IS NULL"#,
@@ -104,17 +102,7 @@ impl Store {
         if target.is_bot || target.is_webhook {
             return Err(IssueResetError::NotAPerson);
         }
-        sqlx::query!(
-            "INSERT INTO password_reset_codes (code_hash, user_id, issued_by, issued_at, expires_at)
-             VALUES (?, ?, ?, ?, ?)",
-            hash,
-            user_id,
-            issued_by,
-            now,
-            expires_at
-        )
-        .execute(&mut *tx)
-        .await?;
+        let (code, expires_at) = insert_reset_code(&mut tx, issued_by, user_id, now).await?;
         record_moderation_audit(
             &mut tx,
             ModerationAudit {
@@ -262,14 +250,39 @@ impl Store {
     }
 }
 
+/// Stores a new code for `user_id` and answers it with the time it ends.
+pub(super) async fn insert_reset_code(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    issued_by: UserId,
+    user_id: UserId,
+    now: i64,
+) -> Result<(String, i64), sqlx::Error> {
+    let expires_at = now + RESET_CODE_TTL_MS;
+    let code = generate_secret();
+    let hash = hash_secret(&code);
+    sqlx::query!(
+        "INSERT INTO password_reset_codes (code_hash, user_id, issued_by, issued_at, expires_at)
+         VALUES (?, ?, ?, ?, ?)",
+        hash,
+        user_id,
+        issued_by,
+        now,
+        expires_at
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok((code, expires_at))
+}
+
 /// Retires what was proven against the password being replaced: pending
-/// two-factor sign-ins and every reset code still unspent.
+/// two-factor sign-ins, every reset code still unspent and a question of the host.
 async fn retire_password_proofs(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     user_id: UserId,
     now: i64,
 ) -> anyhow::Result<()> {
     discard_challenges(tx, user_id).await?;
+    end_owner_reset(tx, user_id).await?;
     sqlx::query!(
         "UPDATE password_reset_codes SET used_at = ? WHERE user_id = ? AND used_at IS NULL",
         now,

@@ -15,6 +15,7 @@ import 'package:slimm_app/src/features/video/providers/video_host_capability.dar
 import 'package:slimm_app/src/features/video/providers/watch_video_host.dart';
 import 'package:slimm_app/src/features/voice/providers/watch_room.dart';
 import 'package:slimm_app/src/features/voice/providers/youtube_watch_sync.dart';
+import 'package:slimm_app/src/features/voice/widgets/stage_cover.dart';
 import 'package:slimm_app/src/features/voice/widgets/youtube_watch_stage.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -44,7 +45,11 @@ class _Rig {
   int released = 0;
 }
 
-Future<_Rig> _pump(WidgetTester tester, {bool canPlay = true}) async {
+Future<_Rig> _pump(
+  WidgetTester tester, {
+  bool canPlay = true,
+  double cover = 0,
+}) async {
   final rig = _Rig();
   addTearDown(rig.rooms.close);
   addTearDown(rig.lost.close);
@@ -85,11 +90,14 @@ Future<_Rig> _pump(WidgetTester tester, {bool canPlay = true}) async {
       ],
       child: MaterialApp(
         theme: buildTheme(Brightness.light, AppTokens.light),
-        home: const Scaffold(
+        home: Scaffold(
           body: SizedBox(
             width: 480,
             height: 270,
-            child: YoutubeWatchStage(channelId: 'call-1'),
+            child: StageCover(
+              height: cover,
+              child: const YoutubeWatchStage(channelId: 'call-1'),
+            ),
           ),
         ),
       ),
@@ -108,6 +116,19 @@ Future<void> _unmount(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a notice over the top covers no button and no web view', (
+    tester,
+  ) async {
+    await _pump(tester, cover: 40);
+    double top(Finder finder) => tester.getRect(finder).top;
+    expect(top(find.byTooltip('Full screen')), greaterThanOrEqualTo(40));
+    expect(
+      top(find.byKey(const Key('fake-player'))),
+      greaterThan(top(find.byTooltip('Full screen'))),
+    );
+    await _unmount(tester);
+  });
+
   testWidgets('plays the room video where the room is', (tester) async {
     final rig = await _pump(tester);
     expect(rig.opened.single, (

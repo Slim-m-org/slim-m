@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Requests to Discord: limits, waits and second tries in one place.
 
+use std::sync::Arc;
 use std::time::Duration;
 
+use bytes::Bytes;
+use reqwest::multipart::{Form, Part};
 use reqwest::{Method, StatusCode, header};
 use serde_json::Value;
 
 use crate::error::ReadError;
-use crate::fair::{Fair, Lane};
-use crate::limits::{Buckets, Route, number};
+use crate::fair::Lane;
+use crate::limits::{Route, number};
 use crate::reader::{Config, Token};
+use crate::shared::Shared;
 
 pub const AGENT: &str = concat!(
     "DiscordBot (https://github.com/Slim-m-org/slim-m, ",
@@ -26,8 +30,72 @@ pub struct Http {
     client: reqwest::Client,
     api: String,
     token: Token,
-    buckets: Buckets,
-    fair: Fair,
+    is_gate: bool,
+    shared: Arc<Shared>,
+}
+
+/// A file on its way to Discord.
+#[derive(Debug, Clone)]
+pub struct Upload {
+    pub name: String,
+    pub bytes: Bytes,
+}
+
+/// One request. A change that is not safe to repeat has one try: when its answer
+/// is lost it ends in [`ReadError::Unavailable`], and may have been done.
+pub struct Call<'a> {
+    pub method: Method,
+    pub path: &'a str,
+    pub body: Option<&'a Value>,
+    pub files: &'a [Upload],
+    pub tries: u32,
+    /// The path itself is the key, as with a webhook.
+    pub is_open: bool,
+}
+
+impl<'a> Call<'a> {
+    pub fn new(method: Method, path: &'a str) -> Self {
+        Self {
+            method,
+            path,
+            body: None,
+            files: &[],
+            tries: TRIES,
+            is_open: false,
+        }
+    }
+
+    pub fn json(mut self, body: &'a Value) -> Self {
+        self.body = Some(body);
+        self
+    }
+
+    pub fn files(mut self, files: &'a [Upload]) -> Self {
+        self.files = files;
+        self
+    }
+
+    pub fn once(mut self) -> Self {
+        self.tries = 1;
+        self
+    }
+
+    pub fn open(mut self) -> Self {
+        self.is_open = true;
+        self
+    }
+
+    fn form(&self) -> Form {
+        let json = self.body.map_or_else(|| "{}".to_owned(), Value::to_string);
+        let files = self.files.iter().enumerate();
+        files.fold(
+            Form::new().text("payload_json", json),
+            |form, (at, file)| {
+                let part = Part::stream(file.bytes.clone()).file_name(file.name.clone());
+                form.part(format!("files[{at}]"), part)
+            },
+        )
+    }
 }
 
 /// What one try gave.
@@ -56,10 +124,14 @@ impl Http {
         Ok(Self {
             client,
             api: config.api.trim_end_matches('/').to_owned(),
+            is_gate: config.is_gate,
+            shared: Shared::of(&config.api, &token, config.per_second),
             token,
-            buckets: Buckets::default(),
-            fair: Fair::new(config.per_second),
         })
+    }
+
+    pub fn shared(&self) -> &Arc<Shared> {
+        &self.shared
     }
 
     pub fn token(&self) -> &Token {
@@ -68,23 +140,18 @@ impl Http {
 
     /// `path` may carry a query; only the part before it names the limit.
     pub async fn get(&self, lane: Lane, path: &str) -> Result<Value, ReadError> {
-        self.send(Method::GET, lane, path, None).await
+        self.call(lane, Call::new(Method::GET, path)).await
     }
 
-    pub async fn send(
-        &self,
-        method: Method,
-        lane: Lane,
-        path: &str,
-        body: Option<&Value>,
-    ) -> Result<Value, ReadError> {
-        let route = Route::of(path.split('?').next().unwrap_or(path));
+    pub async fn call(&self, lane: Lane, call: Call<'_>) -> Result<Value, ReadError> {
+        let place = call.path.split('?').next().unwrap_or(call.path);
+        let route = Route::of(&call.method, place);
         let mut failures = 0;
         loop {
-            let mut bucket = self.buckets.enter(&route).await;
+            let mut bucket = self.shared.buckets.enter(&route).await;
             bucket.room().await;
-            self.fair.turn(lane).await;
-            let why = match self.once(&method, path, body, &route, &mut bucket).await? {
+            self.shared.fair.turn(lane).await;
+            let why = match self.once(&call, &route, &mut bucket).await? {
                 Outcome::Done(value) => return Ok(value),
                 Outcome::Wait(wait) => {
                     bucket.hold(wait);
@@ -94,7 +161,7 @@ impl Http {
             };
             drop(bucket);
             failures += 1;
-            if failures >= TRIES {
+            if failures >= call.tries {
                 return Err(ReadError::Unavailable(why));
             }
             let wait = Duration::from_millis(200) * 2u32.pow(failures.min(8));
@@ -104,17 +171,18 @@ impl Http {
 
     async fn once(
         &self,
-        method: &Method,
-        path: &str,
-        body: Option<&Value>,
+        call: &Call<'_>,
         route: &Route,
         bucket: &mut crate::limits::Bucket,
     ) -> Result<Outcome, ReadError> {
-        let mut request = self
-            .client
-            .request(method.clone(), format!("{}{path}", self.api))
-            .header(header::AUTHORIZATION, self.token.header());
-        if let Some(body) = body {
+        let address = format!("{}{}", self.api, call.path);
+        let mut request = self.client.request(call.method.clone(), address);
+        if self.is_gate || !call.is_open {
+            request = request.header(header::AUTHORIZATION, self.token.header());
+        }
+        if !call.files.is_empty() {
+            request = request.multipart(call.form());
+        } else if let Some(body) = call.body {
             request = request.json(body);
         }
         // `without_url` keeps ids out of logs that an error may reach.
@@ -124,7 +192,7 @@ impl Http {
         };
         let status = answer.status();
         let headers = answer.headers().clone();
-        self.buckets.learn_name(route, &headers);
+        self.shared.buckets.learn_name(route, &headers);
         bucket.learn(&headers);
         let bytes = match body_of(answer, MAX_ANSWER).await {
             Ok(Some(bytes)) => bytes,
@@ -146,10 +214,9 @@ impl Http {
                 let (seconds, global) = said
                     .or_else(|| Some((number(&headers, "retry-after")?, false)))
                     .unwrap_or((5.0, false));
-                // Never shorter than asked: hammering a limit gets a bot blocked.
-                let wait = Duration::try_from_secs_f64(seconds.max(0.0) + 0.02).unwrap_or(MAX_WAIT);
+                let wait = hold_for(seconds);
                 if global {
-                    self.fair.hold(wait);
+                    self.shared.fair.hold(wait);
                 }
                 Ok(Outcome::Wait(wait))
             }
@@ -159,19 +226,31 @@ impl Http {
                 Ok(value) => Outcome::Done(value),
                 Err(err) => Outcome::Again(format!("a broken answer: {err}")),
             }),
-            _ => Err(refused(status, &value.unwrap_or_default())),
+            // Its key is no token of Discord, and nothing is over because it is not taken.
+            StatusCode::UNAUTHORIZED if self.is_gate => Err(ReadError::Unavailable(
+                "the host does not know this Space".to_owned(),
+            )),
+            _ => Err(refused(status, &value.unwrap_or_default(), call.is_open)),
         }
     }
 }
 
-fn refused(status: StatusCode, body: &Value) -> ReadError {
+/// No limit of Discord lasts as long, and a clock cannot count to every number.
+const LONGEST_HOLD: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+const UNKNOWN_WEBHOOK: u64 = 10_015;
+
+/// `is_open` is a request without the bot's token, so its refusal says nothing about that.
+fn refused(status: StatusCode, body: &Value, is_open: bool) -> ReadError {
+    let code = body["code"].as_u64().unwrap_or(0);
     match status {
+        StatusCode::UNAUTHORIZED if is_open => ReadError::Webhook,
+        StatusCode::NOT_FOUND if is_open && code == UNKNOWN_WEBHOOK => ReadError::Webhook,
         StatusCode::UNAUTHORIZED => ReadError::Token,
         StatusCode::FORBIDDEN => ReadError::Forbidden,
         StatusCode::NOT_FOUND => ReadError::NotFound,
         _ => ReadError::Refused {
             status: status.as_u16(),
-            code: body["code"].as_u64().unwrap_or(0),
+            code,
         },
     }
 }
@@ -191,8 +270,27 @@ async fn body_of(
     Ok(Some(bytes))
 }
 
+/// Never shorter than asked: hammering a limit gets a bot blocked.
+fn hold_for(seconds: f64) -> Duration {
+    let wait = Duration::try_from_secs_f64(seconds.max(0.0) + 0.02);
+    wait.unwrap_or(MAX_WAIT).min(LONGEST_HOLD)
+}
+
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn no_wait_is_longer_than_a_clock_can_count() {
+        for seconds in [0.0, -1.0, 3600.0, 1e10, 1.8e19, 1e300, f64::MAX] {
+            let until = std::time::Instant::now().checked_add(hold_for(seconds));
+            assert!(until.is_some(), "{seconds}");
+        }
+        assert!(hold_for(3600.0) > Duration::from_secs(3600));
+    }
+
     #[tokio::test]
     async fn an_answer_without_end_is_read_up_to_the_limit() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -209,10 +307,23 @@ mod tests {
             sent
         });
         let answer = reqwest::get(address).await.unwrap();
-        let body = super::body_of(answer, 1 << 20).await.unwrap();
+        let body = body_of(answer, 1 << 20).await.unwrap();
         assert!(body.is_none(), "it read {:?} bytes", body.map(|b| b.len()));
         let sent = endless.await.unwrap();
         // What the two sockets hold is sent as well.
         assert!(sent < 64 << 20, "{sent}");
+    }
+
+    #[test]
+    fn a_refused_webhook_is_not_a_refused_token() {
+        let (none, gone) = (json!({}), json!({ "code": UNKNOWN_WEBHOOK }));
+        let of = |status, body, is_open| refused(status, body, is_open);
+        assert_eq!(
+            of(StatusCode::UNAUTHORIZED, &none, true),
+            ReadError::Webhook
+        );
+        assert_eq!(of(StatusCode::NOT_FOUND, &gone, true), ReadError::Webhook);
+        assert_eq!(of(StatusCode::NOT_FOUND, &none, true), ReadError::NotFound);
+        assert_eq!(of(StatusCode::UNAUTHORIZED, &none, false), ReadError::Token);
     }
 }

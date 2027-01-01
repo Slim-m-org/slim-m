@@ -89,14 +89,11 @@ class DockConnectorTokenReveal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SettingsSecretReveal(
-    warning:
-        'This is the only time $name\'s token is shown. Copy it now and give '
-        'it to the connector. If you lose it, make a new one here.',
-    value: token,
-    valueSemanticsLabel: 'Connector token for $name',
-    copyLabel: 'Copy token',
-    extraCopyLabel: 'Copy env block',
-    extraCopyValue: botEnvBlock(url: serverUrl, token: token),
+    title: '$name\'s token',
+    fields: [
+      SecretField(label: 'Token', value: token, copyLabel: 'Copy token'),
+      botEnvField(url: serverUrl, token: token),
+    ],
     onDismiss: onDismiss,
   );
 }

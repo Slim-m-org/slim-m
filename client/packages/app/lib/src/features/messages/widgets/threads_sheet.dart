@@ -18,15 +18,14 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../settings/widgets/settings_empty.dart';
 import '../../channels/providers/threads.dart';
-import '../../channels/widgets/channel_rail.dart' show routedChannelId;
-import '../../../routing/breakpoints.dart';
+import '../../channels/widgets/open_thread.dart';
 import '../../settings/providers/display_density.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../members/providers/user_profiles.dart';
-import '../../../routing/routes.dart';
 import '../providers/repost_blocks.dart';
 import '../providers/repost_checker.dart';
 import 'author_label.dart';
+import 'thread_repost_check.dart';
 import 'message_preview_text.dart';
 import 'private_thread_row.dart';
 import '../../../widgets/sheet_item_list.dart';
@@ -164,28 +163,11 @@ class _CheckedThreadRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(blocksProvider.select((s) => s.ids.isNotEmpty)) &&
-        _mayRepost(ref)) {
-      ref.watch(threadsRepostCheckerProvider).check([
-        (channelId: channelId, messageId: thread.parentMessageId),
-      ]);
-    }
-    return ThreadRow(thread: thread, router: router);
-  }
-
-  /// Only a bot can re-post. An author who is gone or could not be looked up may have been one.
-  bool _mayRepost(WidgetRef ref) {
-    final authorId = thread.parentAuthorId;
-    if (authorId == null) return true;
-    return ref.watch(
-      userProfileProvider(authorId).select(
-        (author) => switch (author) {
-          AsyncData(:final value) => value?.isBot ?? true,
-          AsyncError() => true,
-          _ => false,
-        },
-      ),
-    );
+    checkThreadForRepost(ref, (
+      channelId: channelId,
+      messageId: thread.parentMessageId,
+    ), thread.parentAuthorId);
+    return ThreadRow(channelId: channelId, thread: thread, router: router);
   }
 }
 
@@ -193,8 +175,15 @@ class _CheckedThreadRow extends ConsumerWidget {
 /// [batchProfilesControllerProvider], so an unrelated author resolving does
 /// not rebuild every row in the list - see `message_row_identity.dart`.
 class ThreadRow extends ConsumerWidget {
-  const ThreadRow({super.key, required this.thread, required this.router});
+  const ThreadRow({
+    super.key,
+    required this.channelId,
+    required this.thread,
+    required this.router,
+  });
 
+  /// The channel the thread hangs off.
+  final String channelId;
   final api.ThreadListItem thread;
   final GoRouter router;
 
@@ -219,15 +208,13 @@ class ThreadRow extends ConsumerWidget {
         final container = ProviderScope.containerOf(context, listen: false);
         final width = MediaQuery.sizeOf(context).width;
         Navigator.of(context).pop();
-        if (LayoutClass.fromWidth(width).fitsThreadPane(width)) {
-          dockThread(
-            container,
-            thread.id,
-            besideChannelId: routedChannelId(router),
-          );
-        } else {
-          router.push(Routes.thread(thread.id));
-        }
+        openThreadOverChannel(
+          container,
+          router,
+          width,
+          parentChannelId: channelId,
+          threadId: thread.id,
+        );
       },
       leading: UserAvatar(
         userId: thread.parentAuthorId,
@@ -244,6 +231,7 @@ class ThreadRow extends ConsumerWidget {
       subtitle: MessagePreviewText(
         messageId: thread.parentMessageId,
         content: thread.parentContent,
+        mentions: thread.copiedMentions,
       ),
       trailing: _ReplyCount(thread: thread),
     );

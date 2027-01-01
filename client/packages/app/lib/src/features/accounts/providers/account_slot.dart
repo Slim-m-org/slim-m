@@ -18,6 +18,9 @@ final accountSlotProvider = Provider<AccountSlot?>((ref) => null);
 /// the desktop notifier speaks for it even while the window is focused.
 final accountActiveProvider = StateProvider<bool>((ref) => true);
 
+/// Whether this Space may be told that another one is on screen; see `accountScreensProvider`.
+final otherSpaceOnScreenProvider = StateProvider<bool>((ref) => false);
+
 class AccountSlot {
   AccountSlot({this.account, required ChooseServer chooseServer})
     : _chooseServer = chooseServer;

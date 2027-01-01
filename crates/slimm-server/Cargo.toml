@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 [package]
 name = "slimm-server"
-version = "0.141.0"
+version = "0.144.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -95,8 +95,12 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Network
 # Deflates the embedded texts (build.rs); the same crate as above, so nothing new is fetched.
 [build-dependencies]
 flate2 = "1"
+# The IANA time zones, which build.rs deflates; the crate jiff itself would embed them from.
+jiff-tzdb = "0.1"
 
 [dev-dependencies]
+# What src/time_zones.rs is held against; the one build.rs reads.
+jiff-tzdb = "0.1"
 # A made-up Discord server the importer's tests copy from.
 slimm-fake-discord = { path = "../slimm-fake-discord" }
 # The same for the export of a Slack workspace.

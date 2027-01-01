@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE space_lists SET sealed = ?, proof_hash = ?, revision = ?, updated_at = ?\n                 WHERE user_id = ? AND revision = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "e899f74c927ae21b52f810b4ade12a5fa0d2a37b630a1c80b4bd5a38a4387278"
+}

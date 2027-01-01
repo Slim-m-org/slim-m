@@ -16,7 +16,7 @@ import '../../../../api_failure.dart';
 import '../../../../audio/sound_clip_player.dart';
 import '../../../../format.dart';
 import '../../../../providers/server_info.dart';
-import '../../../../routing/routes.dart';
+import '../../../../routing/space_panes.dart';
 import '../../../../widgets/app_drop_zone.dart';
 import '../../../../widgets/confirm_dialog.dart';
 import '../../../../widgets/run_guarded.dart';
@@ -27,28 +27,15 @@ import '../../../voice/providers/soundboard_clips.dart';
 import '../../widgets/settings_catalog_card.dart';
 import '../../widgets/settings_empty.dart';
 import '../../widgets/settings_entity_row.dart';
+import '../../widgets/settings_link_row.dart';
 import '../../widgets/settings_section_header.dart';
-import '../settings_screen_scaffold.dart';
 import 'soundboard_clip_sheet.dart';
 import 'soundboard_create.dart';
 import 'soundboard_intake.dart';
-import 'soundboard_switch_section.dart';
 
-class SoundboardScreen extends StatelessWidget {
-  const SoundboardScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) => const SettingsScreenScaffold(
-    title: 'Soundboard',
-    backTooltip: 'Back to Space settings',
-    backFallback: Routes.spaceSettings,
-    actions: [
-      SoundboardCreateButton(),
-      SizedBox(width: AppSpacing.s16),
-    ],
-    child: SoundboardPane(),
-  );
-}
+/// Up to this many clips the page scrolls them itself; more, as a copied Discord
+/// server can bring, get a list of their own that builds only those in view.
+const _maxInPage = 48;
 
 class SoundboardPane extends ConsumerStatefulWidget {
   const SoundboardPane({super.key});
@@ -58,6 +45,14 @@ class SoundboardPane extends ConsumerStatefulWidget {
 }
 
 class _SoundboardPaneState extends ConsumerState<SoundboardPane> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -73,19 +68,16 @@ class _SoundboardPaneState extends ConsumerState<SoundboardPane> {
   @override
   Widget build(BuildContext context) {
     final clips = ref.watch(soundClipsProvider);
-    final count = clips.valueOrNull?.length;
-    final switchable = ref.watch(soundboardSwitchableProvider);
+    final isOff = !ref.watch(soundboardEnabledProvider);
     final profiles = ref.watch(batchProfilesControllerProvider);
     final intakeError = ref.watch(soundClipIntakeErrorProvider);
+    final tokens = Theme.of(context).extension<AppTokens>()!;
     resolveAuthorProfiles(ref, [
       for (final clip in clips.valueOrNull ?? const <api.SoundClip>[])
         clip.uploaderId,
     ]);
     return AppDropZone(
-      enabled:
-          count != null &&
-          count < maxSoundClips &&
-          !ref.watch(soundClipCreatingProvider),
+      enabled: clips.hasValue && !ref.watch(soundClipCreatingProvider),
       label: 'Drop to create a clip',
       icon: AppIcons.music,
       onDrop: (files, _) => unawaited(
@@ -97,48 +89,85 @@ class _SoundboardPaneState extends ConsumerState<SoundboardPane> {
       ),
       child: AppAsyncView<List<api.SoundClip>>(
         value: AppAsyncState(data: clips.valueOrNull, error: clips.error),
-        center: false,
+        fromTop: kSettingsFirstCardGap,
         errorMessage: 'Could not load the soundboard.',
         onRetry: () => ref.invalidate(soundClipsProvider),
-        data: (context, list) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (switchable) const SoundboardSwitchSection(),
-            SettingsCatalogCard(
-              title: 'Clips',
-              count: '${list.length} of $maxSoundClips',
-              above: [
-                if (intakeError != null)
-                  SettingsCardBlock(
-                    children: [
-                      AppErrorState(
-                        message: intakeError,
-                        onDismiss: () =>
-                            ref
-                                    .read(soundClipIntakeErrorProvider.notifier)
-                                    .state =
-                                null,
+        data: (context, list) {
+          final searchable = list.length > soundboardSearchFrom;
+          final shown = searchable ? soundClipsNamed(list, _search.text) : list;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (isOff)
+                SettingsSectionCard(
+                  children: [
+                    SettingsLinkRow(
+                      title: 'Soundboard in calls',
+                      value: 'Off',
+                      onTap: () => openSpacePane(context, SpacePane.calls),
+                    ),
+                  ],
+                ),
+              SettingsCatalogCard(
+                title: 'Clips',
+                count: shown.length == list.length
+                    ? '${list.length}'
+                    : '${shown.length} of ${list.length}',
+                above: [
+                  if (intakeError != null)
+                    SettingsCardBlock(
+                      children: [
+                        AppErrorState(
+                          message: intakeError,
+                          onDismiss: () =>
+                              ref
+                                      .read(
+                                        soundClipIntakeErrorProvider.notifier,
+                                      )
+                                      .state =
+                                  null,
+                        ),
+                      ],
+                    ),
+                  if (searchable)
+                    SettingsCardBlock(
+                      children: [
+                        AppInput(
+                          controller: _search,
+                          placeholder: 'Search clips',
+                          semanticLabel: 'Search clips',
+                          icon: Icon(
+                            AppIcons.search,
+                            size: AppSizes.icon16,
+                            color: tokens.textSecondary,
+                          ),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ],
+                    ),
+                ],
+                bounded: list.length > _maxInPage,
+                itemCount: shown.length,
+                itemBuilder: (context, index) => _ClipRow(
+                  key: ValueKey(shown[index].id),
+                  clip: shown[index],
+                  uploader: profiles[shown[index].uploaderId]?.displayName,
+                ),
+                empty: list.isEmpty
+                    ? const SettingsEmptyState(
+                        icon: AppIcons.soundboard,
+                        title: 'No clips yet.',
+                        detail:
+                            'Create one from an mp3 or wav file, up to 5 seconds.',
+                      )
+                    : SettingsEmptyState(
+                        icon: AppIcons.search,
+                        title: 'No clips match "${_search.text.trim()}".',
                       ),
-                    ],
-                  ),
-              ],
-              belowSection: switchable,
-              // At most 48 clips, so the page scrolls them rather than a box inside it.
-              bounded: false,
-              itemCount: list.length,
-              itemBuilder: (context, index) => _ClipRow(
-                key: ValueKey(list[index].id),
-                clip: list[index],
-                uploader: profiles[list[index].uploaderId]?.displayName,
               ),
-              empty: const SettingsEmptyState(
-                icon: AppIcons.soundboard,
-                title: 'No clips yet.',
-                detail: 'Create one from an mp3 or wav file, up to 5 seconds.',
-              ),
-            ),
-          ],
-        ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -168,7 +197,7 @@ class _ClipRowState extends ConsumerState<_ClipRow>
       if (!mounted) return;
       await ref
           .read(soundClipPlayerProvider)
-          .play(audio.bytes, mimeType: audio.contentType, volume: 1);
+          .play(audio.bytes, mimeType: audio.contentType, volume: clip.volume);
     } on Object catch (error, stack) {
       if (!mounted) return;
       // A failed fetch must not stay cached, or the clip stays silent until the app restarts.

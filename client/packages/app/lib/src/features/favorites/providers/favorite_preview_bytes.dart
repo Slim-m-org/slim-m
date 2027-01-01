@@ -11,13 +11,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 
 import '../../../providers/cache_for.dart';
+import '../../../providers/media_disk_caches.dart';
 import '../../../providers/providers.dart';
 
-final _recent = KeepAliveCache(48);
+final _recent = FileKeepAliveCache(desktopMb: 24, phoneMb: 12);
 
 final favoritePreviewBytesProvider = FutureProvider.autoDispose
-    .family<Uint8List, String>((ref, id) async {
-      _recent.hold(ref, id);
-      final fetched = await ref.watch(apiProvider).fetchFavoritePreview(id);
-      return fetched.bytes;
+    .family<Uint8List, String>((ref, id) {
+      final api = ref.watch(apiProvider);
+      return _recent.file(
+        ref,
+        id,
+        name: serverScopedKey(ref.watch(serverUrlProvider), 'favorite-$id'),
+        load: () async => (await api.fetchFavoritePreview(id)).bytes,
+      );
     });

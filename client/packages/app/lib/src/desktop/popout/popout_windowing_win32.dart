@@ -9,9 +9,11 @@ library;
 
 import 'dart:async';
 import 'dart:ffi' as ffi;
+import 'dart:math' as math;
 import 'dart:ui' show AppExitType;
 
-import 'package:flutter/foundation.dart' show VoidCallback, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show ValueNotifier, VoidCallback, kIsWeb;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/src/foundation/_features.dart' show isWindowingEnabled;
@@ -49,6 +51,14 @@ SetWindowPos _user32SetWindowPos() =>
       ),
       SetWindowPos
     >('SetWindowPos');
+
+/// user32's `GetDpiForWindow`, 96 being a scale of one.
+typedef DpiForWindow = int Function(HWND window);
+
+int _user32DpiForWindow(HWND window) => ffi.DynamicLibrary.open('user32.dll')
+    .lookupFunction<ffi.Uint32 Function(HWND), DpiForWindow>(
+      'GetDpiForWindow',
+    )(window);
 
 /// Starts the OS's own move or resize loop on a window, as dragging its title
 /// bar or border would: user32's `ReleaseCapture` then a posted `WM_SYSCOMMAND`.
@@ -88,11 +98,15 @@ int scDragSize(ResizeEdge edge) =>
 /// asks the window to measure its frame again, which the runner reports as none.
 const swpFrameChanged = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020;
 
-/// `HWND_TOPMOST`, which is `(HWND)-1`.
+/// `HWND_TOPMOST`, which is `(HWND)-1`, and `HWND_NOTOPMOST`, `(HWND)-2`.
 final hwndTopmost = HWND.fromAddress(-1);
+final hwndNotTopmost = HWND.fromAddress(-2);
 
 /// SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE: change the z-order only.
 const swpZOrderOnly = 0x0001 | 0x0002 | 0x0010;
+
+/// SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE: change the size only.
+const swpSizeOnly = 0x0002 | 0x0004 | 0x0010;
 
 const _minSize = Size(240, 160);
 
@@ -193,16 +207,19 @@ class _CloseDelegate with RegularWindowControllerDelegate {
       onCloseRequested();
 }
 
-/// A pop-out on Windows; [windowHandle] and [setWindowPos] are seams for tests.
+/// A pop-out on Windows; [windowHandle], [setWindowPos] and [dpiForWindow] are
+/// seams for tests.
 class Win32PopOutWindow implements PopOutWindowHandle {
   Win32PopOutWindow(
     this._controller, {
     required HWND Function() windowHandle,
     SetWindowPos? setWindowPos,
+    DpiForWindow dpiForWindow = _user32DpiForWindow,
     SysCommand sysCommand = _user32SysCommand,
     void Function(VoidCallback) defer = Timer.run,
   }) : _windowHandle = windowHandle,
        _setWindowPos = setWindowPos,
+       _dpiForWindow = dpiForWindow,
        _sysCommand = sysCommand,
        _defer = defer;
 
@@ -210,9 +227,17 @@ class Win32PopOutWindow implements PopOutWindowHandle {
   final HWND Function() _windowHandle;
   final void Function(VoidCallback) _defer;
   SetWindowPos? _setWindowPos;
+  final DpiForWindow _dpiForWindow;
   final SysCommand _sysCommand;
   double? _aspect;
   bool _destroyed = false;
+  bool _sizing = false;
+
+  /// The picture's shape when full screen began.
+  double? _aspectBefore;
+
+  @override
+  final ValueNotifier<bool> fullScreen = ValueNotifier(false);
 
   @override
   Widget host(Widget child) =>
@@ -221,23 +246,24 @@ class Win32PopOutWindow implements PopOutWindowHandle {
   @override
   void destroy() {
     _destroyed = true;
-    _controller.destroy();
+    if (!_sizing) _controller.destroy();
+  }
+
+  /// Windows runs other Dart code while it sizes a view, which may close this
+  /// window; the engine is still using it then, so it goes once [resize] is over.
+  void _whileSizing(VoidCallback resize) {
+    final within = _sizing;
+    _sizing = true;
+    resize();
+    _sizing = within;
+    if (_destroyed && !within) _controller.destroy();
   }
 
   /// Has the runner drop the OS title bar the window was created with, once
   /// the window exists.
   void claimFrame() => _defer(() {
     if (_destroyed) return;
-    final setWindowPos = _setWindowPos ??= _user32SetWindowPos();
-    setWindowPos(
-      _windowHandle(),
-      HWND.fromAddress(0),
-      0,
-      0,
-      0,
-      0,
-      swpFrameChanged,
-    );
+    _whileSizing(() => _position(flags: swpFrameChanged));
   });
 
   @override
@@ -258,24 +284,62 @@ class Win32PopOutWindow implements PopOutWindowHandle {
     if (last != null && (aspect - last).abs() < last * 0.01) return;
     _aspect = aspect;
     _defer(() {
-      if (_destroyed) return;
-      final width = _controller.contentSize.width;
-      final height = width / aspect;
-      _controller.setSize(
-        Size(width, height < _minSize.height ? _minSize.height : height),
-      );
+      if (_destroyed || fullScreen.value) return;
+      _whileSizing(_fit);
     });
   }
 
+  /// Not through the controller's own `setSize`, which adds the frame this
+  /// window does not have and measures in the primary screen's scale.
+  void _fit() {
+    final width = _controller.contentSize.width;
+    final height = math.max(width / _aspect!, _minSize.height);
+    final scale = _dpiForWindow(_windowHandle()) / 96;
+    _position(
+      width: (width * scale).round(),
+      height: (height * scale).round(),
+      flags: swpSizeOnly,
+    );
+  }
+
+  /// The engine keeps the window's place itself and only its own calls change
+  /// the state: the runner keeps every other one off a full screen pop-out
+  /// (`popout_window_proc.cpp`). It waits for a frame, as [fitAspect] does.
   @override
-  bool get isActivated => _controller.isActivated;
+  void setFullScreen(bool on) => _defer(() {
+    if (_destroyed || _controller.isFullscreen == on) return;
+    if (on) _aspectBefore = _aspect;
+    _whileSizing(() {
+      _controller.setFullscreen(on);
+      if (!on && !_destroyed && _aspect != _aspectBefore) _fit();
+    });
+    if (_destroyed) return;
+    fullScreen.value = _controller.isFullscreen;
+    _stack(fullScreen.value ? hwndNotTopmost : hwndTopmost);
+  });
+
+  @override
+  bool get isActivated => !_destroyed && _controller.isActivated;
 
   @override
   bool get drawsOwnFrame => true;
 
   @override
   Future<void> keepAbove() async {
+    if (!fullScreen.value) _stack(hwndTopmost);
+  }
+
+  void _stack(HWND insertAfter) =>
+      _position(insertAfter: insertAfter, flags: swpZOrderOnly);
+
+  void _position({
+    HWND? insertAfter,
+    int width = 0,
+    int height = 0,
+    required int flags,
+  }) {
     final setWindowPos = _setWindowPos ??= _user32SetWindowPos();
-    setWindowPos(_windowHandle(), hwndTopmost, 0, 0, 0, 0, swpZOrderOnly);
+    final after = insertAfter ?? HWND.fromAddress(0);
+    setWindowPos(_windowHandle(), after, 0, 0, width, height, flags);
   }
 }

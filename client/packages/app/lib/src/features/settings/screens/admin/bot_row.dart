@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// One bot in the Bots pane: a single line, with every action in one menu.
-///
-/// The kebab, a right-click and a long-press all open the same menu
-/// (`docs/design/desktop-vs-mobile.md`, rule 1).
 library;
 
 import 'dart:async';
@@ -16,12 +13,12 @@ import '../../../../permissions.dart';
 import '../../../../providers/admin_providers.dart';
 import '../../../../providers/providers.dart';
 import '../../../../widgets/confirm_dialog.dart';
-import '../../../../widgets/context_menu_region.dart';
 import '../../../../widgets/run_guarded.dart';
 import '../../../emoji/providers/space_emoji_provider.dart';
 import '../../../members/providers/picture_owner.dart';
 import '../../providers/secret_reveal.dart';
 import '../../widgets/admin_token_password.dart';
+import '../../widgets/settings_menu_row.dart';
 import '../../widgets/settings_section_header.dart';
 import 'bot_announce.dart';
 import 'bot_emoji_sheet.dart';
@@ -43,11 +40,6 @@ class BotRow extends ConsumerStatefulWidget {
 class _BotRowState extends ConsumerState<BotRow>
     with GuardedActionState<BotRow> {
   bool _busy = false;
-  final _menu = GlobalKey<ContextMenuRegionState>();
-  final _kebab = GlobalKey();
-
-  /// Lets a second press on the kebab count as inside the open menu, so it closes it.
-  final _menuGroup = Object();
 
   Future<void> _revoke() async {
     final confirmed = await confirmDangerousAction(
@@ -117,8 +109,11 @@ class _BotRowState extends ConsumerState<BotRow>
         );
       },
     );
-    if (ok && done) {
-      container.read(botSecretRevealProvider.notifier).state = issued;
+    if (issued case final issued? when ok && done) {
+      container.read(botSecretRevealProvider.notifier).state = BotReveal(
+        issued,
+        isReissue: true,
+      );
       container.invalidate(botsProvider);
     }
     if (mounted) setState(() => _busy = false);
@@ -228,43 +223,20 @@ class _BotRowState extends ConsumerState<BotRow>
     );
   }
 
-  Widget _kebabButton() {
-    // Anchored under the button: the region's own default would land at the row's left edge, a screen away from it.
-    Offset? below() {
-      final box = _kebab.currentContext?.findRenderObject() as RenderBox?;
-      return box?.localToGlobal(Offset(0, box.size.height));
-    }
-
-    return TapRegion(
-      groupId: _menuGroup,
-      child: AppIconButton(
-        key: _kebab,
-        icon: AppIcons.moreVertical,
-        semanticLabel: 'Manage ${widget.bot.displayName}',
-        size: AppIconButtonSize.sm,
-        onPressed: () => _menu.currentState?.toggle(at: below()),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final announces = canAnnounceToBot(ref, widget.bot);
     final emoji = ref.watch(botEmojiProvider(widget.bot.userId)).length;
-    final line = ContextMenuRegion(
-      key: _menu,
-      itemsBuilder: (_, close) =>
+    final line = SettingsMenuRow(
+      semanticLabel: 'Manage ${widget.bot.displayName}',
+      itemsBuilder: (close, _) =>
           _menuItems(close, announces: announces, emoji: emoji),
-      // The kebab is already this row's tab stop.
-      ownsFocusNode: false,
-      menuWidth: 240,
-      tapRegionGroupId: _menuGroup,
-      child: BotRowLine(bot: widget.bot, kebab: _kebabButton()),
+      builder: (_, kebab) => BotRowLine(bot: widget.bot, kebab: kebab),
     );
     final errors = <(String, VoidCallback)>[
       if (actionError case final error?) (error, clearActionError),
-      for (final banner in [false, true])
-        if (botPictureErrorProvider((botId: widget.bot.userId, banner: banner))
+      for (final which in ProfilePicture.values)
+        if (botPictureErrorProvider((botId: widget.bot.userId, which: which))
             case final picture)
           if (ref.watch(picture) case final error?)
             (error, () => ref.read(picture.notifier).state = null),

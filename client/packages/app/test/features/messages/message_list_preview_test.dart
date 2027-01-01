@@ -147,8 +147,11 @@ void main() {
           router: router,
           currentChannelId: 'c1',
         ),
-        'Threads': (router, content, _) =>
-            ThreadRow(thread: _thread(content), router: router),
+        'Threads': (router, content, _) => ThreadRow(
+          channelId: 'c1',
+          thread: _thread(content),
+          router: router,
+        ),
         'Inbox': (router, content, _) => InboxRow(
           entry: _inbox(content),
           router: router,

@@ -59,7 +59,7 @@ class ThemeMainColours extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SettingsSectionCard(
     key: const Key('theme-editor-main-colours'),
-    title: 'Main colours',
+    title: 'Main colors',
     description: 'Change these three and the rest follow.',
     children: [
       for (final token in themeMainColours)

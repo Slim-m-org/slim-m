@@ -39,9 +39,9 @@ void main() {
           'fields': ['name', 'description'],
         },
       ),
-      'changed space settings: name, description',
+      'changed Space settings: name, description',
     ),
-    (_change('space.update'), 'changed space settings'),
+    (_change('space.update'), 'changed Space settings'),
     (
       _change(
         'space.update',
@@ -49,11 +49,20 @@ void main() {
           'fields': ['soundboard_enabled'],
         },
       ),
-      'changed space settings: soundboard enabled',
+      'changed Space settings: soundboard enabled',
+    ),
+    (
+      _change(
+        'space.update',
+        detail: {
+          'fields': ['raised_hands_enabled'],
+        },
+      ),
+      'changed Space settings: raised hands enabled',
     ),
     (_change('space.join_gate'), 'changed who can join'),
     (_change('space.analytics'), 'changed usage analytics'),
-    (_change('space.retention'), 'changed message retention'),
+    (_change('space.retention'), 'changed how long messages are kept'),
     (_change('space.canvas_cap'), 'changed the canvas limit'),
     (_change('space.video_limits'), 'changed the video limits'),
     (_change('space.screen_share'), 'changed the screen share limit'),
@@ -61,10 +70,10 @@ void main() {
     (_change('space.server_logs_download'), 'downloaded the server logs'),
     (_change('space.attachment_limit'), 'changed the attachment size limit'),
     (_change('space.setup_complete'), 'finished the first-run setup'),
-    (_change('space.icon_set'), 'set the space icon'),
-    (_change('space.icon_clear'), 'removed the space icon'),
-    (_change('space.banner_set'), 'set the space banner'),
-    (_change('space.banner_clear'), 'removed the space banner'),
+    (_change('space.icon_set'), 'set the Space picture'),
+    (_change('space.icon_clear'), 'removed the Space picture'),
+    (_change('space.banner_set'), 'set the Space banner'),
+    (_change('space.banner_clear'), 'removed the Space banner'),
     (
       _change('role.create', target: 'r2', detail: {'name': 'Helpers'}),
       'created role Helpers',
@@ -97,10 +106,10 @@ void main() {
         'role.update',
         target: 'r1',
         detail: {
-          'fields': ['permissions', 'color'],
+          'fields': ['permissions', 'color', 'color_rgb'],
         },
       ),
-      'changed role Moderators: permissions, color',
+      'changed role Moderators: permissions, colour',
     ),
     (_change('role.delete', target: 'r1'), 'deleted role Moderators'),
     (
@@ -265,6 +274,14 @@ void main() {
     (_change('bot.banner', target: 'u1'), 'changed the banner of Ada'),
     (_change('bot.banner_remove', target: 'u1'), 'removed the banner of Ada'),
     (
+      _change('bot.call_tile_picture', target: 'u1'),
+      'changed the call tile picture of Ada',
+    ),
+    (
+      _change('bot.call_tile_picture_remove', target: 'u1'),
+      'removed the call tile picture of Ada',
+    ),
+    (
       _change('webhook.avatar', target: 'w1'),
       'changed the picture of a webhook',
     ),
@@ -367,8 +384,9 @@ void main() {
   test('a search text finds the actions whose sentence holds it', () {
     expect(auditActionsSaying('Discord'), [
       for (final action in auditActions)
-        if (action.startsWith('discord_import.') &&
-            action != 'discord_import.begin_slack')
+        if (action.startsWith('discord_link.') ||
+            action.startsWith('discord_import.') &&
+                action != 'discord_import.begin_slack')
           action,
     ]);
     expect(

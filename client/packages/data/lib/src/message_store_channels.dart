@@ -8,6 +8,7 @@ import 'package:drift/drift.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'database.dart';
 import 'message_store.dart';
+import 'message_store_saved.dart';
 
 String? joinMemberIds(List<String> ids) => ids.isEmpty ? null : ids.join(',');
 
@@ -44,6 +45,7 @@ Future<void> upsertChannels(
           roomLocked: Value(channel.roomLocked),
           canvasEnabled: Value(channel.canvasEnabled),
           voiceEnabled: Value(channel.voiceEnabled),
+          discordSync: Value(channel.discordSync),
         ),
         onConflict: DoUpdate(
           (_) => ChannelsCompanion.custom(
@@ -68,6 +70,7 @@ Future<void> upsertChannels(
             roomLocked: Variable(channel.roomLocked),
             canvasEnabled: Variable(channel.canvasEnabled),
             voiceEnabled: Variable(channel.voiceEnabled),
+            discordSync: Variable(channel.discordSync?.name),
           ),
         ),
       );
@@ -113,6 +116,7 @@ Future<void> replaceChannels(MessageStore store, List<api.Channel> channels,
     for (final id in staleIds) {
       dropped.addAll(await deleteChannelRows(db, id));
     }
+    if (staleIds.isNotEmpty) await dropUnheldSavedCopies(db);
     store.onMessagesDropped?.call(dropped);
   });
 }
@@ -147,6 +151,8 @@ Future<List<String>> deleteChannelRows(
       .go();
   await (db.delete(db.canvasPersonalLayouts)
         ..where((l) => l.channelId.equals(channelId)))
+      .go();
+  await (db.delete(db.savedCopies)..where((s) => s.channelId.equals(channelId)))
       .go();
   await (db.delete(db.channels)..where((c) => c.id.equals(channelId))).go();
   return dropped;

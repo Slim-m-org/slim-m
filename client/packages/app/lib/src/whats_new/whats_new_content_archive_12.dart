@@ -58,7 +58,7 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
         'sits with the call controls instead of floating on its own.',
       ),
       WhatsNewPoint(
-        'On Windows, going full screen from a maximised window no longer '
+        'On Windows, going full screen from a maximized window no longer '
         'freezes the picture.',
       ),
     ],
@@ -258,7 +258,7 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
     points: [
       WhatsNewPoint(
         'On Windows, a shared monitor that has HDR on now shows its real '
-        'colours to the others.',
+        'colors to the others.',
       ),
       WhatsNewPoint(
         'When you share an application on Windows, what others draw on it now '

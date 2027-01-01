@@ -5,7 +5,6 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +19,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 
 import '../../support/async_wait.dart';
+import '../../support/colour_picking.dart';
 import '../../support/fake_api.dart';
 
 const _tokens = TokenPair(
@@ -101,11 +101,11 @@ Future<void> _tap(WidgetTester tester, Finder what) async {
 }
 
 final _ring = find.bySemanticsLabel('Ring around your picture').last;
-final _tileColours = find.bySemanticsLabel(RegExp('^Tile colour: '));
+final _tileColour = colourRow('Tile color');
+final _green = hexOfColour(AppCanvasColors.cursors[4]);
 
-bool _chosen(WidgetTester tester, Finder swatch) =>
-    tester.getSemantics(swatch).getSemanticsData().flagsCollection.isSelected ==
-    Tristate.isTrue;
+Future<void> _pickGreen(WidgetTester tester) =>
+    pickHex(tester, 'Tile color', _green);
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -121,22 +121,44 @@ void main() {
     expect(server.patches.last, {'profile_ring': true});
   });
 
-  testWidgets('each tile choice saves, and a colour offers its swatches', (
+  testWidgets('the profile colour is offered only while the ring is on', (
     tester,
   ) async {
     final server = _Server();
     await _pump(tester, server);
-    expect(_tileColours, findsNothing);
+    final row = colourRow('Profile color');
+    expect(tester.getTopLeft(row).dy, greaterThan(tester.getTopLeft(_ring).dy));
+    final chosen = hexOfColour(AppCanvasColors.cursors[0]);
+    expect(find.text(chosen), findsOneWidget);
+
+    await _tap(tester, _ring);
+    expect(row, findsNothing);
+
+    await _tap(tester, _ring);
+    expect(row, findsOne);
+    expect(find.text(chosen), findsOneWidget);
+    expect(server.patches, [
+      {'profile_ring': false},
+      {'profile_ring': true},
+    ]);
+  });
+
+  testWidgets('each tile choice saves, and a colour offers its row', (
+    tester,
+  ) async {
+    final server = _Server();
+    await _pump(tester, server);
+    expect(_tileColour, findsNothing);
 
     await _tap(tester, find.text('Plain'));
     expect(server.patches.single, {'call_tile': 'plain'});
-    expect(_tileColours, findsNothing);
+    expect(_tileColour, findsNothing);
 
-    await _tap(tester, find.text('A colour'));
+    await _tap(tester, find.text('A color'));
     expect(server.patches.last, {'call_tile': 'color'});
-    expect(_tileColours, findsNWidgets(7));
+    expect(_tileColour, findsOne);
 
-    await _tap(tester, find.bySemanticsLabel('Tile colour: Green'));
+    await _pickGreen(tester);
     expect(server.patches.last, {
       'call_tile': 'color',
       'call_tile_rgb': rgbOf(AppCanvasColors.cursors[4]),
@@ -144,7 +166,7 @@ void main() {
 
     await _tap(tester, find.text('Your banner'));
     expect(server.patches.last, {'call_tile': 'banner'});
-    expect(_tileColours, findsNothing);
+    expect(_tileColour, findsNothing);
   });
 
   testWidgets('a colour picked while a save is slow outlives later choices', (
@@ -153,12 +175,11 @@ void main() {
     final server = _Server();
     await _pump(tester, server);
     server.hold = Completer();
-    final green = find.bySemanticsLabel('Tile colour: Green');
-    await _tap(tester, find.text('A colour'));
-    await _tap(tester, green);
+    await _tap(tester, find.text('A color'));
+    await _pickGreen(tester);
     await _tap(tester, find.text('Plain'));
-    await _tap(tester, find.text('A colour'));
-    expect(_chosen(tester, green), isTrue, reason: 'while it waits');
+    await _tap(tester, find.text('A color'));
+    expect(find.text(_green), findsOne, reason: 'while it waits');
 
     server.hold!.complete();
     await pumpFrames(tester, frames: 20);
@@ -169,15 +190,15 @@ void main() {
         'call_tile_rgb': rgbOf(AppCanvasColors.cursors[4]),
       },
     ]);
-    expect(_chosen(tester, green), isTrue, reason: 'once saved');
+    expect(find.text(_green), findsOne, reason: 'once saved');
   });
 
   testWidgets('a refused choice goes back and says why', (tester) async {
     final server = _Server(refuse: true);
     await _pump(tester, server);
-    await _tap(tester, find.text('A colour'));
+    await _tap(tester, find.text('A color'));
     expect(find.text('Could not save your call tile. Not now.'), findsOne);
-    expect(_tileColours, findsNothing);
+    expect(_tileColour, findsNothing);
   });
 
   testWidgets('a server that cannot keep them shows neither', (tester) async {

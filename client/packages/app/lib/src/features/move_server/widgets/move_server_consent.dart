@@ -9,186 +9,76 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../external_link.dart';
-import '../../../providers/toasts.dart';
 import '../../../widgets/run_guarded.dart';
-import '../../settings/providers/linked_accounts.dart'
-    show externalUrlLauncherProvider;
-import '../../settings/widgets/settings_detail_row.dart';
-import '../../settings/widgets/settings_info_line.dart';
-import '../../settings/widgets/settings_section_header.dart';
 import '../providers/move_server.dart';
 import '../providers/move_server_words.dart';
+import 'discord_owner_agrees.dart';
 import 'move_server_token.dart';
-import '../../../widgets/copy_with_notice.dart';
 
-const _newCodeWords = 'make a new code';
-const _cancelWords = 'cancel the copy';
-
-class MoveServerConsent extends ConsumerStatefulWidget {
+class MoveServerConsent extends ConsumerWidget {
   const MoveServerConsent(this.import, {super.key});
 
   final api.DiscordImport import;
 
   @override
-  ConsumerState<MoveServerConsent> createState() => _MoveServerConsentState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (wantsAnotherToken(import)) return _TokenFirst(import);
+    final actions = ref.read(moveServerActionsProvider);
+    return DiscordOwnerAgrees(
+      description: 'Nothing is copied yet, and you choose the channels next.',
+      botName: import.botName,
+      botDoes: 'It only reads.',
+      inviteUrl: import.inviteUrl,
+      code: import.code,
+      codeSecondsLeft: import.codeSecondsLeft ?? 0,
+      space: import.space,
+      isSpaceConfirmed: import.spaceConfirmed,
+      agreeButton: discordAgreeButton,
+      onNewCode: actions.newCode,
+      onCancel: actions.cancel,
+    );
+  }
 }
 
-class _MoveServerConsentState extends ConsumerState<MoveServerConsent>
-    with GuardedActionState<MoveServerConsent> {
-  /// The action that is on its way.
-  String? _busy;
+/// Discord refused the bot before its server's owner could agree.
+class _TokenFirst extends ConsumerStatefulWidget {
+  const _TokenFirst(this.import);
 
-  Future<void> _run(String what, Future<void> Function() action) async {
-    if (_busy != null) return;
-    setState(() => _busy = what);
-    await guard(whatFailed: what, action: action);
-    if (mounted) setState(() => _busy = null);
-  }
+  final api.DiscordImport import;
 
-  Future<void> _newCode() =>
-      _run(_newCodeWords, ref.read(moveServerActionsProvider).newCode);
+  @override
+  ConsumerState<_TokenFirst> createState() => _TokenFirstState();
+}
 
-  Future<void> _cancel() =>
-      _run(_cancelWords, ref.read(moveServerActionsProvider).cancel);
+class _TokenFirstState extends ConsumerState<_TokenFirst>
+    with GuardedActionState<_TokenFirst> {
+  bool _busy = false;
 
-  /// The code alone: a slash command pasted as text is only a message there.
-  void _copy(String code) {
-    unawaited(
-      copyWithNotice(ref.read(toastsProvider.notifier), code, 'Code copied.'),
+  Future<void> _cancel() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    await guard(
+      whatFailed: 'cancel the copy',
+      action: ref.read(moveServerActionsProvider).cancel,
     );
+    if (mounted) setState(() => _busy = false);
   }
 
   @override
-  void didUpdateWidget(MoveServerConsent old) {
-    super.didUpdateWidget(old);
-    if (wantsAnotherToken(old.import) != wantsAnotherToken(widget.import)) {
-      clearActionError();
-    }
-  }
-
-  Widget get _cancelButton => AppButton(
-    label: 'Cancel',
-    variant: AppButtonVariant.ghost,
-    busy: _busy == _cancelWords,
-    disabled: _busy == _newCodeWords,
-    onPressed: () => unawaited(_cancel()),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      MoveServerNewToken(
+        widget.import,
+        cancel: AppButton(
+          label: 'Cancel',
+          variant: AppButtonVariant.ghost,
+          busy: _busy,
+          onPressed: () => unawaited(_cancel()),
+        ),
+      ),
+      if (actionError case final error?)
+        AppErrorState(message: error, onDismiss: clearActionError),
+    ],
   );
-
-  @override
-  Widget build(BuildContext context) {
-    if (wantsAnotherToken(widget.import)) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          MoveServerNewToken(widget.import, cancel: _cancelButton),
-          if (actionError case final error?)
-            AppErrorState(message: error, onDismiss: clearActionError),
-        ],
-      );
-    }
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final import = widget.import;
-    final code = import.code;
-    final left = import.codeSecondsLeft ?? 0;
-    final works = code != null && left > 0;
-    return SettingsSectionCard(
-      title: 'Two things on Discord',
-      description: 'Nothing is copied yet, and you choose the channels next.',
-      children: [
-        MoveServerStep(
-          1,
-          title: 'Add ${import.botName} to your server',
-          detail:
-              'Keep Administrator ticked, so that it sees every channel. It '
-              'only reads. Already there? Go on with 2.',
-          action: switch (import.inviteUrl) {
-            null => null,
-            final url => AppButton(
-              label: 'Add the bot',
-              semanticLabel: 'Add the bot to your server',
-              icon: AppIcons.externalLink,
-              size: AppButtonSize.sm,
-              onPressed: () => unawaited(
-                openExternalHttpUrl(
-                  url,
-                  launcher: ref.read(externalUrlLauncherProvider),
-                ),
-              ),
-            ),
-          },
-        ),
-        const MoveServerStep(
-          2,
-          title: 'The owner types $discordAgreeCommand',
-          detail:
-              'Choose it from the list Discord shows, then paste the code '
-              'into "$discordCodeOption".',
-        ),
-        SettingsCardBlock(
-          gap: AppSpacing.s12,
-          children: [
-            if (works) ...[
-              SelectableText(
-                code,
-                style: AppText.title.copyWith(
-                  fontFamily: AppFonts.mono,
-                  color: tokens.textPrimary,
-                ),
-              ),
-              Text(
-                'Works once, for ${roughTime(left)}. '
-                'Only the owner can use it, not an administrator.',
-                style: AppText.caption.copyWith(color: tokens.textSecondary),
-              ),
-            ] else
-              Text(
-                'The code has run out.',
-                style: AppText.ui.copyWith(color: tokens.textPrimary),
-              ),
-            Wrap(
-              spacing: AppSpacing.s8,
-              runSpacing: AppSpacing.s8,
-              children: [
-                if (works)
-                  AppButton(
-                    label: 'Copy code',
-                    icon: AppIcons.copy,
-                    variant: AppButtonVariant.primary,
-                    onPressed: () => _copy(code),
-                  ),
-                AppButton(
-                  label: 'New code',
-                  variant: works
-                      ? AppButtonVariant.secondary
-                      : AppButtonVariant.primary,
-                  busy: _busy == _newCodeWords,
-                  disabled: _busy == _cancelWords,
-                  onPressed: () => unawaited(_newCode()),
-                ),
-                _cancelButton,
-              ],
-            ),
-            if (actionError case final error?)
-              AppErrorState(message: error, onDismiss: clearActionError),
-          ],
-        ),
-        // Compared letter by letter, so it wraps and is never cut.
-        SettingsDetailRow(
-          title: 'Address the owner is shown',
-          detail: import.space,
-          monoDetail: true,
-        ),
-        const SettingsInfoLine(
-          'The bot answers with this address. The owner compares it and '
-          'presses "$discordAgreeButton". This page then goes on by itself.',
-        ),
-        if (!import.spaceConfirmed)
-          const SettingsInfoLine(
-            'It is the address you opened slim-m with. If Discord shows the '
-            'owner another one, stop.',
-          ),
-      ],
-    );
-  }
 }

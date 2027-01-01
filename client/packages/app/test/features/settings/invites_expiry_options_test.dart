@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Each expiry choice on the new invite card sends the matching expires_at.
+/// Each expiry choice in the Create invite sheet sends the matching expires_at.
 library;
 
 import 'dart:convert';
@@ -9,14 +9,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
-import 'package:slimm_app/src/action_labels.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/providers.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/invites_screen.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 import '../../support/fake_api.dart';
+import '../../support/invite_sheet.dart';
+import '../../support/space_screens.dart';
 
 const _tokens = TokenPair(
   userId: 'user-1',
@@ -63,14 +63,14 @@ Future<List<Map<String, dynamic>>> _create(
       container: container,
       child: MaterialApp(
         theme: buildTheme(Brightness.light, AppTokens.light),
-        home: const InvitesScreen(),
+        home: const InvitesTabScreen(),
       ),
     ),
   );
   await tester.pumpAndSettle();
+  await openInviteSheet(tester);
   if (expiryLabel != null) await tester.tap(find.text(expiryLabel));
-  await tester.tap(find.text(ActionLabels.createInvite));
-  await tester.pumpAndSettle();
+  await submitInvite(tester);
   return posts;
 }
 

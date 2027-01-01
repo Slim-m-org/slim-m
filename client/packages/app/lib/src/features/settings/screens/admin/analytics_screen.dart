@@ -9,14 +9,9 @@
 /// records: the point is that the feature does not run at all until asked
 /// for, not only that a background job is paused.
 ///
-/// The toggle's own presentation depends on that same on/off value: off,
-/// the full explanation sits beside it because deciding whether to turn
-/// this on is the one moment that explanation earns its space, alongside a
-/// ghost preview of what turning it on reveals ([AnalyticsGhostPreview]).
-/// On, the row collapses to a label and a switch - a permanent paragraph
-/// on a screen opened to read numbers is not decoration, it is a tax - and
-/// the explanation stays reachable behind an info affordance rather than
-/// gone.
+/// Off, the numbers' place holds a ghost of them ([AnalyticsGhostPreview]), so
+/// the switch is not a blind leap. Storage by member stands on Storage and the
+/// memory samples on Server health, Technical details.
 library;
 
 import 'package:flutter/material.dart';
@@ -26,29 +21,15 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../../providers/admin_providers.dart';
 import '../../../../providers/providers.dart';
-import '../../../../routing/routes.dart';
 import '../../../../format.dart' show formatByteSize;
 import '../../../../widgets/optimistic_setting_state.dart';
 import '../../../../widgets/run_guarded.dart';
 import '../../widgets/settings_meter_row.dart';
 import '../../widgets/settings_save_feedback.dart';
 import '../../widgets/settings_section_header.dart';
-import '../settings_screen_scaffold.dart';
+import '../../widgets/settings_toggle_row.dart';
 import 'analytics_charts.dart';
 import 'analytics_ghost.dart';
-import 'analytics_toggle.dart';
-
-class AnalyticsScreen extends StatelessWidget {
-  const AnalyticsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) => const SettingsScreenScaffold(
-    title: 'Analytics',
-    backTooltip: 'Back to Space settings',
-    backFallback: Routes.spaceSettings,
-    child: AnalyticsPane(),
-  );
-}
 
 /// The toggle and stats themselves, embeddable as a Space settings pane as
 /// well as routed.
@@ -79,11 +60,21 @@ class _AnalyticsPaneState extends ConsumerState<AnalyticsPane>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AnalyticsToggleHeader(
-          enabled: enabled,
-          // With no answer yet there is nothing to flip, so "on" is never guessed.
-          busy: saving || analytics.isLoading || !analytics.hasValue,
-          onChanged: _setEnabled,
+        SettingsSectionCard(
+          topGap: kSettingsFirstCardGap,
+          children: [
+            SettingsToggleRow(
+              label: 'Record analytics',
+              semanticLabel: 'Record analytics',
+              description:
+                  'Counts messages and server memory use, never per-member activity.',
+              value: enabled,
+              // With no answer yet there is nothing to flip, so "on" is never guessed.
+              onChanged: saving || analytics.isLoading || !analytics.hasValue
+                  ? null
+                  : _setEnabled,
+            ),
+          ],
         ),
         SettingsSaveFeedback(
           tick: successTick,
@@ -93,9 +84,12 @@ class _AnalyticsPaneState extends ConsumerState<AnalyticsPane>
         // With no stats held to keep on screen, the error stands alone rather than beside an off-state preview.
         if (analytics.hasError &&
             (!enabled || analytics.valueOrNull?.stats == null))
-          AppErrorState(
-            message: 'Could not load analytics.',
-            onRetry: () => ref.invalidate(spaceAnalyticsProvider),
+          Padding(
+            padding: const EdgeInsets.only(top: kSettingsSectionTopGap),
+            child: AppErrorState(
+              message: 'Could not load analytics.',
+              onRetry: () => ref.invalidate(spaceAnalyticsProvider),
+            ),
           )
         else if (!enabled)
           const AnalyticsGhostPreview()
@@ -106,15 +100,12 @@ class _AnalyticsPaneState extends ConsumerState<AnalyticsPane>
               data: analytics.valueOrNull,
               error: analytics.error,
             ),
-            center: false,
+            fromTop: kSettingsSectionTopGap,
             errorMessage: 'Could not load analytics.',
             onRetry: () => ref.invalidate(spaceAnalyticsProvider),
             data: (context, value) => value.stats == null
                 ? const AnalyticsGhostPreview()
-                : _StatsView(
-                    stats: value.stats!,
-                    memberStorage: value.memberStorage ?? const [],
-                  ),
+                : _StatsView(stats: value.stats!),
           ),
       ],
     );
@@ -122,10 +113,9 @@ class _AnalyticsPaneState extends ConsumerState<AnalyticsPane>
 }
 
 class _StatsView extends StatelessWidget {
-  const _StatsView({required this.stats, required this.memberStorage});
+  const _StatsView({required this.stats});
 
   final api.AnalyticsStats stats;
-  final List<api.MemberAttachmentUsage> memberStorage;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -134,8 +124,6 @@ class _StatsView extends StatelessWidget {
       _OverviewCard(stats: stats),
       MessagesByDayCard(stats: stats),
       ActiveHoursCard(stats: stats),
-      MemoryCard(stats: stats),
-      MemberStorageCard(usage: memberStorage),
     ],
   );
 }
@@ -147,7 +135,6 @@ class _OverviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SettingsSectionCard(
-    title: 'Overview',
     children: [
       SettingsMeterRow(
         label: 'Total messages',

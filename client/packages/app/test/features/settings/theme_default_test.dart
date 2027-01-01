@@ -202,7 +202,7 @@ void main() {
     await settle(tester);
     await tapIn(tester, byKey('theme-default-none'));
     expect(rig.space.defaultId, isNull);
-    await tapIn(tester, find.byTooltip('Back to Customize'));
+    await tapIn(tester, find.byTooltip('Back to Name and look'));
     expect(
       find.descendant(of: row, matching: find.text('None')),
       findsOneWidget,

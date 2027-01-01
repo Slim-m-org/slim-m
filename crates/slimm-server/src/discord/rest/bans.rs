@@ -15,6 +15,7 @@ use slimm_discord::user::User;
 use uuid::Uuid;
 
 use super::caller::{Ask, At, Caller};
+use crate::arrange::Arrange as _;
 use crate::discord::Discord;
 use crate::discord::compose::read_json;
 use crate::discord::fault::{Answer, Fault, OrUnknown};
@@ -55,7 +56,7 @@ async fn banned(caller: &Caller) -> Answer<Vec<(Snowflake, Removed)>> {
         let id = caller.view.ids().user(UserId(removed.user_id)).await?;
         bans.push((id, removed));
     }
-    bans.sort_by_key(|(id, _)| *id);
+    bans.arrange_by_key(|(id, _)| *id);
     Ok(bans)
 }
 

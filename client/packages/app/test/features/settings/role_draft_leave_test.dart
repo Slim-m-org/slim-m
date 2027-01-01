@@ -62,7 +62,7 @@ Widget _routed(String start, Widget home) => MaterialApp.router(
       ),
       GoRoute(path: Routes.channels, builder: (_, _) => const Text('channels')),
       GoRoute(
-        path: Routes.adminRoles,
+        path: Routes.spaceSettings,
         builder: (_, _) => const Text('roles list'),
       ),
     ],
@@ -105,7 +105,7 @@ void main() {
     expect(pane.blocking, isFalse, reason: 'saved, nothing left to lose');
   });
 
-  testWidgets('View server as this role asks before the draft is dropped', (
+  testWidgets('View Space as this role asks before the draft is dropped', (
     tester,
   ) async {
     final pane = SettingsSubPageStack();

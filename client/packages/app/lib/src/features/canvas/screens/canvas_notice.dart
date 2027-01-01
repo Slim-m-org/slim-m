@@ -18,6 +18,7 @@ import '../../../providers/dock_reservation.dart';
 import '../../../widgets/status_banner.dart';
 import '../../../widgets/status_pill.dart';
 import '../../voice/providers/voice_flags.dart';
+import '../../voice/widgets/poor_connection_banner.dart';
 import '../../voice/widgets/raised_hand_notices.dart';
 import '../providers/canvas_open.dart';
 import '../providers/canvas_spectating.dart';
@@ -64,6 +65,9 @@ class CanvasNotice extends ConsumerStatefulWidget {
 class _CanvasNoticeState extends ConsumerState<CanvasNotice> {
   /// The call failure closed here; a failure that clears and comes back shows again.
   String? _closedCallError;
+
+  /// Whether the connection notice was closed here, until the audio is fine again.
+  bool _closedConnection = false;
 
   /// The spectator's one-time line, gone once it has cleared.
   bool _spectatorNoticeDone = false;
@@ -141,16 +145,24 @@ class _CanvasNoticeState extends ConsumerState<CanvasNotice> {
               },
       );
     }
-    return _handNotice() ?? _spectatorNotice();
+    return _callNotice() ?? _spectatorNotice();
   }
 
-  /// About one's own raised hand in the call on this board, which has no other place for it.
-  Widget? _handNotice() {
+  /// One's own raised hand, else an unstable connection, in the call on this
+  /// board, which has no other place for them.
+  Widget? _callNotice() {
     final callHere = ref.watch(
       voiceFlagsProvider.select((v) => v.channelId == widget.channelId),
     );
     if (!callHere) return null;
-    final notice = ownHandNotice(ref);
+    final connection = poorConnectionNotice(
+      ref,
+      (_) =>
+          () => setState(() => _closedConnection = true),
+    );
+    if (connection == null) _closedConnection = false;
+    final notice =
+        ownHandNotice(ref) ?? (_closedConnection ? null : connection);
     return notice == null
         ? null
         : KeyedSubtree(key: ValueKey(notice.id), child: notice.child);

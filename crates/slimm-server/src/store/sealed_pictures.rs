@@ -44,7 +44,7 @@ pub async fn try_key(
         });
     };
     let keys = BlobKeys::derive(key);
-    let tried = tokio::task::spawn_blocking(move || {
+    let tried = crate::blocking::blocking(move || {
         let mut pictures = Pictures {
             sealed,
             ..Pictures::default()

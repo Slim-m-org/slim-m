@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! `Role.color` over `PATCH /roles/{roleId}`: a palette index a role manager
-//! sets or clears with null, carried on every role read, and refused outside the palette.
+//! sets or clears with null, carried on every role read, and refused outside the palette. With it
+//! `Role.color_rgb`, any colour at all, beside which the index is the nearest one.
 
 use axum::Router;
 use axum::http::StatusCode;
@@ -70,15 +71,31 @@ impl World {
         call(&self.router, "PATCH", &uri, token, json!({"color": color})).await
     }
 
-    async fn listed_color(&self) -> Value {
+    async fn listed(&self) -> Value {
         let (_, roles) = call(&self.router, "GET", "/roles", &self.admin, Value::Null).await;
-        roles
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|r| r["id"] == self.role_id.as_str())
-            .unwrap()["color"]
-            .clone()
+        let mut roles = roles.as_array().unwrap().iter();
+        let ours = roles.find(|role| role["id"] == self.role_id.as_str());
+        ours.unwrap().clone()
+    }
+
+    async fn listed_color(&self) -> Value {
+        self.listed().await["color"].clone()
+    }
+
+    async fn patched(&self, body: Value) -> (StatusCode, Value) {
+        let uri = format!("/roles/{}", self.role_id);
+        call(&self.router, "PATCH", &uri, &self.admin, body).await
+    }
+
+    /// The nearest index and the exact colour, once `body` was sent.
+    async fn looks_after(&self, body: Value) -> (Value, Value) {
+        let (status, answer) = self.patched(body.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{body}: {answer}");
+        let listed = self.listed().await;
+        for field in ["color", "color_rgb"] {
+            assert_eq!(answer[field], listed[field], "{field} after {body}");
+        }
+        (listed["color"].clone(), listed["color_rgb"].clone())
     }
 }
 
@@ -114,11 +131,11 @@ async fn setting_the_colour_leaves_the_other_fields_alone() {
 #[tokio::test]
 async fn a_colour_outside_the_palette_is_refused() {
     let w = world().await;
-    for bad in [json!(-1), json!(10), json!(1_000_000)] {
+    for bad in [json!(-1), json!(11), json!(1_000_000)] {
         let (status, _) = w.set_color(&w.admin, bad.clone()).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
     }
-    let (status, _) = w.set_color(&w.admin, json!(9)).await;
+    let (status, _) = w.set_color(&w.admin, json!(10)).await;
     assert_eq!(status, StatusCode::OK);
 }
 
@@ -143,4 +160,62 @@ async fn null_clears_the_colour_and_leaving_it_out_keeps_it() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["color"], Value::Null);
     assert_eq!(w.listed_color().await, Value::Null);
+}
+
+#[tokio::test]
+async fn any_colour_is_kept_exactly_beside_the_nearest_index() {
+    let w = world().await;
+    assert!(
+        w.listed()
+            .await
+            .as_object()
+            .unwrap()
+            .contains_key("color_rgb")
+    );
+    for (exact, nearest) in [
+        (0xFF_0000, 6),
+        (0xFE_0000, 6),
+        (0xFF_FFFF, 10),
+        (0x00_0000, 10),
+        (0x58_B4_D8, 1),
+    ] {
+        let looks = w.looks_after(json!({ "color_rgb": exact })).await;
+        assert_eq!(looks, (json!(nearest), json!(exact)));
+    }
+    // The nearest index is the server's to say.
+    let looks = w.looks_after(json!({"color": 3, "color_rgb": 0xFF_0000}));
+    assert_eq!(looks.await, (json!(6), json!(0xFF_0000)));
+}
+
+#[tokio::test]
+async fn an_older_app_that_sets_an_index_or_none_takes_the_exact_colour_away() {
+    let w = world().await;
+    for index in [json!(3), json!(6), json!(10), Value::Null] {
+        w.looks_after(json!({"color_rgb": 0xFF_0000})).await;
+        let looks = w.looks_after(json!({ "color": index })).await;
+        assert_eq!(looks, (index, Value::Null));
+    }
+}
+
+#[tokio::test]
+async fn an_exact_colour_stays_when_something_else_changes() {
+    let w = world().await;
+    w.looks_after(json!({"color_rgb": 0x12_34_56})).await;
+    let looks = w.looks_after(json!({"name": "crew", "hoist": true})).await;
+    assert_eq!(looks.1, 0x12_34_56);
+    let looks = w.looks_after(json!({"hoist": false, "color_rgb": null}));
+    assert_eq!(looks.await.1, 0x12_34_56, "null says nothing");
+}
+
+#[tokio::test]
+async fn what_is_no_colour_is_refused() {
+    let w = world().await;
+    for bad in [json!(-1), json!(0x0100_0000), json!("#ff0000"), json!(1.5)] {
+        let (status, _) = w.patched(json!({ "color_rgb": bad })).await;
+        assert!(status.is_client_error(), "{bad}: {status}");
+    }
+    let (status, _) = w.patched(json!({"color_rgb": null})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "nothing to change");
+    let listed = w.listed().await;
+    assert!(listed["color"].is_null() && listed["color_rgb"].is_null());
 }

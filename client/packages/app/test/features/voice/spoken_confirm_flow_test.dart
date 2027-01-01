@@ -191,7 +191,7 @@ void main() {
     await tester.pump();
   });
 
-  spokenTest('a failure after the card was cancelled leaves nothing behind', (
+  spokenTest('a failure after the card was canceled leaves nothing behind', (
     tester,
   ) async {
     final gate = Completer<void>();

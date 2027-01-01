@@ -1,0 +1,110 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!: SoundClipId\", name AS \"name!\", sha256 AS \"sha256!\",\n                      duration_ms AS \"duration_ms!\", uploader_id AS \"uploader_id?: UserId\",\n                      created_at AS \"created_at!\", emoji, volume AS \"volume!: f64\"\n               FROM soundboard_clips WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: SoundClipId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "soundboard_clips",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "name!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "soundboard_clips",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "sha256!",
+        "ordinal": 2,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "soundboard_clips",
+            "name": "sha256"
+          }
+        }
+      },
+      {
+        "name": "duration_ms!",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "soundboard_clips",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "name": "uploader_id?: UserId",
+        "ordinal": 4,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "soundboard_clips",
+            "name": "uploader_id"
+          }
+        }
+      },
+      {
+        "name": "created_at!",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "soundboard_clips",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "emoji",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "soundboard_clips",
+            "name": "emoji"
+          }
+        }
+      },
+      {
+        "name": "volume!: f64",
+        "ordinal": 7,
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "soundboard_clips",
+            "name": "volume"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "2c065552562d28e4e967b2516b1da83c3502a7a1a8ad0bd159f5dffc5aca0fab"
+}

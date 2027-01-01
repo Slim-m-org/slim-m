@@ -495,6 +495,8 @@ Asking `/healthz` over and over keeps a server awake, since each of those is a c
 - What only memory knows for a while: calls and rings, an encrypted call also before its apps have shown up again after a restart, a token for a call that was just given out, commands a bot was given and may not have, events a module has not had yet, the message of a web app nobody plays any more.
   Each says itself for how long, with `sleep::work::keep_for`: a new thing in memory that must not be forgotten needs that, or a place in the file below.
 - A copy from Discord that says it is running, so also between two tries to reach Discord.
+- A running sync with Discord. With a bot of its own always, because nobody would wake the server for a message there.
+  With the bot of the host only while something is being read, applied or sent, and at most two minutes for a gap; before it ends it tells the gate how far it came (`Links::fall_asleep`).
 - Something due within 15 seconds.
 
 Rooms that modules keep in a text channel, private answers of bots with their buttons, files given to a bot in a form, the ids of finished uploads, used-up rate limits and whom a voice notice has just reached live for seconds to a day.
@@ -686,8 +688,25 @@ The preference from before a muted join returns only when the call is left or th
 Deafen is kept by the session whenever a join replaces a call that was never left, and cleared by a leave.
 The app tells the server again once the new connection is up, because the deafened mark lives on the participant.
 
-A mute or unmute asked while the session is still connecting cannot publish or silence anything yet.
-The session remembers it and the join opens the microphone accordingly, instead of with what it was started with.
+A mute or unmute asked before the SFU has answered a join has no publication to act on.
+The session remembers it, and the join opens the microphone accordingly instead of with what it was started with.
+A mute also stops a capture that was opened ahead, see below.
+
+## How a join gets the microphone out
+
+A join asks for its token, connects to the SFU and publishes the microphone, and three things run beside those steps instead of after them (`VoiceJoinMic`, `MicPreOpen`).
+
+- The look for unplugged devices starts with the token request (`VoiceSession.prepareJoin`), and is left out when no device was chosen.
+- The capture opens when the connect starts, which is after the tap and after the token said the person may speak.
+- The publish goes out when the SFU has answered (livekit's `RoomConnectedEvent`), not when `Room.connect` returns, which waits for the receiving connection and lands behind the drawing of the call screen.
+
+A capture opened ahead is in no connection, so nothing is sent from it before the publish.
+It is stopped by a mute, a hang-up, a lost Speak right, a newer join or a connect that fails, and a publish under way is silenced or stopped the same way.
+A muted or listen-only join opens nothing, not even to list devices on Windows (`mic_pre_open_test.dart`, `join_device_check_test.dart`).
+
+Phones and Macs keep the old order.
+livekit starts the recording device itself there and only a stop call ends it, so a dropped capture could leave the system's microphone light on.
+On Linux and Windows the sound device itself opens only with the first sent sound, whatever the track does, so opening ahead saves the most in a browser.
 
 A hang-up waits `kLeaveGoodbyeWait` (2 s) for the SFU to acknowledge the leave, then disposes the room whatever it heard.
 
@@ -989,3 +1008,59 @@ Once it is open the file is checked with `PRAGMA quick_check(1)`, which took 0.0
 Damage is SQLite's own word for it (`SQLITE_CORRUPT`, `SQLITE_NOTADB`, or a finding of that check); a lost download, a lock and a storage fault are retried and never clear anything.
 A damaged database is deleted only while no tab holds a claim on it.
 Drafts, unsent messages with their files and personal canvas layouts are read out first and written to the fresh database, and the notice at the top of the app says whether they were kept or lost.
+
+## Pictures in memory
+
+Three things are held for a picture: its file, its decoded pixels, and for an animation the codec that plays it.
+Flutter's picture cache (`imageCache`) is limited by weight, but by itself it counts only the pixels of one frame.
+Measured on 2026-12-29, 600 avatars grew the Linux app by about 350 MB while the cache counted 26 MB, and 30 gifs of 2.3 MB stayed after their channel was left.
+
+### The key holds no file
+
+A `MemoryImage` is its own cache key, so every cached picture kept its whole file alive.
+`BoundedMemoryImage`, `SizedPicture` and `CoverResizeImage` key by a `PictureKey` instead: the name of the file, given by the provider that read it (`namePicture`), or a weak reference to the bytes where nobody named them.
+A name contains the server's scope, so the same person in two Spaces is two pictures.
+It must belong to a file that never changes, which holds because avatars and icons carry the time they were set and attachments their id.
+Two reads of one file therefore share one decode, and scrolling back finds it although the bytes were let go in between.
+
+### Animations
+
+An animation keeps its file and two frames for as long as it can play, so `PictureCompleter` reports that as its weight.
+Animations nobody sees may hold a sixth of the picture cache together; past that the longest unseen is let go.
+The limit follows the picture cache's own setting, so a small cache keeps few.
+What stays is the still first frame in the cache and the file on disk, so a gif scrolled back to shows its still at once and moves a moment later, without asking the server.
+In a browser the file comes from the browser's own cache.
+A gif in an unfocused window or behind a sheet counts as unseen too, but its widget still holds it.
+`ResumedPicture` gives that widget the same decoder back, whatever the cache let go in between, so a gif on screen never starts again.
+
+### Files
+
+`FileKeepAliveCache` keeps the files read last by weight, with a lower limit on phones, where the system closes an app that holds too much.
+The newest file is always kept, or one larger than the limit would be read again at every look.
+An original of up to half the disk cache is written to disk, since memory lets the large ones go first.
+
+### The size a picture is decoded at
+
+An avatar or icon is baked into its shape at 3 pixels per logical pixel, or the screen's own density if that is higher, and decoded at one and a half times that.
+Looked at beside a Lanczos copy of the source at densities 1, 1.5, 2 and 3: at one times the bake fine detail turns to grain, and at the six times used before no difference shows.
+The shorter side is what counts, because the shape crops a square.
+
+The fullscreen viewer decodes a still at the size of the screen and again at 2, 4 or 8 times that once somebody zooms in, up to the whole picture.
+The smaller one stays drawn until the larger is ready, and the larger is let go when the zoom ends.
+If the larger cannot be decoded, the smaller one stays.
+The size goes up in steps of 512 pixels, so a window being resized rarely decodes again.
+A PNG is decoded at half its size or whole, never smaller: the engine skips pixels past a half, and thin lines and text in a screenshot went with them.
+JPEG and WebP decoders average the pixels themselves.
+
+### Keeping a row's height
+
+An attachment does not say its size, so the app remembers the sizes it has seen (`steady_picture_box.dart`).
+While a file is read again or decoded, the row keeps the room the picture will take.
+Pictures of embeds and link previews do the same.
+
+### What the server stores
+
+A profile picture, Space icon or banner sent as PNG is stored as a JPEG of quality 90, or as lossless WebP where that is smaller or the picture is see-through.
+Moving pictures, JPEGs that fit and PNGs under 32 KB stay as they came, and so do the pictures stored before this.
+So does a PNG that fits and has colours of its own: a profile, `cICP`, or `gAMA` or `cHRM` without `sRGB`.
+A bot that asks the Discord-compatible addresses for `.png` or `.jpg` gets a PNG where the stored file is WebP, because many picture tools read no WebP.

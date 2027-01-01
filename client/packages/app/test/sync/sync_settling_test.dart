@@ -6,6 +6,7 @@ library;
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/sync/providers/sync_settling.dart';
 import 'package:slimm_app/src/sync/providers/sync_status.dart';
 
@@ -18,10 +19,23 @@ final _readProvider = FutureProvider<int>((ref) async {
   return resyncs;
 });
 
+/// Follows the live events, so it hears of going live without watching for it.
+final _followerProvider = FutureProvider<int>((ref) async {
+  followLive(ref, (_) => false);
+  final resyncs = ref.read(syncResyncProvider);
+  await syncSettled(ref);
+  _reads.add(resyncs);
+  return resyncs;
+});
+
 void _run(void Function(FakeAsync async, ProviderContainer container) body) {
   fakeAsync((async) {
     _reads.clear();
-    final container = ProviderContainer();
+    final container = ProviderContainer(
+      overrides: [
+        liveEventsProvider.overrideWithValue(const Stream<Never>.empty()),
+      ],
+    );
     body(async, container);
     container.dispose();
     async.flushMicrotasks();
@@ -52,6 +66,23 @@ void main() {
       _settling(container).end();
       async.elapse(const Duration(seconds: 5));
       expect(_reads, [1]);
+    });
+  });
+
+  test('a follower of the live events that waited is not left waiting', () {
+    _run((async, container) {
+      _settling(container).begin();
+      int? answer;
+      container.listen(_followerProvider, (_, _) {});
+      container.read(_followerProvider.future).then((it) => answer = it);
+      async.elapse(const Duration(milliseconds: 500));
+      expect(_reads, isEmpty);
+
+      container.read(syncResyncProvider.notifier).state++;
+      _settling(container).end();
+      async.elapse(const Duration(seconds: 5));
+      expect(_reads, [1]);
+      expect(answer, 1);
     });
   });
 

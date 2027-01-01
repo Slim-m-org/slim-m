@@ -166,7 +166,7 @@ void main() {
 
     final small = tester.getCenter(find.text('S'));
     final large = tester.getCenter(find.text('L'));
-    final colour = tester.getCenter(find.byTooltip('Text colour'));
+    final colour = tester.getCenter(find.byTooltip('Text color'));
     expect(small.dy, closeTo(colour.dy, 0.5));
     expect(large.dy, closeTo(colour.dy, 0.5));
     expect(colour.dx, lessThan(small.dx), reason: 'colour first, then sizes');
@@ -180,7 +180,7 @@ void main() {
     await placeWithTool(tester, const Offset(150, 150));
     await tester.enterText(field, 'big blue');
     await tester.tap(find.text('L'));
-    await tester.tap(find.byTooltip('Text colour'));
+    await tester.tap(find.byTooltip('Text color'));
     await tester.pump();
     await tester.tap(find.byTooltip('Blue'));
     await commit(tester);
@@ -351,7 +351,7 @@ void main() {
 
         await tester.enterText(field, 'after');
         await tester.tap(find.text('S'));
-        await tester.tap(find.byTooltip('Text colour'));
+        await tester.tap(find.byTooltip('Text color'));
         await tester.pump();
         await tester.tap(find.byTooltip('Green'));
         await commit(tester);

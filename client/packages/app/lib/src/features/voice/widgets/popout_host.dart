@@ -137,15 +137,21 @@ class _PopOutHostState extends ConsumerState<PopOutHost> {
       child: handle.host(
         VideoShapeScope(
           onShape: handle.fitAspect,
-          child: PopOutWindowView(
-            feed: window.feed,
-            frame: handle.drawsOwnFrame
-                ? PopOutFrame(
-                    onMoveStart: handle.beginMove,
-                    onResizeStart: handle.beginResize,
-                    onClose: () => _close(window.feed),
-                  )
-                : null,
+          child: ValueListenableBuilder<bool>(
+            valueListenable: handle.fullScreen,
+            builder: (_, fullScreen, _) => PopOutWindowView(
+              feed: window.feed,
+              frame: handle.drawsOwnFrame
+                  ? PopOutFrame(
+                      onMoveStart: handle.beginMove,
+                      onResizeStart: handle.beginResize,
+                      onClose: () => _close(window.feed),
+                      fullScreen: fullScreen,
+                      onFullScreen: () => handle.setFullScreen(!fullScreen),
+                      hasFocus: () => handle.isActivated,
+                    )
+                  : null,
+            ),
           ),
         ),
       ),

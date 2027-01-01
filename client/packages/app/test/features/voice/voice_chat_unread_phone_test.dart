@@ -11,10 +11,12 @@ import 'package:slimm_app/src/features/channels/providers/channel_notification_o
 import 'package:slimm_app/src/features/messages/providers/unread_indicator_rules.dart';
 import 'package:slimm_app/src/features/voice/widgets/voice_chat_unread_dot.dart';
 import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/providers/sync_controller.dart';
 
 import '../settings/home_shell_harness.dart' show teardown;
 import '../../support/async_wait.dart';
 import '../../support/call_screen_phone_harness.dart';
+import '../../support/fake_sync.dart';
 
 const _phone = Size(390, 844);
 
@@ -70,7 +72,12 @@ void main() {
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    final s = await pumpCallScreen(tester, _phone);
+    // Opening the chat marks it read only once the server is there to be asked.
+    final s = await pumpCallScreen(
+      tester,
+      _phone,
+      overrides: [syncControllerProvider.overrideWith(StubSyncController.new)],
+    );
 
     await _arrive(tester, s, [_message(1), _message(2, mentionsMe: true)]);
 

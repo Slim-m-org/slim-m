@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// "This was me" from both ends: a member asks on a copied person's card or
-/// under Connections, and an administrator answers under Account recovery.
+/// under Connections, and an administrator answers under Joining and invites.
 library;
 
 import 'dart:async';
@@ -13,7 +13,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/members/widgets/member_profile.dart';
 import 'package:slimm_app/src/features/move_server/providers/move_server_words.dart';
 import 'package:slimm_app/src/features/move_server/widgets/claim_requests_card.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/account_recovery_screen.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/joining_screen.dart';
 import 'package:slimm_app/src/features/settings/widgets/connections_section.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
@@ -345,7 +345,7 @@ void main() {
       ..heldBack = ['Admins'];
     await server.show(
       tester,
-      (_) => const AccountRecoveryPane(),
+      (_) => const JoiningPane(),
       permissions: Perm.all,
     );
     expect(find.text('@benjamin was Ben (ben.okoro)?'), findsOneWidget);

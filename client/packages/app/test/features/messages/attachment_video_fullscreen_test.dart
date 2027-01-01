@@ -14,6 +14,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -22,21 +23,23 @@ import 'package:slimm_design_system/design_system.dart';
 
 Widget _harness({required Player player, required bool touchGestures}) {
   final controller = VideoController(player);
-  return AppTouchTargets(
-    enabled: touchGestures,
-    child: MaterialApp(
-      theme: buildTheme(Brightness.light, AppTokens.light),
-      home: Builder(
-        builder: (context) => Scaffold(
-          body: Center(
-            child: ElevatedButton(
-              onPressed: () => showFullscreenAttachmentVideo(
-                context,
-                player: player,
-                controller: controller,
-                filename: 'clip.mp4',
+  return ProviderScope(
+    child: AppTouchTargets(
+      enabled: touchGestures,
+      child: MaterialApp(
+        theme: buildTheme(Brightness.light, AppTokens.light),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () => showFullscreenAttachmentVideo(
+                  context,
+                  player: player,
+                  controller: controller,
+                  filename: 'clip.mp4',
+                ),
+                child: const Text('open'),
               ),
-              child: const Text('open'),
             ),
           ),
         ),

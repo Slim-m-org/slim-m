@@ -10,6 +10,8 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{Span, Timestamp};
 
+use crate::arrange::Arrange as _;
+
 const PREFIX: &str = "slimm-server.";
 const SUFFIX: &str = ".log";
 
@@ -136,7 +138,7 @@ impl RollingFiles {
             .into_iter()
             .filter(|f| f.path != current)
             .collect();
-        older.sort_by_key(|f| (f.day <= today, f.day, f.index));
+        older.arrange_by_key(|f| (f.day <= today, f.day, f.index));
         let budget = self
             .limits
             .max_total_bytes

@@ -2,10 +2,14 @@
 /// A call tile's measures, its ringed frame, and where its watch buttons go.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import 'call_tile_badges.dart';
+import 'stage_cover.dart';
 import 'stream_watch_marks.dart';
 import 'stream_watch_sheet.dart';
 
@@ -222,12 +226,16 @@ class CallTileMarks extends StatelessWidget {
     required this.marks,
     required this.layout,
     required this.poorConnection,
+    required this.height,
   });
 
   final VoiceParticipant participant;
   final List<StreamWatchMark> marks;
   final CallTileLayout layout;
   final bool poorConnection;
+
+  /// The tile's height.
+  final double height;
 
   @override
   Widget build(BuildContext context) {
@@ -250,9 +258,16 @@ class CallTileMarks extends StatelessWidget {
     }
     final belowBadge =
         participant.handRaised || (poorConnection && !participant.isLocal);
+    final badge = tileBadgeTop(
+      context,
+      height - layout.labelBand - kTileBadgeSize,
+    );
+    final top = belowBadge
+        ? badge + AppSpacing.s8 + AppSpacing.s24
+        : AppSpacing.s8;
     return Positioned(
       left: AppSpacing.s4,
-      top: belowBadge ? AppSpacing.s8 * 2 + AppSpacing.s24 : AppSpacing.s8,
+      top: math.max(top, StageCover.of(context) + AppSpacing.s4),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         spacing: AppSpacing.s4,

@@ -79,7 +79,7 @@ void main() {
     );
     final [code] = agree['options'] as List<dynamic>;
     expect((code as Map<String, dynamic>)['name'], discordCodeOption);
-    expect(source, contains('"label": "$discordAgreeButton"'));
+    expect(source, contains('"$discordAgreeButton"'));
   });
 
   testWidgets('an accepted bot leads to the command for the owner', (
@@ -185,7 +185,7 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await settle(tester);
       expect(world.readFault, isNull);
-      expect(find.textContaining('goes on by itself'), findsOneWidget);
+      expect(find.textContaining('reconnects automatically'), findsOneWidget);
       expect(find.text('Copying Harbour'), findsOneWidget);
       world.import = importJson('done');
       await tester.pump(const Duration(seconds: 10));
@@ -268,8 +268,9 @@ void main() {
     );
     expect(find.text('Copying Harbour'), findsOneWidget);
     expect(find.text('1,200 of 4,000'), findsOneWidget);
-    expect(find.text('Step 4 of 6: Messages'), findsOneWidget);
-    expect(find.text('29% - about 4 minutes left'), findsOneWidget);
+    expect(find.text('Step 2 of 4: Messages'), findsOneWidget);
+    expect(find.text('29%'), findsOneWidget);
+    expect(find.text('About 4 minutes left for the messages.'), findsOneWidget);
     expect(find.text(canCloseWords), findsOneWidget);
 
     world.onWrite = (_) => world.import = importJson('paused', {
@@ -318,7 +319,7 @@ void main() {
         'progress': {...progressJson, 'waiting_for': 'away'},
       }),
     );
-    final words = find.textContaining('Discord does not answer');
+    final words = find.textContaining('Discord is not responding');
     expect(words, findsOneWidget);
     expect(find.textContaining('about 4 minutes'), findsNothing);
     world.import = importJson('running');
@@ -338,7 +339,7 @@ void main() {
     world.import = importJson('running', {'phase': 'structure'});
     await tester.pump(const Duration(seconds: 2));
     await settle(tester);
-    expect(find.text('Step 2 of 6: Channels'), findsOneWidget);
+    expect(find.text('Step 1 of 4: Channels and people'), findsOneWidget);
     expect(find.text('29%'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
@@ -358,7 +359,7 @@ void main() {
       world.onWrite = (_) => world.import = importJson('running');
       await tester.enterText(find.byKey(_token), 'other');
       await tester.pump();
-      await tester.tap(find.text('Go on'));
+      await tester.tap(find.text('Continue'));
       await settle(tester);
       expectWrite(world, 'POST /discord-import/token', {'token': 'other'});
       expect(find.text('Copying Harbour'), findsOneWidget);
@@ -391,7 +392,7 @@ void main() {
         ..onWrite = (_) => world.import = importJson('waiting');
       await tester.enterText(find.byKey(_token), 'other');
       await tester.pump();
-      await tester.tap(find.text('Go on'));
+      await tester.tap(find.text('Continue'));
       await settle(tester);
       expect(find.text('New code'), findsOneWidget);
       expect(find.textContaining('Could not make'), findsNothing);
@@ -421,7 +422,7 @@ void main() {
   testWidgets('a copy cancelled before it began leaves the last report', (
     tester,
   ) async {
-    const line = 'A newer copy was cancelled before its end.';
+    const line = 'A newer copy was canceled before its end.';
     final finished = importJson('done', {
       'report': {
         'channels': 3,
@@ -452,7 +453,7 @@ void main() {
         ..import = importJson('cancelled', {'guild_name': null});
     });
     expect(
-      find.text('The last copy was cancelled before any messages came.'),
+      find.text('The last copy was canceled before any messages came.'),
       findsOneWidget,
     );
     expect(find.text('What is copied'), findsOneWidget);

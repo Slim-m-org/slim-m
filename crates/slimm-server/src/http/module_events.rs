@@ -52,12 +52,15 @@ pub fn spawn_module_events(state: AppState) -> EventConsumer {
     let lagged = Arc::new(AtomicU64::new(0));
     // Subscribed before the task starts, so nothing published after this call is missed.
     let events = state.hub.subscribe();
-    let mut tasks = vec![tokio::spawn(consume(
+    let mut tasks = vec![crate::blocking::detached(consume(
         (state.clone(), queues.clone(), lagged.clone()),
         events,
     ))];
     for _ in 0..WORKERS {
-        tasks.push(tokio::spawn(dispatch::work(state.clone(), queues.clone())));
+        tasks.push(crate::blocking::detached(dispatch::work(
+            state.clone(),
+            queues.clone(),
+        )));
     }
     EventConsumer {
         lagged,

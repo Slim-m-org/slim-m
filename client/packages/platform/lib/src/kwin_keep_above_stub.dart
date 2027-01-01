@@ -2,9 +2,11 @@
 /// The web stand-in for `kwin_keep_above.dart`: a browser has no KWin.
 library;
 
-String keepAboveScript({required int pid, required String caption}) => '';
+String keepAboveScript(
+        {required int pid, required String caption, bool above = true}) =>
+    '';
 
-Future<bool> kwinKeepAbove(String caption) async => false;
+Future<bool> kwinKeepAbove(String caption, {bool above = true}) async => false;
 
 const kwinAboveFullScreenRule = 'slimm-above-fullscreen';
 

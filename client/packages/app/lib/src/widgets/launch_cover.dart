@@ -6,6 +6,20 @@ library;
 import 'package:flutter/widgets.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+/// Tells the app under a [LaunchCover] that nobody can see it yet.
+class LaunchCovered extends InheritedWidget {
+  const LaunchCovered({super.key, required this.covered, required super.child});
+
+  final bool covered;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<LaunchCovered>()?.covered ??
+      false;
+
+  @override
+  bool updateShouldNotify(LaunchCovered old) => covered != old.covered;
+}
+
 class LaunchCover extends StatefulWidget {
   const LaunchCover({
     super.key,
@@ -43,7 +57,10 @@ class _LaunchCoverState extends State<LaunchCover> {
         fit: StackFit.expand,
         children: [
           // Hidden from assistive tech while covered, or a screen reader walks a home nobody can see yet.
-          ExcludeSemantics(excluding: widget.covered, child: widget.child),
+          ExcludeSemantics(
+            excluding: widget.covered,
+            child: LaunchCovered(covered: widget.covered, child: widget.child),
+          ),
           if (_mounted)
             IgnorePointer(
               ignoring: !widget.covered,

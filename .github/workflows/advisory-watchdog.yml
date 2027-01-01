@@ -38,11 +38,20 @@ jobs:
           command: check advisories
           command-arguments: "-A advisory-not-detected"
 
+      # So is the video transcoder.
+      - id: scan_video_transcoder
+        continue-on-error: true
+        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          manifest-path: crates/slimm-video-transcoder/Cargo.toml
+          command: check advisories
+          command-arguments: "-A advisory-not-detected"
+
       - name: open or close the advisory issue
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          ADVISORY_STATUS: ${{ steps.scan.outcome == 'success' && steps.scan_listener.outcome == 'success' && 'clean' || 'found' }}
-          ADVISORY_LOCKFILES: ${{ steps.scan.outcome != 'success' && 'Cargo.lock ' || '' }}${{ steps.scan_listener.outcome != 'success' && 'crates/slimm-listener/Cargo.lock' || '' }}
+          ADVISORY_STATUS: ${{ steps.scan.outcome == 'success' && steps.scan_listener.outcome == 'success' && steps.scan_video_transcoder.outcome == 'success' && 'clean' || 'found' }}
+          ADVISORY_LOCKFILES: ${{ steps.scan.outcome != 'success' && 'Cargo.lock ' || '' }}${{ steps.scan_listener.outcome != 'success' && 'crates/slimm-listener/Cargo.lock ' || '' }}${{ steps.scan_video_transcoder.outcome != 'success' && 'crates/slimm-video-transcoder/Cargo.lock' || '' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: bash scripts/report-advisory-issue.sh

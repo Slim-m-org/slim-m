@@ -79,7 +79,7 @@ Isolated from that noise, this feature's own marginal RSS cost is not distinguis
 
 Disk: `space_metrics_samples` rows measured at roughly 32 bytes each after `VACUUM` (a synthetic 8,640-row fill, `VACUUM`, byte delta against the same database before the fill).
 8,640 is the theoretical ceiling for the 30-day retention window if every single sample opportunity landed exactly 5 minutes apart with no gaps - about 272 KB.
-That ceiling is not the realistic case: a sample is only taken when an administrator opens the analytics screen, not on a timer, so real usage is expected to be a handful of rows a day at most.
+That ceiling is not the realistic case: a sample is only taken when an administrator opens a page that reads the analytics (Analytics, Storage by member, Technical details), not on a timer, so real usage is expected to be a handful of rows a day at most.
 
 ## What the roadmap's original spec asked for that this does not build
 

@@ -111,9 +111,9 @@ final _confirms = <String, FutureOr<void> Function(BuildContext)>{
     context,
     title: 'Remove Ada Lovelace from this Space?',
     message:
-        'They will be signed out and cannot sign in again, and any '
-        'invites they handed out stop working. Everything they wrote stays, '
-        'still shown as theirs. You can let them back in later.',
+        'They will be signed out and cannot sign in again, and any invites '
+        'they created stop working. Everything they wrote stays, still '
+        'shown as theirs. You can let them back in later.',
     confirmLabel: 'Remove',
   ),
   'confirm-revoke-invite': (context) => confirmDangerousAction(

@@ -65,6 +65,8 @@ Set<String> _roleMentionsIn(String content) {
           visit(children);
         case InlineItalic(:final children):
           visit(children);
+        case InlineUnderline(:final children):
+          visit(children);
         case InlineStrikethrough(:final children):
           visit(children);
         case InlineSpoiler(:final children):
@@ -73,6 +75,7 @@ Set<String> _roleMentionsIn(String content) {
         case InlineCode():
         case InlineEmoji():
         case InlineMention():
+        case InlinePerson():
         case InlineLink():
         case InlineMaskedLink():
         case InlineTime():

@@ -16,6 +16,7 @@ async fn open(limits: Limits, link_seconds: u64) -> (Fake, Arc<dyn Source>) {
     let config = Config {
         api: format!("{base}/api/v10"),
         cdn: format!("{base}/cdn"),
+        media: format!("{base}/media"),
         file_origins: vec![base],
         per_second: 5000,
         only_guild: None,
@@ -131,4 +132,22 @@ async fn a_file_streams_until_its_address_runs_out() {
     assert_eq!(source.file(url).await.err(), Some(ReadError::NotFound));
     let elsewhere = source.file("http://127.0.0.1:1/x".into()).await;
     assert_eq!(elsewhere.err(), Some(ReadError::Forbidden));
+}
+
+#[tokio::test]
+async fn an_address_that_ran_out_is_renewed_also_for_a_file_of_another_server() {
+    let (fake, source) = open(unlimited(), 60).await;
+    let address = |id: u64| format!("https://cdn.discordapp.com/attachments/9/{id}/a.txt?ex=5&");
+    let fresh = source.fresh_addresses(vec![address(1), address(2)]).await;
+    let fresh = fresh.unwrap();
+    assert_eq!(fresh.len(), 2);
+    for address in fresh {
+        source.file(address).await.unwrap();
+    }
+    let too_many = (0..51).map(address).collect();
+    let refused = source.fresh_addresses(too_many).await.unwrap_err();
+    assert!(matches!(refused, ReadError::Refused { status: 400, .. }));
+    fake.faults().change(|plan| plan.no_fresh_addresses = true);
+    let refused = source.fresh_addresses(vec![address(1)]).await;
+    assert_eq!(refused, Err(ReadError::Forbidden));
 }

@@ -92,6 +92,7 @@ void main() {
     await _pumpResolved(
       tester,
       ThreadRow(
+        channelId: 'c1',
         thread: api.ThreadListItem(
           id: 't1',
           parentMessageId: 'm1',

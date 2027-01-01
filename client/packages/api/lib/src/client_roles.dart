@@ -47,7 +47,8 @@ extension SlimmApiRoles on SlimmApi {
 
   /// Renames a role, changes its permissions, and/or its `mentionable` or
   /// `hoist` flag. Requires MANAGE_ROLES. Every field is optional; a field left null
-  /// is unchanged, and [clearColor] takes the colour away. Refused if a permissions
+  /// is unchanged, and [clearColor] takes the colour away. [color] is one of the
+  /// palette and [colorRgb] any 0xRRGGBB; give one of the two. Refused if a permissions
   /// change would leave the deployment with no administrator, and for a role not
   /// below the caller's highest.
   Future<Role> updateRole({
@@ -57,9 +58,13 @@ extension SlimmApiRoles on SlimmApi {
     bool? mentionable,
     bool? hoist,
     int? color,
+    int? colorRgb,
     bool clearColor = false,
   }) async {
-    assert(color == null || !clearColor, 'set a colour or clear it, not both');
+    assert(
+      [color != null, colorRgb != null, clearColor].where((x) => x).length < 2,
+      'one of the palette, an exact color or none',
+    );
     final json = await send(
       'PATCH',
       '/roles/$roleId',
@@ -69,6 +74,7 @@ extension SlimmApiRoles on SlimmApi {
         if (mentionable != null) 'mentionable': mentionable,
         if (hoist != null) 'hoist': hoist,
         if (color != null || clearColor) 'color': color,
+        if (colorRgb != null) 'color_rgb': colorRgb,
       },
     );
     return Role.fromJson(json as Map<String, dynamic>);

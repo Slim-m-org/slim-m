@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 use super::registry::{Entry, Snapshot};
 use super::round::{Round, Verdict};
 use super::short;
+use crate::arrange::object_of;
 use crate::http::AppState;
 use crate::http::dock::PHASES;
 use crate::http::error::ApiError;
@@ -304,12 +305,11 @@ pub(super) fn input(
             "channel_id" => json!(draft.channel_id.to_string()),
             "is_bot" => json!(is_bot),
             "reply_to_id" => json!(draft.reply_to.map(|id| id.to_string())),
-            "annotations" => Value::Object(
+            "annotations" => Value::Object(object_of(
                 notes
                     .iter()
-                    .map(|(module, n)| (module.clone(), Value::Object(n.clone())))
-                    .collect(),
-            ),
+                    .map(|(module, n)| (module.clone(), Value::Object(n.clone()))),
+            )),
             _ => continue,
         };
         message.insert(field.clone(), value);

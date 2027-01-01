@@ -56,6 +56,7 @@ class PermissionToggleRow extends StatelessWidget {
           if (!held)
             Tooltip(
               message: notHeldHint,
+              excludeFromSemantics: true,
               triggerMode: TooltipTriggerMode.tap,
               child: Icon(
                 AppIcons.restrictedChannel,

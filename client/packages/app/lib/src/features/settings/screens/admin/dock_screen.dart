@@ -5,7 +5,7 @@
 /// directory already require.
 ///
 /// Read-only itself: opening a row is what leads to install, enable/disable
-/// and uninstall, all on the module's own screen - see
+/// and uninstall, all on the module's own page - see
 /// `docs/decisions/0021-modules-and-the-dock.md`'s lifecycle. This mirrors
 /// `analytics_screen.dart`/`storage_screen.dart`'s own shape: a scaffold plus
 /// an `AppAsyncView` over a Space settings pane.
@@ -19,32 +19,21 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../../providers/admin_providers.dart';
-import '../../../../routing/routes.dart';
 import '../../../../widgets/run_guarded.dart';
+import '../../providers/dock_outdated.dart';
 import '../../widgets/settings_detail_row.dart';
 import '../../widgets/settings_empty.dart';
+import '../../widgets/settings_filter_field.dart';
 import '../../widgets/settings_section_header.dart';
-import '../settings_screen_scaffold.dart';
+import '../../widgets/settings_sub_pages.dart';
 import 'dock_file_install.dart';
 import 'dock_manage_sources.dart';
+import 'dock_module_page.dart';
 import 'dock_module_row.dart';
 import 'dock_pane_header.dart';
 import 'dock_sources_section.dart';
 import 'dock_update_all.dart';
 import 'dock_update_report.dart';
-
-class DockScreen extends StatelessWidget {
-  const DockScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) => const SettingsScreenScaffold(
-    title: 'Modules',
-    backTooltip: 'Back to Space settings',
-    backFallback: Routes.spaceSettings,
-    scrollable: false,
-    child: DockPane(),
-  );
-}
 
 /// The module list itself, embeddable as a Space settings pane as well as
 /// routed.
@@ -70,6 +59,17 @@ class _DockPaneState extends ConsumerState<DockPane>
   DockUpdateReport? _updateReport;
 
   @override
+  void initState() {
+    super.initState();
+    // Deferred: a provider cannot change while the tree is being built.
+    unawaited(
+      Future.microtask(() {
+        if (mounted) ref.read(modulesSeenProvider.notifier).state = true;
+      }),
+    );
+  }
+
+  @override
   void dispose() {
     _query.dispose();
     super.dispose();
@@ -81,40 +81,6 @@ class _DockPaneState extends ConsumerState<DockPane>
       entry.name.toLowerCase().contains(needle) ||
       entry.id.toLowerCase().contains(needle) ||
       entry.summary.toLowerCase().contains(needle);
-
-  /// Every installed module its own source now lists a different version of.
-  ///
-  /// Different rather than newer: the registry is the authority on what a
-  /// space may install, and comparing semver here would invent an opinion the
-  /// install route does not share (it refuses anything but the current
-  /// manifest, see `installDockModule`). A rolled-back registry is therefore
-  /// an update too, which is the honest reading of "match the marketplace".
-  ///
-  /// Community sources count the same way their rows' badges do: a module is
-  /// outdated in a source only if it was installed from that very source, and
-  /// it is updated from there.
-  static List<DockOutdated> _outdated(DockCatalog catalog) => [
-    for (final entry in catalog.entries)
-      if (_isBehind(catalog, entry, null)) (entry: entry, source: null),
-    for (final section in catalog.sections)
-      if (!section.failed)
-        for (final entry in section.entries)
-          if (_isBehind(catalog, entry, section.source.repo))
-            (entry: entry, source: section.source.id),
-  ];
-
-  /// Installed from [repo] (null for the official source) at another version; a withdrawn one is not offered.
-  static bool _isBehind(
-    DockCatalog catalog,
-    api.DockIndexEntry entry,
-    String? repo,
-  ) {
-    final installed = catalog.installedFor(entry.id);
-    return installed != null &&
-        !entry.isWithdrawn &&
-        installed.sourceRepo == repo &&
-        installed.version != entry.version;
-  }
 
   /// Walks the outdated modules, asking about the ones that want new access,
   /// and keeps going past a skip or a failure so one module cannot stop the rest.
@@ -140,6 +106,21 @@ class _DockPaneState extends ConsumerState<DockPane>
     if (report.failures.isNotEmpty) setActionError(report.failures.join(' '));
   }
 
+  Future<void> _installFile() async {
+    final added = await installDockModuleFromFile(
+      context,
+      guard,
+      setActionError,
+    );
+    if (added == null || !mounted) return;
+    await openDockModule(
+      context,
+      id: added.id,
+      name: added.name,
+      source: api.kFileDockSource,
+    );
+  }
+
   DockListFilter _filterFor(DockCatalog catalog) =>
       _filter ??
       (catalog.installed.isEmpty
@@ -152,12 +133,12 @@ class _DockPaneState extends ConsumerState<DockPane>
     final needle = _query.text.trim().toLowerCase();
     return AppAsyncView<DockCatalog>(
       value: AppAsyncState(data: catalog.valueOrNull, error: catalog.error),
-      center: false,
+      fromTop: 0,
       errorMessage: 'Could not reach the module marketplace.',
       onRetry: () => ref.invalidate(dockCatalogProvider),
       data: (context, catalog) {
         final filter = _filterFor(catalog);
-        final outdated = _outdated(catalog);
+        final outdated = outdatedDockModules(catalog);
         final updateSummary = _updateReport?.summary(catalog, outdated);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -166,9 +147,7 @@ class _DockPaneState extends ConsumerState<DockPane>
             DockPaneHeader(
               filter: filter,
               onFilter: (f) => setState(() => _filter = f),
-              onInstallFile: () => unawaited(
-                installDockModuleFromFile(context, guard, setActionError),
-              ),
+              onInstallFile: () => unawaited(_installFile()),
               onAddSource: () => unawaited(showAddDockSourceSheet(context)),
               onManageSources: () =>
                   unawaited(showManageDockSourcesSheet(context)),
@@ -176,6 +155,9 @@ class _DockPaneState extends ConsumerState<DockPane>
             const SizedBox(height: AppSpacing.s12),
             Expanded(
               child: ListView(
+                padding: EdgeInsets.only(
+                  bottom: SettingsSubPages.bottomInsetOf(context),
+                ),
                 children: [
                   if (actionError case final message?) ...[
                     AppErrorState(
@@ -193,10 +175,9 @@ class _DockPaneState extends ConsumerState<DockPane>
                     ),
                     const SizedBox(height: AppSpacing.s12),
                   ],
-                  AppInput(
+                  SettingsFilterField(
                     controller: _query,
-                    placeholder: 'Search modules',
-                    semanticLabel: 'Search modules',
+                    label: 'Search modules',
                     onChanged: (_) => setState(() {}),
                   ),
                   const SizedBox(height: AppSpacing.s12),

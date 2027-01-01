@@ -26,7 +26,7 @@ const OVERLOAD_PAUSE: Duration = Duration::from_secs(60);
 /// Starts the loop that listens to the link; `None` when call audio is off.
 pub fn spawn(state: AppState) -> Option<tokio::task::JoinHandle<()>> {
     let mut events = state.call_audio.take_events()?;
-    Some(tokio::spawn(async move {
+    Some(crate::blocking::detached(async move {
         let mut ticker = tokio::time::interval(TICK);
         let mut ticks = 0_u64;
         let mut ears = Ears::default();
@@ -58,7 +58,7 @@ async fn handle(state: &AppState, event: LinkEvent, ears: &mut Ears) {
         LinkEvent::Ready { max_sessions } => {
             state.call_audio.listener_ready(max_sessions);
             let state = state.clone();
-            tokio::spawn(async move { crate::http::resume_always(&state).await });
+            crate::blocking::detached(async move { crate::http::resume_always(&state).await });
         }
         LinkEvent::Disconnected => {
             for outcome in state.call_audio.listener_lost(now) {
@@ -220,7 +220,7 @@ fn follow_on(state: &AppState, channel: crate::ids::ChannelId, reason: EndReason
         _ => return,
     };
     let state = state.clone();
-    tokio::spawn(async move {
+    crate::blocking::detached(async move {
         tokio::time::sleep(pause).await;
         crate::http::continue_always(&state, channel).await;
     });

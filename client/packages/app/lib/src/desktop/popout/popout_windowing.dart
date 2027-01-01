@@ -6,6 +6,7 @@
 /// See docs/decisions/0040.
 library;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
 import '../desktop_window_port.dart' show ResizeEdge;
@@ -29,7 +30,14 @@ abstract interface class PopOutWindowHandle {
   /// Holds the window to [aspect] (width over height) through every resize, so the picture fills it with no bars.
   void fitAspect(double aspect);
 
+  /// Whether the window fills its screen now; it changes when the window has, also when the window manager did it.
+  ValueListenable<bool> get fullScreen;
+
+  /// Asks for the screen the window is on, or for its former place, size and shape back.
+  void setFullScreen(bool on);
+
   /// Keeps the window above every other one, as a pop-out should stay in view.
+  /// A full screen one is left out until it is back, or no other window could be brought in front of it.
   Future<void> keepAbove();
 
   /// Whether this window has the keyboard focus, which the main window's own events never say.
@@ -41,6 +49,9 @@ abstract interface class PopOutWindowHandle {
 
 /// The pop-out's own window title, distinct from the main window's, so a window manager script can find it.
 const popOutWindowTitle = 'slim-m pop-out';
+
+/// Its title while full screen, so that KWin's keep-above rule, which goes by title, lets go of this one alone.
+const popOutFullScreenTitle = 'slim-m pop-out, full screen';
 
 /// The main window where the app, not the runner, creates it: Windows, since
 /// Flutter's windowing there renders only windows made from Dart.

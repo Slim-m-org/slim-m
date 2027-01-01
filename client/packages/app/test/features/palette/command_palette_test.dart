@@ -96,7 +96,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 40));
     // Mid-crossfade: the old rows and the new empty state coexist.
     expect(inPalette('general'), findsOneWidget);
-    expect(find.text('No matches.'), findsOneWidget);
+    expect(find.text('Search needs a connection.'), findsOneWidget);
 
     await tester.pumpAndSettle();
     expect(inPalette('general'), findsNothing);

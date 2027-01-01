@@ -4,6 +4,7 @@
 use super::super::AppState;
 use super::super::error::ApiError;
 use crate::ids::{ChannelId, UserId};
+use crate::store::now_ms;
 use crate::voice::{self, VoiceError};
 
 /// Best effort, for a change that has already committed; `why` is for the log. Answers whether
@@ -23,6 +24,24 @@ pub(in crate::http) async fn take_out(
             false
         }
     }
+}
+
+/// [`take_out`] for somebody whom only their own Join may bring back, also once the reason is over.
+pub(in crate::http) async fn put_out(
+    state: &AppState,
+    channel_id: ChannelId,
+    user_id: UserId,
+    why: &'static str,
+) -> bool {
+    // First, so that an app that asks to come back at once is refused.
+    let noted = state
+        .store
+        .remove_from_call(user_id, channel_id, now_ms())
+        .await;
+    if let Err(err) = noted {
+        tracing::warn!(%err, %channel_id, why, "could not write down who was taken off a call");
+    }
+    take_out(state, channel_id, user_id, why).await
 }
 
 /// For a request that asks for just this. An SFU that cannot be reached is a 503, not a 500.

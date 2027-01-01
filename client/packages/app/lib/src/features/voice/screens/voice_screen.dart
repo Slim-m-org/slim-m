@@ -21,16 +21,17 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import 'package:go_router/go_router.dart';
 
 import '../../../widgets/bottom_surface.dart';
 import '../widgets/voice_strip_indicator.dart';
+import '../providers/call_encryption.dart';
+import '../providers/call_privacy.dart';
 import '../../channels/providers/last_text_channel.dart';
 import '../../channels/providers/mounted_channels.dart';
-import '../providers/dm_call_ring_controller.dart';
+import '../providers/dm_call_ring_again.dart';
 import '../providers/join_press.dart';
 import '../providers/join_when_back.dart';
 import '../providers/transcription_notice.dart';
@@ -38,19 +39,16 @@ import '../providers/voice_call_history.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_elsewhere.dart';
 import '../providers/voice_flags.dart';
-import '../providers/voice_roster.dart';
 import '../../../sync/providers/sync_status.dart' show syncResyncProvider;
 import '../../../routing/breakpoints.dart';
 import '../../../routing/pane_room.dart';
-import '../../../routing/launch_route.dart';
+import '../../../routing/call_press.dart';
 import '../../../routing/routes.dart';
 import '../widgets/call_page_seen.dart';
 import '../widgets/confirmed_join.dart';
 import 'call_details_pane.dart';
-import 'voice_in_call.dart';
 import '../../canvas/screens/canvas_pane.dart' show canvasOpenProvider;
-import 'voice_join_preview.dart';
-import 'voice_left_page.dart';
+import 'voice_stage_view.dart';
 import 'voice_text_pane.dart';
 
 class VoiceScreen extends ConsumerStatefulWidget {
@@ -97,6 +95,9 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   /// [VoiceScreen.openChat] or [VoiceScreen.openDetails] flips, so the rail's
   /// pick of a channel that was opened to read or look over still joins.
   String? _autoJoinedFor;
+
+  /// The press that opened this page, while its join is owed.
+  CallPress? _press;
 
   /// The channel this account is in on another device, while its prompt waits.
   String? _elsewhere;
@@ -162,12 +163,11 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   void _arrive() {
     // Closing the canvas remounts this screen with no memory; the handoff carries it across, however long the canvas was open.
     final handedOff = ref.read(_canvasHandoffProvider) == widget.channelId;
-    // A page load onto this channel is not a click; a DM's call never opens from the address.
-    final loaded =
-        !widget.isDm &&
-        ref.read(launchRouteProvider).takeArrival(widget.channelId);
     final looking = widget.openChat || widget.openDetails;
-    _autoJoinedFor = looking || handedOff || loaded ? widget.channelId : null;
+    _press = looking || handedOff
+        ? null
+        : takeCallPress(context, widget.channelId);
+    _autoJoinedFor = _press == null ? widget.channelId : null;
     _check++;
     _checking = false;
     _hold.clear();
@@ -198,24 +198,45 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     if (_autoJoinedFor == widget.channelId) return;
     _autoJoinedFor = widget.channelId;
     final channelId = widget.channelId;
+    final opened = _press;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_joinConfirmed(() => controller.join(channelId)));
+      if (!mounted) return;
+      unawaited(
+        _joinConfirmed(() => controller.join(channelId), opened: opened),
+      );
     });
   }
 
   /// Runs [join] now, after the one-time transcription notice, or after "Join here" when it would move a call open on another device.
   /// A call that came up meanwhile, here or elsewhere, wins over the join.
   /// A [switching] join already left the other call's decision to the switch prompt, so it only owes the notice.
+  /// One owed to the press that [opened] the page is not made once that is over.
   /// With [until] nobody pressed for it now: it is the join of a wait that ends then. [press] is given for one made earlier than now.
   Future<void> _joinConfirmed(
     Future<void> Function() join, {
     bool switching = false,
     DateTime? until,
     JoinPress? press,
+    CallPress? opened,
+    bool ring = false,
+    String? spent,
   }) {
     final check = ++_check;
     _switching = switching;
     final channelId = widget.channelId;
+    final spentRing = widget.isDm
+        ? spent ?? endedDmRing(ref, channelId) ?? ''
+        : '';
+    // A join made late rings too: the ring at the press met the same absent server.
+    final rings = ring || (widget.isDm && until != null);
+    final controller = ref.read(voiceControllerProvider.notifier);
+    Future<void> attempt() =>
+        rings ? joinAndRingDm(ref, channelId, join, spent: spentRing) : join();
+    Future<void> call() async {
+      if (opened?.isOver ?? false) return;
+      await (until == null ? attempt() : controller.joinWaited(until, attempt));
+    }
+
     return runConfirmedJoin(
       context,
       ref,
@@ -223,7 +244,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
       isDm: widget.isDm,
       switching: switching,
       press: until == null ? press ?? JoinPress() : JoinPress.none(),
-      join: join,
+      join: call,
       host: ConfirmedJoinHost(
         dropped: () => !mounted || check != _check,
         checking: (checking) => setState(() => _checking = checking),
@@ -238,7 +259,8 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
         },
         askJoinHere: (elsewhere, _) => setState(() {
           _elsewhere = elsewhere;
-          _confirmedJoin = () => unawaited(join());
+          // Their yes is a press of its own, however long the join before it waited.
+          _confirmedJoin = () => unawaited(attempt());
         }),
         noticeFailed: (hold) {
           if (hold == null) {
@@ -248,8 +270,9 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
           _autoJoinedFor = channelId;
           // A switch leaves a call that is up, so it is never made behind anybody's back.
           final later = hold == JoinHold.serverAway && !switching;
-          void again(DateTime until) =>
-              unawaited(_joinConfirmed(join, until: until));
+          void again(DateTime until) => unawaited(
+            _joinConfirmed(join, until: until, ring: ring, spent: spentRing),
+          );
           setState(
             () => _hold.set(hold, join: later ? again : null, until: until),
           );
@@ -290,16 +313,17 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   void _switchNow(VoiceController controller) {
     _autoJoinedFor = widget.channelId;
     // In a private chat the first ring may have run out while the prompt waited, so this calls again like a rejoin.
-    final join =
-        _switchJoin ??
-        () => widget.isDm
-            ? _rejoinNow(controller)
-            : controller.join(widget.channelId);
+    final ring = widget.isDm && _switchJoin == null;
+    final join = _switchJoin ?? () => controller.join(widget.channelId);
     unawaited(
-      _joinConfirmed(() {
-        _switchJoin = null;
-        return join();
-      }, switching: true),
+      _joinConfirmed(
+        () {
+          _switchJoin = null;
+          return join();
+        },
+        switching: true,
+        ring: ring,
+      ),
     );
   }
 
@@ -314,11 +338,20 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
 
   /// The idle pane's join: muted unless [withMic], marked as attempted like a
   /// rejoin. In another call it asks first, since joining leaves that call.
-  void _joinMuted(VoiceController controller, {bool withMic = false}) {
+  void _joinMuted(
+    VoiceController controller, {
+    bool withMic = false,
+    VoidCallback? justBefore,
+  }) {
     _autoJoinedFor = widget.channelId;
     final channelId = widget.channelId;
-    Future<void> join() =>
-        withMic ? controller.join(channelId) : controller.joinMuted(channelId);
+    Future<void> join() {
+      justBefore?.call();
+      return withMic
+          ? controller.join(channelId)
+          : controller.joinMuted(channelId);
+    }
+
     if (callBusyElsewhere(ref.read(voiceFlagsProvider), channelId)) {
       setState(() => _switchJoin = join);
       return;
@@ -326,26 +359,29 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     unawaited(_joinConfirmed(join));
   }
 
-  /// A DM's first ring is spent once it was declined or timed out, so a rejoin
-  /// calls again unless the other person is already in the room or a ring is out.
+  /// A DM's first ring is spent once it was declined or timed out, so a rejoin calls again.
   void _rejoin(VoiceController controller) {
-    unawaited(_joinConfirmed(() => _rejoinNow(controller)));
-  }
-
-  Future<void> _rejoinNow(VoiceController controller) async {
     final channelId = widget.channelId;
-    final joined = controller.join(channelId);
-    if (widget.isDm) _ringAfterRejoin(channelId);
-    await joined;
+    unawaited(
+      _joinConfirmed(() => controller.join(channelId), ring: widget.isDm),
+    );
   }
 
-  void _ringAfterRejoin(String channelId) {
-    final ringing =
-        ref.read(dmCallRingControllerProvider).outgoing?.channelId == channelId;
-    final roster = ref.read(currentVoiceRosterProvider(channelId)).valueOrNull;
-    if (ringing || (roster != null && roster.isNotEmpty)) return;
-    final ring = ref.read(dmCallRingControllerProvider.notifier);
-    unawaited(ring.startOutgoingRing(channelId));
+  /// Joins a normal call as its person just agreed to; the yes counts only once the join begins.
+  void _joinNormal(VoiceController controller) {
+    final encryption = ref.read(callEncryptionProvider.notifier);
+    final channelId = widget.channelId;
+    void agree() => encryption.agreeTo(channelId);
+    if (!widget.isDm) {
+      final withMic = !controller.lastJoinMuted;
+      return _joinMuted(controller, withMic: withMic, justBefore: agree);
+    }
+    Future<void> join() {
+      agree();
+      return controller.join(channelId);
+    }
+
+    unawaited(_joinConfirmed(join, ring: true));
   }
 
   /// Owner: the rejoin screen after a hang-up is a "useless screen". On a
@@ -369,66 +405,6 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     return voice.justLeftChannelId == widget.channelId &&
         leftAt != null &&
         DateTime.now().difference(leftAt) < VoiceState.rejoinGuardWindow;
-  }
-
-  String _waitingStage({
-    required bool connecting,
-    required bool busyElsewhere,
-    required bool attempted,
-  }) {
-    if (_elsewhere != null) return 'elsewhere';
-    if (connecting || (_checking && !busyElsewhere)) return 'connecting';
-    // Arriving to read or look shows the page; only a press on its Join asks to switch.
-    final looking = widget.openChat || widget.openDetails;
-    if (busyElsewhere && (!looking || _switchJoin != null)) return 'switch';
-    return attempted ? 'left' : 'joining';
-  }
-
-  Widget _callBody(
-    String stage, {
-    required VoiceFlags voice,
-    required VoiceController controller,
-    required bool connectingHere,
-    required String? errorMessage,
-    required bool canRetry,
-  }) {
-    final channelId = widget.channelId;
-    return AppFadeIn(
-      // 'joining' reads as 'connecting' here, so a fresh arrival never fades through a stage nobody would see.
-      key: ValueKey('voice-${stage == 'joining' ? 'connecting' : stage}'),
-      child: switch (stage) {
-        'call' => VoiceInCall(channelId: channelId, isDm: widget.isDm),
-        // A rejoin in progress never reaches here: it maps to 'call' above, with its own overlay instead of this full-screen spinner.
-        'connecting' || 'joining' => VoiceConnecting(
-          channelId: channelId,
-          negotiating: connectingHere,
-          onCancel: () => _cancelJoin(controller),
-        ),
-        'elsewhere' => VoiceJoinHerePrompt(
-          elsewhereChannelId: _elsewhere!,
-          onJoin: _joinHere,
-          onCancel: _cancelJoinHere,
-        ),
-        'switch' => VoiceSwitchPrompt(
-          onSwitch: () => _switchNow(controller),
-          errorMessage: _hold.message,
-          busy: _checking && _switching,
-          onCancel: _switchJoin == null ? null : _cancelSwitch,
-        ),
-        _ => VoiceLeftPage(
-          channelId: channelId,
-          isDm: widget.isDm,
-          voice: voice,
-          cameToRead: widget.openChat,
-          errorMessage: errorMessage,
-          canRetry: canRetry,
-          onJoin: ({withMic = false}) =>
-              _joinMuted(controller, withMic: withMic),
-          onRejoin: () => _rejoin(controller),
-          onStopWaiting: _hold.waiting ? () => setState(_hold.clear) : null,
-        ),
-      },
-    );
   }
 
   @override
@@ -496,21 +472,41 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     // than a blank screen while that happens. See VoiceInCall's own banner.
     final stage = voice.inCallStageFor(channelId)
         ? 'call'
-        : _waitingStage(
+        : voiceWaitingStage(
+            elsewhere: _elsewhere != null,
             connecting: connectingHere || joiningHere,
+            checking: _checking,
+            looking: widget.openChat || widget.openDetails,
+            switchPressed: _switchJoin != null,
             busyElsewhere: busyElsewhere,
             attempted: attemptedThis,
+            asks: ref.watch(callAsksFirstProvider(channelId)),
           );
 
     if (stage == 'joining') _maybeAutoJoin(controller);
 
-    final callBody = _callBody(
-      stage,
+    final callBody = VoiceStageView(
+      stage: stage,
+      channelId: channelId,
+      isDm: widget.isDm,
       voice: voice,
-      controller: controller,
       connectingHere: connectingHere,
+      elsewhereChannelId: _elsewhere,
+      cameToRead: widget.openChat,
       errorMessage: errorMessage,
       canRetry: canRetry,
+      holdMessage: _hold.message,
+      switchBusy: _checking && _switching,
+      onCancelJoin: () => _cancelJoin(controller),
+      onJoinHere: _joinHere,
+      onCancelJoinHere: _cancelJoinHere,
+      onSwitch: () => _switchNow(controller),
+      onCancelSwitch: _switchJoin == null ? null : _cancelSwitch,
+      onJoinMuted: ({withMic = false}) =>
+          _joinMuted(controller, withMic: withMic),
+      onJoinNormal: () => _joinNormal(controller),
+      onRejoin: () => _rejoin(controller),
+      onStopWaiting: _hold.waiting ? () => setState(_hold.clear) : null,
     );
 
     // DmCallPane's own conversation already covers text for a DM's call; only a real voice channel gets the docked/tabbed pane below.

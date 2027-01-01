@@ -12,8 +12,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_app/src/action_labels.dart';
-import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
 import 'package:slimm_app/src/providers/providers.dart';
@@ -22,10 +20,10 @@ import 'package:slimm_app/src/features/settings/screens/admin/performance_screen
 import 'package:slimm_app/src/features/settings/screens/admin/server_metrics_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/space_voice_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/storage_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/space_settings_screen.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 import '../../support/fake_api.dart';
+import '../../support/settings_select.dart';
 
 const _tokens = api.TokenPair(
   userId: 'admin',
@@ -93,10 +91,8 @@ void main() {
       return _json({'enabled': false});
     });
 
-    Future<void> choose(String label, {bool confirms = false}) async {
-      await tester.ensureVisible(find.text(label));
-      await tester.tap(find.text(label));
-      await tester.pumpAndSettle();
+    Future<void> pick(String label, {bool confirms = false}) async {
+      await choose(tester, 'Keep messages', label);
       expect(
         find.text('Delete old messages'),
         confirms ? findsOneWidget : findsNothing,
@@ -108,18 +104,16 @@ void main() {
       }
     }
 
-    await choose('30 days', confirms: true);
-    await choose('90 days');
-    await choose('365 days');
-    await choose('90 days', confirms: true);
-    await choose('Never');
+    await pick('30 days', confirms: true);
+    await pick('90 days');
+    await pick('1 year');
+    await pick('90 days', confirms: true);
+    await pick('Forever');
 
     expect(patched, [30, 90, 365, 90, 0]);
   });
 
-  testWidgets('turning strong noise suppression off patches false', (
-    tester,
-  ) async {
+  testWidgets('turning strong noise removal off patches false', (tester) async {
     final patches = <Map<String, dynamic>>[];
     await _pump(tester, const SpaceVoicePane(), (r) {
       if (r.url.path == '/space/settings') {
@@ -137,7 +131,7 @@ void main() {
       return _json({'enabled': false});
     });
 
-    final toggle = find.bySemanticsLabel('Strong noise suppression by default');
+    final toggle = find.bySemanticsLabel('Strong noise removal').last;
     await tester.ensureVisible(toggle);
     await tester.tap(toggle);
     await tester.pumpAndSettle();
@@ -177,7 +171,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(patched, [false]);
-    expect(find.text('Record Space analytics'), findsOneWidget);
+    expect(find.text('Record analytics'), findsOneWidget);
   });
 
   testWidgets('the storage refresh button fetches usage again', (tester) async {
@@ -216,65 +210,5 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(scrapes, 2);
-  });
-
-  group('the Operations group is gated on MANAGE_SERVER', () {
-    Future<void> openSettings(WidgetTester tester, int permissions) async {
-      tester.view.physicalSize = const Size(1100, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: _overrides(
-            (r) => http.Response('[]', 200),
-            permissions: permissions,
-          ),
-          child: MaterialApp(
-            theme: buildTheme(Brightness.dark, AppTokens.dark),
-            home: const SpaceSettingsScreen(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-    }
-
-    testWidgets('without it none of the four panes is offered', (tester) async {
-      await openSettings(tester, Perm.manageRoles);
-
-      for (final group in [
-        ActionLabels.limitsGroup,
-        ActionLabels.insightGroup,
-      ]) {
-        expect(find.text(group.toUpperCase()), findsNothing);
-      }
-      for (final label in [
-        ActionLabels.retentionAndLimits,
-        'Analytics',
-        'Storage',
-        'Server metrics',
-      ]) {
-        expect(find.text(label), findsNothing, reason: label);
-      }
-    });
-
-    testWidgets('with it each opens its own pane', (tester) async {
-      await openSettings(tester, Perm.manageServer);
-
-      final panes = <String, Type>{
-        ActionLabels.retentionAndLimits: PerformancePane,
-        'Analytics': AnalyticsPane,
-        'Storage': StoragePane,
-        'Server metrics': ServerMetricsPane,
-      };
-      for (final entry in panes.entries) {
-        await tester.tap(find.text(entry.key).first);
-        await tester.pumpAndSettle();
-        expect(
-          find.byType(entry.value),
-          findsOneWidget,
-          reason: '${entry.key} pane',
-        );
-      }
-    });
   });
 }

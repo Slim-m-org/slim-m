@@ -169,7 +169,7 @@ pub async fn settle(config: &Config) -> anyhow::Result<Vec<String>> {
 /// See [`rewrite::take_turn`].
 pub(super) async fn turn(path: &Path) -> anyhow::Result<Option<std::fs::File>> {
     let path = path.to_owned();
-    let taken = tokio::task::spawn_blocking(move || rewrite::take_turn(&path)).await?;
+    let taken = crate::blocking::blocking(move || rewrite::take_turn(&path)).await?;
     taken.context("locking the data directory")
 }
 
@@ -252,8 +252,7 @@ pub(super) async fn rewritten(
     from: Option<DatabaseKey>,
     to: Option<DatabaseKey>,
 ) -> anyhow::Result<()> {
-    tokio::task::spawn_blocking(move || rewrite::in_place(&path, from.as_ref(), to.as_ref()))
-        .await?
+    crate::blocking::blocking(move || rewrite::in_place(&path, from.as_ref(), to.as_ref())).await?
 }
 
 /// Decrypts the database and every module database: the way back, for a server that is stopped.
@@ -283,6 +282,6 @@ pub async fn unseal(config: &Config) -> anyhow::Result<()> {
 pub async fn export_plain(config: &Config, target: PathBuf) -> anyhow::Result<()> {
     let path = PathBuf::from(&config.database_path);
     let key = key_for(config)?;
-    tokio::task::spawn_blocking(move || rewrite::copy_live(&path, key.as_ref(), &target, None))
+    crate::blocking::blocking(move || rewrite::copy_live(&path, key.as_ref(), &target, None))
         .await?
 }

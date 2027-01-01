@@ -76,6 +76,10 @@ const SMALL_TABLES: &[(&str, &str)] = &[
     ("users", "one per member"),
     ("webhooks", "configuration"),
     ("ws_tickets", "lives seconds, swept once expired"),
+    (
+        "host_owner_reset",
+        "one row at most, by its CHECK on the key",
+    ),
 ];
 
 /// Every table an `EXPLAIN QUERY PLAN` step reads by scanning.

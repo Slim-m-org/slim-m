@@ -444,7 +444,7 @@ abstract class ScreenOverlay {
   /// The monitor the app's own window is on, or null when the runner cannot tell.
   Future<int?> appMonitor();
 
-  /// Fires when the monitors are added, removed, moved or rescaled while an
-  /// overlay window is open, since that window still covers the old layout.
+  /// Fires once the monitors were added, removed, moved or rescaled: an open
+  /// overlay window still covers the old layout, and [support] lists it.
   Stream<void> get displaysChanged;
 }

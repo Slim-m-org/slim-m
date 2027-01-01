@@ -8,6 +8,7 @@ use tokio::sync::mpsc;
 use super::canvas_gate::{Frame, may_relay};
 use super::permission_cache::PermissionCache;
 use super::signals_canvas::valid_preview_color;
+use crate::arrange::Arrange as _;
 use crate::hidden_chars::{draws_nothing, hides_text_outside_emoji};
 use crate::http::AppState;
 use crate::hub::{CanvasEvent, Event, Hub, ScreenAnnotationEvent, ScreenAnnotationKind};
@@ -112,7 +113,7 @@ impl AnnotationRelay {
 
 fn spawn_relay(voice: VoiceService, hub: Hub) -> mpsc::Sender<ScreenAnnotationEvent> {
     let (queue, mut waiting) = mpsc::channel(RELAY_QUEUE);
-    tokio::spawn(async move {
+    crate::blocking::detached(async move {
         while let Some(mut event) = waiting.recv().await {
             let Some(audience) = call_audience(&voice, &event).await else {
                 continue;
@@ -135,7 +136,7 @@ async fn call_audience(voice: &VoiceService, event: &ScreenAnnotationEvent) -> O
         .into_iter()
         .map(|p| p.user_id)
         .collect();
-    audience.sort_unstable();
+    audience.arrange();
     audience.dedup();
     // Consent needs no seat, so a withdrawal sent while leaving the call still lands.
     let seated = event.kind == ScreenAnnotationKind::Consent

@@ -279,7 +279,7 @@ async fn write(
         .await
         .context("reading the size of the database")?;
     let (source, copy) = (database.to_owned(), unfinished.to_owned());
-    tokio::task::spawn_blocking(move || pages::copy(&source, &copy, progress)).await??;
+    crate::blocking::blocking(move || pages::copy(&source, &copy, progress)).await??;
     turn.rollback()
         .await
         .context("letting go of the database")?;

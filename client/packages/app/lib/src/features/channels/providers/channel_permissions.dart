@@ -77,6 +77,11 @@ final mayAttachProvider = Provider.autoDispose.family<bool, String>(
       _may(ref, channelId, Perm.attachFiles),
 );
 
+/// Whether the server would take a file that is no message, such as a canvas picture or a stamp.
+final mayAttachFilesProvider = Provider.autoDispose.family<bool, String>(
+  (ref, channelId) => _may(ref, channelId, Perm.attachFiles),
+);
+
 /// Whether the server would take a reaction from the caller in this channel,
 /// a first one or one more of an emoji already there; see [mayAttachProvider].
 final mayReactProvider = Provider.autoDispose.family<bool, String>(

@@ -93,10 +93,10 @@ class _DebugLogRowState extends ConsumerState<DebugLogRow> {
       headline: sender,
       details: [
         Text(
-          '${formatRelativeAgeMs(entry.createdAt, weeks: true)} - ${formatByteSize(entry.sizeBytes)}',
+          '${formatRelativeAgeMs(entry.createdAt, weeks: true)} · ${formatByteSize(entry.sizeBytes)}',
           style: caption,
         ),
-        Text('${entry.platform} - ${entry.appVersion}', style: caption),
+        Text('${entry.platform} · ${entry.appVersion}', style: caption),
         if (entry.note.isNotEmpty)
           Text(
             entry.note,
@@ -121,6 +121,7 @@ class _DebugLogRowState extends ConsumerState<DebugLogRow> {
             icon: AppIcons.delete,
             semanticLabel: 'Delete log from $sender',
             tooltip: 'Delete',
+            variant: AppIconButtonVariant.danger,
             onPressed: _busy ? null : () => unawaited(_delete()),
           ),
       ],

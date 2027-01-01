@@ -5,6 +5,7 @@ use std::collections::HashSet;
 
 use serde::Serialize;
 
+use crate::arrange::Arrange as _;
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::ids::{ChannelId, UserId};
@@ -75,7 +76,7 @@ pub(super) async fn snapshot(
             .chain(std::iter::once(caller))
             .collect();
         shown.retain(|(user, _)| kept.contains(user));
-        shown.sort_by_key(|(user, at)| (*at, user.to_string()));
+        shown.arrange_by_key(|(user, at)| (*at, user.to_string()));
         if shown.is_empty() {
             continue;
         }

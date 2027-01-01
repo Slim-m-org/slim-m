@@ -75,6 +75,8 @@ export 'src/client.dart'
         SlimmApiJoinChecks,
         historyCopy,
         SlimmApiDiscordImport,
+        SlimmApiDiscordLink,
+        SlimmApiHost,
         SlimmApiSlackImport,
         slackImport,
         SlimmApiExports,
@@ -93,9 +95,12 @@ export 'src/client.dart'
         SlimmApiDock,
         SlimmApiDockHostRun,
         SlimmApiEmoji,
+        SlimmApiSmallerFiles,
         SlimmApiSoundboard,
         SlimmApiTts,
         SlimmApiScreenStamps,
+        SealedSpaceList,
+        SlimmApiSpaceList,
         SlimmApiSpaceThemes,
         SlimmApiFavorites,
         SlimmApiGifs,
@@ -174,6 +179,8 @@ export 'src/events.dart'
         CallRingEnded,
         CategoryChanged,
         BlocksChanged,
+        SpaceListChanged,
+        HostChanged,
         AccountNotificationsChanged,
         CategoryMuteChanged,
         SpaceSettingsChanged,
@@ -225,6 +232,7 @@ export 'src/events.dart'
         CodeRunChanged,
         CodeRunsCleared,
         AdminAlertsChanged,
+        DiscordImportChanged,
         ReportsChanged,
         RoleChanged,
         ServerEvent,
@@ -270,6 +278,7 @@ export 'src/events_call_keys.dart'
         CallKeyNews,
         CallKeySent,
         CallKeyWanted;
+export 'src/message_page.dart' show readEach;
 export 'src/models.dart';
 export 'src/name_match.dart';
 export 'src/text_marks.dart'

@@ -2,6 +2,7 @@
 /// Which microphone to try when the one in use has stopped capturing for good.
 library;
 
+import 'audio_facts.dart';
 import 'voice_models.dart';
 
 /// Label fragments of software devices; they die with their driver, so real hardware goes first.
@@ -38,10 +39,8 @@ List<AudioDevice?> fallbackCandidates({
   ];
 }
 
-/// One log-safe description of a device: its label, never its id.
+/// One log-safe description of a device: maker and model words, never its id.
 String describeDevice(AudioDevice? device, {required bool followsDefault}) {
-  final name = device == null
-      ? 'unknown'
-      : '"${device.label.isEmpty ? 'unnamed' : device.label}"';
+  final name = device == null ? 'unknown' : '"${logDeviceName(device.label)}"';
   return '$name${followsDefault ? ', follows system default' : ''}';
 }

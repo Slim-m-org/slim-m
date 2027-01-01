@@ -20,9 +20,9 @@ import '../../../providers/app_lifecycle.dart';
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/sync_controller.dart';
-import '../../../semaphore.dart';
 import '../../../sync/providers/sync_settling.dart';
 import '../../channels/providers/mounted_channels.dart';
+import 'voice_roster_reads.dart';
 
 /// How often an unjoined voice channel's roster is re-fetched. A real round
 /// trip to the server's SFU, not a cheap read, so this stays well clear of a
@@ -47,13 +47,6 @@ const voiceRosterMaxBackoff = Duration(minutes: 2);
 
 /// What a pre-join surface says while the roster is unknown, whether it has not answered yet or is failing.
 const voiceRosterUnknownLine = "Can't see who is here.";
-
-/// How many rosters of channels nobody has open are read at a time, so a rail full of them leaves the page its share of the server.
-const voiceRosterReadsAtOnce = 4;
-
-final _railReadsProvider = Provider<Semaphore>(
-  (ref) => Semaphore(voiceRosterReadsAtOnce),
-);
 
 /// The clock the hidden-time check reads, so a test can move it.
 final voiceRosterClockProvider = Provider<DateTime Function()>(
@@ -203,7 +196,7 @@ final voiceRosterProvider = StreamProvider.autoDispose
         isVisible: () => isWindowVisible(ref.read(appLifecycleProvider)),
         isSettling: () => ref.read(syncSettlingProvider),
         isOpen: () => openPages.isOpen(channelId),
-        railReads: ref.read(_railReadsProvider),
+        reads: ref.read(voiceRosterReadsProvider),
         now: ref.read(voiceRosterClockProvider),
         onCallStart: (start) =>
             ref.read(voiceRosterStartProvider(channelId).notifier).state =
@@ -284,7 +277,7 @@ class _RosterPoller {
     required this.isVisible,
     required this.isSettling,
     required this.isOpen,
-    required this.railReads,
+    required this.reads,
     required this.now,
     required this.onCallStart,
     required this.onSelf,
@@ -298,7 +291,7 @@ class _RosterPoller {
   final bool Function() isVisible;
   final bool Function() isSettling;
   final bool Function() isOpen;
-  final Semaphore railReads;
+  final VoiceRosterReads reads;
   final DateTime Function() now;
   DateTime? _hiddenAt;
   final void Function(DateTime? start) onCallStart;
@@ -332,24 +325,34 @@ class _RosterPoller {
     return result.future.whenComplete(() => _deadline?.cancel());
   }
 
-  /// Reads now for an open page; the rail's rows take turns, and one that left the screen gives its turn back at once.
+  /// Reads now and alone for an open page; a row of the rail shares the read of those that ask with it.
   Future<void> _pollInTurn() async {
-    if (isOpen()) return _poll();
-    final turn = railReads.acquire();
+    final read = isOpen() ? _alone : _asRow;
+    await Future.any([_poll(read), _gone.future]);
+  }
+
+  Future<api.VoiceRoster?> _alone() =>
+      _withDeadline(_client.voiceRosterSnapshot(_channelId));
+
+  /// The rows the shared answer does not cover take turns, and one that left the screen gives its turn back at once.
+  Future<api.VoiceRoster?> _asRow() async {
+    final shared = await _withDeadline(reads.together(_channelId));
+    if (shared != null || _stopped) return shared;
+    final turn = reads.turns.acquire();
     final opened = _openedInQueue = Completer<void>();
     await Future.any([turn, opened.future, _gone.future]);
     try {
-      if (!_stopped) await Future.any([_poll(), _gone.future]);
+      if (_stopped) return null;
+      return await Future.any([_alone(), _gone.future.then((_) => null)]);
     } finally {
-      unawaited(turn.then((_) => railReads.release()));
+      unawaited(turn.then((_) => reads.turns.release()));
     }
   }
 
-  Future<void> _poll() async {
+  Future<void> _poll(Future<api.VoiceRoster?> Function() read) async {
     try {
-      final snapshot = await _withDeadline(
-        _client.voiceRosterSnapshot(_channelId),
-      );
+      final snapshot = await read();
+      if (snapshot == null) return;
       final roster = snapshot.participants;
       _consecutiveFailures = 0;
       final selfId = _client.session.tokens?.userId;

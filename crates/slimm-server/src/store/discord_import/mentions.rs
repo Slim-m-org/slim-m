@@ -3,6 +3,7 @@
 //! sent: that says which of the names in it were mentions, and somebody typed the others.
 
 use std::collections::HashSet;
+use std::ops::Range;
 
 use slimm_discord::ids::Snowflake;
 use slimm_discord::text::{DiscordToken, scan_discord};
@@ -13,6 +14,8 @@ use crate::store::DELETED_PERSON;
 const LONGEST: usize = 100;
 /// Looking stops after so many steps, so that a text made for it holds nobody up.
 const STEPS: usize = 1_000_000;
+/// The same for somebody who waits to read it.
+const READING: usize = 20_000;
 
 /// Who is to be taken out of texts.
 pub(super) struct Who<'a> {
@@ -33,7 +36,7 @@ pub(super) enum Words {
 enum Piece<'a> {
     Same(&'a str),
     /// A mention of them, as it was sent.
-    Them(&'a str),
+    Them(&'a str, Snowflake),
     /// Something else that got other words, and what those can begin with.
     Other(&'static [&'static str]),
 }
@@ -51,28 +54,17 @@ pub(super) enum Found {
 
 /// Takes every mention of them out of `shown`, which was made of `sent`.
 pub(super) fn without(sent: &str, shown: &str, who: &Who<'_>, words: Words) -> Found {
-    let mut pieces = Vec::new();
-    let mut read = 0;
-    for (range, token) in scan_discord(sent) {
-        pieces.push(Piece::Same(&sent[read..range.start]));
-        read = range.end;
-        pieces.push(match token {
-            DiscordToken::User(id) if (who.is)(id) => Piece::Them(&sent[range]),
-            DiscordToken::User(_) | DiscordToken::Role(_) => Piece::Other(&["\\@", "@", "<@"]),
-            DiscordToken::Channel(_) => Piece::Other(&["<#", "#"]),
-            DiscordToken::Emoji { .. } => Piece::Other(&[":"]),
-            DiscordToken::Time { .. } | DiscordToken::Command(_) => Piece::Other(&[""]),
-        });
-    }
-    if !pieces.iter().any(|piece| matches!(piece, Piece::Them(_))) {
+    let pieces = pieces(sent, who.is);
+    if !pieces.iter().any(|piece| matches!(piece, Piece::Them(..))) {
         return Found::Nothing;
     }
-    pieces.push(Piece::Same(&sent[read..]));
     let fit = Fit {
         shown,
         pieces,
-        names: who.names,
+        names: &|_| who.names,
         words,
+        steps: STEPS,
+        has_members: false,
         is_cut: matches!(words, Words::Topic(most) if shown.chars().count() == most),
     };
     let mut out = String::with_capacity(shown.len());
@@ -80,7 +72,7 @@ pub(super) fn without(sent: &str, shown: &str, who: &Who<'_>, words: Words) -> F
     let Some(found) = fit.found() else {
         return Found::Lost;
     };
-    for (start, end) in found {
+    for (_, Range { start, end }) in found {
         out.push_str(&shown[copied..start]);
         out.push_str(words.sign());
         out.push_str(DELETED_PERSON);
@@ -96,6 +88,43 @@ pub(super) fn without(sent: &str, shown: &str, who: &Who<'_>, words: Words) -> F
     }
 }
 
+/// Everybody whom a message mentions and where, in the text that was made of `sent`. Nobody
+/// when it is another one, since any place in it could then mean somebody else.
+pub(super) fn meant<'n>(
+    sent: &str,
+    shown: &str,
+    names: &(dyn Fn(Snowflake) -> &'n [String] + Sync),
+) -> Vec<(Snowflake, Range<usize>)> {
+    let fit = Fit {
+        shown,
+        pieces: pieces(sent, &|_| true),
+        names,
+        words: Words::Message,
+        steps: READING,
+        has_members: true,
+        is_cut: false,
+    };
+    fit.found().unwrap_or_default()
+}
+
+fn pieces<'a>(sent: &'a str, is_them: &dyn Fn(Snowflake) -> bool) -> Vec<Piece<'a>> {
+    let mut pieces = Vec::new();
+    let mut read = 0;
+    for (range, token) in scan_discord(sent) {
+        pieces.push(Piece::Same(&sent[read..range.start]));
+        read = range.end;
+        pieces.push(match token {
+            DiscordToken::User(id) if is_them(id) => Piece::Them(&sent[range], id),
+            DiscordToken::User(_) | DiscordToken::Role(_) => Piece::Other(&["\\@", "@", "<@"]),
+            DiscordToken::Channel(_) => Piece::Other(&["<#", "#"]),
+            DiscordToken::Emoji { .. } => Piece::Other(&[":", "\\:"]),
+            DiscordToken::Time { .. } | DiscordToken::Command(_) => Piece::Other(&[""]),
+        });
+    }
+    pieces.push(Piece::Same(&sent[read..]));
+    pieces
+}
+
 impl Words {
     fn sign(self) -> &'static str {
         match self {
@@ -105,11 +134,14 @@ impl Words {
     }
 }
 
-struct Fit<'a> {
+struct Fit<'a, 'n> {
     shown: &'a str,
     pieces: Vec<Piece<'a>>,
-    names: &'a [String],
+    names: &'a (dyn Fn(Snowflake) -> &'n [String] + Sync),
     words: Words,
+    steps: usize,
+    /// Members with an account of their own are looked for as well.
+    has_members: bool,
     /// The end is missing, so the rest of what was sent need not be there.
     is_cut: bool,
 }
@@ -124,9 +156,9 @@ struct Placed {
     others: std::vec::IntoIter<End>,
 }
 
-impl Fit<'_> {
-    /// Where they are named, when all pieces together make up the text.
-    fn found(&self) -> Option<Vec<(usize, usize)>> {
+impl Fit<'_, '_> {
+    /// Who is named where, when all pieces together make up the text.
+    fn found(&self) -> Option<Vec<(Snowflake, Range<usize>)>> {
         let mut failed = HashSet::new();
         let mut placed: Vec<Placed> = Vec::with_capacity(self.pieces.len());
         let (mut at, mut steps) = (0, 0);
@@ -134,8 +166,12 @@ impl Fit<'_> {
             let n = placed.len();
             let is_end = at == self.shown.len();
             if is_end && (n == self.pieces.len() || self.is_cut) {
-                let theirs = placed.iter().filter(|piece| piece.end.1);
-                return Some(theirs.map(|piece| (piece.at, piece.end.0)).collect());
+                let all = placed.iter().zip(&self.pieces);
+                let theirs = all.filter_map(|(placed, piece)| match piece {
+                    Piece::Them(_, id) if placed.end.1 => Some((*id, placed.at..placed.end.0)),
+                    _ => None,
+                });
+                return Some(theirs.collect());
             }
             let ends = match n < self.pieces.len() && !failed.contains(&(n, at)) {
                 true => self.ends(n, at),
@@ -151,7 +187,7 @@ impl Fit<'_> {
                 at = last.at;
                 next = last.others.next().map(|end| Placed { end, ..last });
             }
-            if steps > STEPS {
+            if steps > self.steps {
                 return None;
             }
             let next = next?;
@@ -170,7 +206,7 @@ impl Fit<'_> {
                 .map(|end| (end, false))
                 .collect()
         };
-        let as_sent = match &self.pieces[n] {
+        let (as_sent, id) = match &self.pieces[n] {
             Piece::Same(text) => {
                 return match rest.starts_with(text) {
                     true => vec![(at + text.len(), false)],
@@ -179,13 +215,16 @@ impl Fit<'_> {
                 };
             }
             Piece::Other(starts) => return grown(starts),
-            Piece::Them(as_sent) => as_sent,
+            Piece::Them(as_sent, id) => (*as_sent, *id),
         };
         let is_message = self.words == Words::Message;
         if is_message && rest.starts_with(as_sent) {
             return vec![(at + as_sent.len(), true)];
         }
-        let sign = self.words.sign();
+        let mut sign = self.words.sign();
+        if self.has_members && !rest.starts_with(sign) {
+            sign = "@";
+        }
         let Some(rest) = rest.strip_prefix(sign) else {
             // Named as a member with an account of their own, which stays.
             return if is_message {
@@ -194,7 +233,7 @@ impl Fit<'_> {
                 Vec::new()
             };
         };
-        let names = self.names.iter().filter(|name| !name.is_empty());
+        let names = (self.names)(id).iter().filter(|name| !name.is_empty());
         let mut all: Vec<End> = names
             .filter_map(|name| match rest.starts_with(name.as_str()) {
                 true => Some(at + sign.len() + name.len()),
@@ -203,7 +242,10 @@ impl Fit<'_> {
             .map(|end| (end, true))
             .collect();
         if is_message {
-            all.extend(ends(shown, at + sign.len()).map(|end| (end, true)));
+            // Whoever reads one sees only the name in its place, so it never takes a line with it.
+            let ends = ends(shown, at + sign.len())
+                .take_while(|end| !self.has_members || !shown[..*end].ends_with('\n'));
+            all.extend(ends.map(|end| (end, true)));
         }
         all
     }
@@ -300,11 +342,43 @@ mod tests {
         assert_eq!(topic("ask <@1> now", "ask @An", 256), None);
     }
 
+    fn who_is_where(sent: &str, shown: &str) -> Vec<(u64, String)> {
+        let names = [
+            vec!["Ann".to_owned(), "ann_here".to_owned()],
+            vec!["a] *b* @c \\@d \u{1f600}".to_owned()],
+        ];
+        let of = |id: Snowflake| names.get(id.0 as usize - 1).map_or(&[][..], Vec::as_slice);
+        let found = meant(sent, shown, &of).into_iter();
+        found.map(|(id, at)| (id.0, shown[at].to_owned())).collect()
+    }
+
+    #[test]
+    fn everybody_is_found_whatever_they_are_called() {
+        let odd = "\\@a] *b* @c \\@d \u{1f600}";
+        let of = |id, name: &str| (id, name.to_owned());
+        assert_eq!(
+            who_is_where("<@2><@1> <@!2>\\@Ann", &format!("{odd}\\@Ann {odd}\\@Ann")),
+            [of(2, odd), of(1, "\\@Ann"), of(2, odd)]
+        );
+        assert_eq!(
+            who_is_where("<@1><@1>s <@&5>", "\\@Ann@ann_heres @[ann_here]"),
+            [of(1, "\\@Ann"), of(1, "@ann_here")]
+        );
+        // Called something else by now, and somebody whose number nobody knew.
+        assert_eq!(
+            who_is_where("<@1> asks <@7>: `<@2>`", "\\@Old Ann asks <@7>: `<@2>`"),
+            [of(1, "\\@Old Ann"), of(7, "<@7>")]
+        );
+        assert_eq!(who_is_where("ask <@1> now", "ask \\@Ann later"), []);
+        assert_eq!(who_is_where("ask <@1>", "ask \\@Old Ann\n_a note_"), []);
+    }
+
     #[test]
     fn a_text_made_to_take_long_does_not() {
         let began = std::time::Instant::now();
         let sent = "<@2>".repeat(900) + "<@1>x";
         assert_eq!(message(&sent, &"\\@a".repeat(1300)), None);
+        assert_eq!(who_is_where(&sent, &"\\@a".repeat(1300)), []);
         assert!(began.elapsed().as_secs() < 5);
     }
 }

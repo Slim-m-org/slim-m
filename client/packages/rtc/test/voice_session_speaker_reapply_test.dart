@@ -113,7 +113,7 @@ void main() {
   test('a playback stream that starts mid-call lands on the chosen speaker',
       () async {
     final moves = <List<String>>[];
-    final starts = StreamController<String>();
+    final starts = StreamController<String>.broadcast();
     final session = VoiceSession(
       roomFactory: ConnectlessRoom.new,
       micPort: _Mic(),

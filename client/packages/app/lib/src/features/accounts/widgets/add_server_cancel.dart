@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Backs out of "Add a server", back to the server that was on screen.
+/// Backs out of "Add a Space", back to the server that was on screen.
 library;
 
 import 'dart:async';

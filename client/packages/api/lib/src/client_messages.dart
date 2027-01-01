@@ -5,6 +5,7 @@ import 'dart:async';
 import 'message_page.dart' show readEach;
 import 'models.dart';
 import 'client.dart';
+import 'exceptions.dart';
 import 'client_transport.dart';
 
 /// The whole `messages` tag: sending, reading, editing, deleting
@@ -70,7 +71,8 @@ extension SlimmApiMessages on SlimmApi {
   /// SEND_MESSAGES. [replyToId] must already name a message in this same
   /// channel (live or deleted) or the send is refused. [mentionReply] decides
   /// whether the replied-to author is also mentioned; it only goes on the wire
-  /// for a reply.
+  /// for a reply. So does [toDiscord], which sends a reply to a message from
+  /// Discord there as well; [Message.onDiscord] says where it may be asked.
   ///
   /// [forwardedFromId] may name a message in any channel the sender can see,
   /// but it must be live: forwarding copies the text, so a deleted original
@@ -86,6 +88,7 @@ extension SlimmApiMessages on SlimmApi {
     List<String> spoilerAttachmentIds = const [],
     String? replyToId,
     bool mentionReply = true,
+    bool toDiscord = false,
     String? forwardedFromId,
   }) async {
     final json = await send(
@@ -100,6 +103,7 @@ extension SlimmApiMessages on SlimmApi {
         if (replyToId != null) ...{
           'reply_to_id': replyToId,
           'mention_reply': mentionReply,
+          if (toDiscord) 'to_discord': true,
         },
         if (forwardedFromId != null) 'forwarded_from_id': forwardedFromId,
       },
@@ -361,9 +365,20 @@ extension SlimmApiMessages on SlimmApi {
   /// Filtered by what they can see now rather than when they saved it: an
   /// entry whose channel they can no longer view is left out, though the
   /// entry itself is kept server-side in case access returns.
-  Future<List<SavedMessage>> listSavedMessages() async {
-    final json = await send('GET', '/saved');
-    return readEach(json as List<dynamic>, SavedMessage.fromJson);
+  ///
+  /// As the server wrote it, for a client that keeps a copy; read it with [readEach].
+  Future<List<dynamic>> savedMessagesJson() async =>
+      await send('GET', '/saved') as List<dynamic>;
+
+  /// Where the copy of the Discord message [number] is, or null when there is
+  /// none that the caller may see.
+  Future<CopiedMessagePlace?> findCopiedMessage(String number) async {
+    try {
+      final json = await send('GET', '/copied-messages/$number');
+      return CopiedMessagePlace.fromJson(json as Map<String, dynamic>);
+    } on NotFoundException {
+      return null;
+    }
   }
 
   /// A channel's pinned messages, newest pin first. Requires only

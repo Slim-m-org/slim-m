@@ -219,7 +219,10 @@ void main() {
       fixture.container.read(hasFailedSinceLiveProvider.notifier).state = true;
       await _open(tester);
       expect(
-        find.text('Offline. Showing what is saved on this device.'),
+        find.descendant(
+          of: _screen,
+          matching: find.text('Offline. Showing saved messages.'),
+        ),
         findsOneWidget,
       );
       expect(_listed(tester), contains('Priya'));

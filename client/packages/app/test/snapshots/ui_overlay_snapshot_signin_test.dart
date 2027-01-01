@@ -379,12 +379,7 @@ void main() {
         authResponder: (r) => _jsonResponse({'error': 'bad credentials'}, 401),
       );
       await submitSignIn(tester);
-      expect(
-        find.text(
-          'Wrong password for alice. New here? That username is taken.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('Wrong password for alice.'), findsOneWidget);
       await _finish(tester, 'submit-wrong-password-for-desktop');
     });
 

@@ -13,6 +13,7 @@ import '../../../widgets/control_menu_entries.dart';
 import '../../../widgets/control_options_menu.dart';
 import '../providers/call_captions.dart';
 import '../providers/voice_flags.dart';
+import '../providers/voice_settings_storage.dart' show dockHandId;
 import 'captions_menu.dart';
 import 'dock_item.dart';
 import 'raise_hand_button.dart';
@@ -32,12 +33,13 @@ List<DockItem> buildDockItems(
   required Widget switchCameraButton,
   required VoidCallback switchCamera,
   HandSlot hand = HandSlot.more,
+  String handId = dockHandId,
 }) {
   final channelId = voice.channelId;
   final captionsOn =
       channelId != null && ref.watch(captionsOnProvider(channelId));
   return [
-    ?raiseHandItem(ref, channelId, slot: hand),
+    ?raiseHandItem(ref, channelId, slot: hand, id: handId),
     if (canUseSoundboard(ref, channelId))
       DockItem(
         id: 'soundboard',
@@ -70,6 +72,13 @@ List<DockItem> buildDockItems(
           ],
           CaptionsControl.pending => [
             ControlInline((_) => CaptionsPendingRow(channelId: channelId)),
+          ],
+          CaptionsControl.notInEncrypted => [
+            ControlSubmenu(
+              label: 'Captions',
+              icon: AppIcons.callCaptions,
+              panel: (_, _) => const CaptionsNotHereRow(),
+            ),
           ],
           _ => [
             ControlSubmenu(
@@ -157,7 +166,7 @@ class DockSplit {
   int get buttonCount => inline.length + (hasMore ? 1 : 0);
 }
 
-/// [inlineAllowed] false sends every item to More, for a row with no room beside the primary controls.
+/// [inlineAllowed] false sends every item but a [DockItem.aheadOfPins] to More, for a row with no room beside the primary controls.
 ///
 /// [pinRoom] false means pinning one more item would not fit, so only items already pinned stay on the pin list.
 DockSplit splitDockItems(
@@ -167,7 +176,16 @@ DockSplit splitDockItems(
   bool pinRoom = true,
 }) {
   bool inRow(DockItem item) =>
-      inlineAllowed && (item.keepInline || pinned.contains(item.id));
+      item.aheadOfPins || (inlineAllowed && item.inDock(pinned));
+  final pinnable = [
+    if (inlineAllowed)
+      for (final item in items)
+        if (!item.keepInline && (pinned.contains(item.id) || pinRoom)) item,
+  ];
+  // Pinned, and waiting in More one and all: no switch would change the row.
+  final allWait = pinnable.every(
+    (item) => pinned.contains(item.id) && !inRow(item),
+  );
   return DockSplit(
     items: items,
     inline: [
@@ -178,10 +196,6 @@ DockSplit splitDockItems(
       for (final item in items)
         if (!inRow(item)) item,
     ],
-    pinnable: [
-      if (inlineAllowed)
-        for (final item in items)
-          if (!item.keepInline && (pinRoom || pinned.contains(item.id))) item,
-    ],
+    pinnable: allWait ? const [] : pinnable,
   );
 }

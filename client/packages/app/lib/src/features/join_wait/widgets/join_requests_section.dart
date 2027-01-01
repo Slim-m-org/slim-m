@@ -15,6 +15,7 @@ import '../../../providers/admin_providers.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/load_error_block.dart';
 import '../../../widgets/run_guarded.dart';
+import '../../settings/widgets/settings_card_count.dart';
 import '../../settings/widgets/settings_empty.dart';
 import '../../settings/widgets/settings_entity_row.dart';
 import '../../settings/widgets/settings_section_header.dart';
@@ -31,23 +32,41 @@ String? joinReasonSentence(api.JoinReason reason) => switch (reason) {
   api.JoinReason.email => 'Has not confirmed an email address yet',
 };
 
-/// Nothing for a member who may not let people in.
-class JoinRequestsSection extends ConsumerWidget {
-  const JoinRequestsSection({super.key, this.showsEmpty = true});
+/// How many stand above the rest of a page before "Show more".
+const _firstFew = 5;
 
-  /// False on a page that has more to show than an empty list.
-  final bool showsEmpty;
+/// Nothing for a member who may not let people in.
+class JoinRequestsSection extends ConsumerStatefulWidget {
+  const JoinRequestsSection({super.key, this.isAlone = true});
+
+  /// False with settings below it: nobody waiting shows nothing, and a crowd
+  /// starts with its first few so the settings stay in reach.
+  final bool isAlone;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<JoinRequestsSection> createState() =>
+      _JoinRequestsSectionState();
+}
+
+class _JoinRequestsSectionState extends ConsumerState<JoinRequestsSection> {
+  bool _isUnfolded = false;
+
+  @override
+  Widget build(BuildContext context) {
     final list = ref.watch(joinRequestsProvider);
     final requests = list.valueOrNull;
     if (requests == null && !list.hasError) return const SizedBox.shrink();
-    if (!showsEmpty && (requests?.requests.isEmpty ?? false)) {
+    if (!widget.isAlone && (requests?.requests.isEmpty ?? false)) {
       return const SizedBox.shrink();
     }
+    final loaded = requests?.requests ?? const <api.JoinRequest>[];
+    final isFolded =
+        !widget.isAlone && !_isUnfolded && loaded.length > _firstFew;
     return SettingsSectionCard(
       title: 'Waiting to join',
+      trailing: requests == null || widget.isAlone || loaded.length <= _firstFew
+          ? null
+          : SettingsCardCount('${requests.total} people'),
       children: [
         if (requests == null)
           LoadErrorBlock(
@@ -61,13 +80,29 @@ class JoinRequestsSection extends ConsumerWidget {
             detail: 'People who have to be let in are listed here.',
           )
         else ...[
-          for (final request in requests.requests)
+          for (final request in isFolded ? loaded.take(_firstFew) : loaded)
             _RequestRow(key: ValueKey(request.userId), request: request),
-          if (requests.next != null) const _More(),
+          if (isFolded)
+            _ShowMore(onPressed: () => setState(() => _isUnfolded = true))
+          else if (requests.next != null)
+            const _More(),
         ],
       ],
     );
   }
+}
+
+class _ShowMore extends StatelessWidget {
+  const _ShowMore({required this.onPressed, this.isBusy = false});
+
+  final VoidCallback onPressed;
+  final bool isBusy;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(AppSpacing.s12),
+    child: AppButton(label: 'Show more', busy: isBusy, onPressed: onPressed),
+  );
 }
 
 class _More extends ConsumerStatefulWidget {
@@ -90,19 +125,13 @@ class _MoreState extends ConsumerState<_More> with GuardedActionState<_More> {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(AppSpacing.s12),
-    child: actionError == null
-        ? AppButton(
-            label: 'Show more',
-            busy: _isBusy,
-            onPressed: () => unawaited(_load()),
-          )
-        : AppErrorState(
-            message: actionError!,
-            onRetry: () => unawaited(_load()),
-          ),
-  );
+  Widget build(BuildContext context) => switch (actionError) {
+    null => _ShowMore(isBusy: _isBusy, onPressed: () => unawaited(_load())),
+    final error => Padding(
+      padding: const EdgeInsets.all(AppSpacing.s12),
+      child: AppErrorState(message: error, onRetry: () => unawaited(_load())),
+    ),
+  };
 }
 
 class _BanAsWell extends StatefulWidget {

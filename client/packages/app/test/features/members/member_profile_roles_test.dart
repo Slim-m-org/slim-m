@@ -193,6 +193,27 @@ void main() {
     expect(_remove('Moderators'), findsNothing);
   });
 
+  testWidgets('roles from a copied server are shown and cannot be taken away', (
+    tester,
+  ) async {
+    const copied = api.UserProfile(
+      id: 'user-maya',
+      username: 'maya',
+      displayName: 'maya',
+      createdAt: 0,
+      isImported: true,
+      copiedRoles: [
+        api.CopiedRole(id: 'r-mods', name: 'Moderators', color: 4),
+        api.CopiedRole(id: 'r-help', name: 'Helpers'),
+      ],
+    );
+    await _pump(tester, copied, manager: true);
+    expect(find.text('Moderators'), findsOneWidget);
+    expect(find.text('Helpers'), findsOneWidget);
+    expect(_dotOf(rolePalette[4].color), findsOneWidget);
+    expect(_remove('Moderators'), findsNothing);
+  });
+
   testWidgets('a manager sees a + even with no roles', (tester) async {
     await _pump(tester, _maya(held: const []), manager: true);
     expect(_add(), findsOneWidget);

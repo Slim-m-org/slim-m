@@ -13,6 +13,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use axum::body::Bytes;
 
+use crate::arrange::Arrange as _;
 use crate::store::now_ms;
 
 use super::extract::Preview;
@@ -211,7 +212,7 @@ fn make_room(images: &mut HashMap<String, CachedImage>, more: usize) {
         .iter()
         .map(|(k, v)| (k.clone(), v.inserted_at, v.bytes.len()))
         .collect();
-    by_age.sort_by_key(|(_, at, _)| *at);
+    by_age.arrange_by_key(|(_, at, _)| *at);
     for (key, _, len) in by_age {
         if total <= MAX_IMAGE_BYTES {
             break;
@@ -228,7 +229,7 @@ fn sweep<V>(map: &mut HashMap<String, V>, age_of: impl Fn(&V) -> i64, now: i64, 
     if map.len() >= cap {
         let mut by_age: Vec<(String, i64)> =
             map.iter().map(|(k, v)| (k.clone(), age_of(v))).collect();
-        by_age.sort_by_key(|(_, at)| *at);
+        by_age.arrange_by_key(|(_, at)| *at);
         for (key, _) in by_age.into_iter().take(map.len() / 2) {
             map.remove(&key);
         }

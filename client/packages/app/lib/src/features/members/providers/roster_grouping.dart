@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// How the member pane sections its roster: one section per hoisted role,
-/// then Online, Offline and Bots, which a Space can leave out.
+/// then Online, Offline and Bots, which a Space can leave out. Members nothing
+/// was heard about yet come first with no heading, as they are neither.
 ///
 /// A member is listed under the highest-position hoisted role they hold, as
 /// the server reports it on the profile, and only while online. `GET /roles`
@@ -12,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../providers/providers.dart';
 import '../../../providers/server_info.dart';
 import 'member_presence.dart';
 import 'presence_controller.dart';
@@ -29,12 +31,16 @@ class RosterGroups {
   const RosterGroups({
     this.roles = const [],
     this.online = const [],
+    this.unreported = const [],
     this.offline = const [],
     this.bots = const [],
   });
 
   final List<RoleSection> roles;
   final List<api.UserProfile> online;
+
+  /// Nothing was heard about these yet, as in the first moments after a switch.
+  final List<api.UserProfile> unreported;
   final List<api.UserProfile> offline;
   final List<api.UserProfile> bots;
 }
@@ -73,10 +79,8 @@ int listedMemberCount(
   required bool hideBots,
 }) => hideBots ? members.where((m) => !m.isBot).length : members.length;
 
-/// Splits [members] into role sections, online, offline and bots, each
-/// name-sorted. A member absent from [statusOf] counts as offline, the only
-/// honest default when presence is unknown. With [hideBots] there is no bots
-/// section at all.
+/// Splits [members] into not reported yet, role sections, online, offline and
+/// bots, each name-sorted. With [hideBots] there is no bots section at all.
 RosterGroups groupRoster(
   List<api.UserProfile> members,
   Map<String, AppPresence> statusOf, {
@@ -85,6 +89,7 @@ RosterGroups groupRoster(
   final byRole = <String, List<api.UserProfile>>{};
   final sectionOf = <String, ({String name, int position})>{};
   final online = <api.UserProfile>[];
+  final unreported = <api.UserProfile>[];
   final offline = <api.UserProfile>[];
   final bots = <api.UserProfile>[];
   final listed = hideBots ? members.where((m) => !m.isBot) : members;
@@ -93,8 +98,12 @@ RosterGroups groupRoster(
       bots.add(member);
       continue;
     }
-    final status = statusOf[member.id];
-    if (status == null || !isReachablePresence(status)) {
+    final status = statusOf[member.id] ?? AppPresence.unknown;
+    if (status == AppPresence.unknown) {
+      unreported.add(member);
+      continue;
+    }
+    if (!isReachablePresence(status)) {
       offline.add(member);
       continue;
     }
@@ -109,6 +118,7 @@ RosterGroups groupRoster(
   int byName(api.UserProfile a, api.UserProfile b) =>
       a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
   online.sort(byName);
+  unreported.sort(byName);
   offline.sort(byName);
   bots.sort(byName);
   final order = byRole.keys.toList()
@@ -133,6 +143,7 @@ RosterGroups groupRoster(
   return RosterGroups(
     roles: sections,
     online: online,
+    unreported: unreported,
     offline: offline,
     bots: bots,
   );
@@ -157,6 +168,7 @@ final class RosterMember extends RosterEntry {
 /// as its heading followed by its members, so a lazy list builds only the
 /// rows on screen. Bots come last whatever their presence.
 List<RosterEntry> rosterEntries(RosterGroups groups) => [
+  for (final m in groups.unreported) RosterMember(m),
   for (final section in groups.roles) ...[
     RosterGroupLabel('${section.name} · ${section.members.length}'),
     for (final m in section.members) RosterMember(m),
@@ -188,5 +200,12 @@ final rosterEntriesProvider = Provider.autoDispose
       final hideBots = ref.watch(hideBotsInMemberListProvider);
       final roster = members.valueOrNull ?? [];
       final statusOf = presenceOfAll(ref, roster.map((m) => m.id));
+      final selfId = ref.read(sessionProvider).tokens?.userId;
+      final others = roster.where((m) => !m.isBot && m.id != selfId);
+      // Alone under Online, the reader would seem to be the only one there.
+      if (others.isNotEmpty &&
+          others.every((m) => statusOf[m.id] == AppPresence.unknown)) {
+        statusOf.remove(selfId);
+      }
       return rosterEntries(groupRoster(roster, statusOf, hideBots: hideBots));
     });

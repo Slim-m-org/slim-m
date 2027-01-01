@@ -129,7 +129,7 @@ pub(crate) fn spawn_blob_sealing_gate(
     sealing: Sealing,
     wanted: bool,
 ) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
+    crate::blocking::detached(async move {
         let mut last = None;
         let mut every = tokio::time::interval(RECHECK_EVERY);
         loop {

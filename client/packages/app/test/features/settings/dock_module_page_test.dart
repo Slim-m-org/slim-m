@@ -98,10 +98,10 @@ Future<List<Map<String, dynamic>>> _pump(
       child: MaterialApp.router(
         theme: buildTheme(Brightness.dark, AppTokens.dark),
         routerConfig: GoRouter(
-          initialLocation: '${Routes.adminDock}/xp',
+          initialLocation: Routes.adminDockModule('xp'),
           routes: [
             GoRoute(
-              path: '${Routes.adminDock}/:moduleId',
+              path: Routes.adminDockModulePattern,
               builder: (context, state) =>
                   DockModuleScreen(moduleId: state.pathParameters['moduleId']!),
             ),
@@ -140,7 +140,7 @@ void main() {
       reason: 'the details are the page, not a fold',
     );
     expect(find.text('Install v1.0.0'), findsOneWidget);
-    expect(find.text('Remove from this space'), findsNothing);
+    expect(find.text('Remove from this Space'), findsNothing);
   });
 
   testWidgets('an installed module reads top to bottom for an admin', (
@@ -152,7 +152,7 @@ void main() {
       'Who can use it',
       'Access',
       'Details',
-      'Remove from this space',
+      'Remove from this Space',
     ];
     for (var i = 1; i < order.length; i++) {
       expect(

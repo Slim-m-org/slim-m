@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Jumping to a message: the one entry point every tappable result (search,
-/// pins, the command palette) calls, and the row wrapper that scrolls to and
-/// flashes the arrival.
+/// pins, the command palette) calls, and the row wrapper that flashes the
+/// arrival. `transcript_list.dart` is what brings the row into view.
 library;
 
 import 'dart:async';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart'
-    show HardwareKeyboard, KeyDownEvent, KeyEvent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -62,9 +57,9 @@ void jumpToMessage(
   String channelId,
 ) => jumpArrivalFor(ref.watch(messageJumpProvider), channelId);
 
-/// Wraps the one row a jump has landed on: scrolls it into view, then flashes
-/// a tinted background that fades out - Discord's own arrival cue, held flat
-/// and removed rather than animated under reduce motion.
+/// Wraps the one row a jump has landed on and flashes a tinted background
+/// that fades out - Discord's own arrival cue, held flat and removed rather
+/// than animated under reduce motion.
 ///
 /// Keyed by the jump's token at the call site, matching `MessageEntrance`'s
 /// own shape: a fresh token mounts a fresh instance, and a rebuild that keeps
@@ -78,7 +73,7 @@ class MessageJumpHighlight extends StatefulWidget {
 
   final Widget child;
 
-  /// Called once the scroll has landed, so the caller can tell the jump
+  /// Called once the flash is over, so the caller can tell the jump
   /// controller this arrival has been handled.
   final VoidCallback onArrived;
 
@@ -89,6 +84,7 @@ class MessageJumpHighlight extends StatefulWidget {
 class _MessageJumpHighlightState extends State<MessageJumpHighlight> {
   bool _lit = true;
   bool _started = false;
+  bool _shown = false;
   bool _arrived = false;
 
   /// How long the tint stays fully lit before easing back out.
@@ -105,69 +101,18 @@ class _MessageJumpHighlightState extends State<MessageJumpHighlight> {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _arrive());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _fade());
   }
 
-  Future<void> _arrive() async {
+  Future<void> _fade() async {
     if (!mounted) return;
-    await Scrollable.ensureVisible(
-      context,
-      alignment: 0.5,
-      duration: AppMotion.reduced(context, AppMotion.slow),
-      curve: AppMotion.entrance,
-    );
-    if (!mounted) return;
-    _keepCentred();
+    _shown = true;
     final reduced = AppMotion.isReduced(context);
     await Future<void>.delayed(reduced ? _reducedHold : _hold);
     if (mounted) setState(() => _lit = false);
     // Let the fade actually play first, or consuming this now unmounts the wrapper mid-fade rather than letting the tint finish.
     if (!reduced) await Future<void>.delayed(_fadeOut);
     _reportArrived();
-  }
-
-  /// Rows around the target finish loading after the jump (pictures, polls,
-  /// reactions), which would push it away from where it landed; until the
-  /// reader touches the list or the flash ends, each frame puts it back.
-  void _keepCentred() {
-    final position = Scrollable.maybeOf(context)?.position;
-    if (position == null) return;
-    var readerMoved = false;
-    final router = GestureBinding.instance.pointerRouter;
-    void onPointer(PointerEvent event) {
-      if (event is PointerDownEvent ||
-          event is PointerScrollEvent ||
-          event is PointerPanZoomStartEvent) {
-        readerMoved = true;
-      }
-    }
-
-    bool onKey(KeyEvent event) {
-      if (event is KeyDownEvent) readerMoved = true;
-      return false;
-    }
-
-    router.addGlobalRoute(onPointer);
-    HardwareKeyboard.instance.addHandler(onKey);
-    void check(Duration _) {
-      if (!mounted || _arrived || readerMoved) {
-        router.removeGlobalRoute(onPointer);
-        HardwareKeyboard.instance.removeHandler(onKey);
-        return;
-      }
-      final box = context.findRenderObject();
-      final viewport = box == null ? null : RenderAbstractViewport.maybeOf(box);
-      if (box != null && viewport != null) {
-        final centred = viewport
-            .getOffsetToReveal(box, 0.5)
-            .offset
-            .clamp(position.minScrollExtent, position.maxScrollExtent);
-        if ((centred - position.pixels).abs() > 2) position.jumpTo(centred);
-      }
-      SchedulerBinding.instance.addPostFrameCallback(check);
-    }
-
-    SchedulerBinding.instance.addPostFrameCallback(check);
   }
 
   bool _claimArrival() {
@@ -181,8 +126,8 @@ class _MessageJumpHighlightState extends State<MessageJumpHighlight> {
 
   @override
   void dispose() {
-    // Deferred: the controller's state must not change while the tree unmounts.
-    if (_claimArrival()) scheduleMicrotask(widget.onArrived);
+    // Not for a row built and dropped in one frame; deferred, as the state must not change while the tree unmounts.
+    if (_shown && _claimArrival()) scheduleMicrotask(widget.onArrived);
     super.dispose();
   }
 

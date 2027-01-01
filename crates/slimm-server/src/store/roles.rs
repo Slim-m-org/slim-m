@@ -15,17 +15,18 @@
 
 use crate::store::Turn;
 use slimm_discord::ids::Kind;
-use sqlx::{QueryBuilder, SqliteConnection};
+use sqlx::SqliteConnection;
 
 use super::discord::ids::settle_number;
 use super::{Store, now_ms};
 use crate::ids::{RoleId, UserId};
 use crate::permissions::Permissions;
-use role_hoist::HeldRole;
 
 pub(super) mod role_bots;
+pub(crate) mod role_color;
 pub(super) mod role_hierarchy;
 pub(super) mod role_hoist;
+mod role_members;
 pub(super) mod role_mentions;
 pub(super) mod role_name_guard;
 pub(super) mod role_reorder;
@@ -58,13 +59,12 @@ pub struct Role {
     pub position: i64,
     /// Whether the member pane gives this role's members their own section.
     pub hoist: bool,
-    /// An index into the client's role palette, below [`ROLE_COLOR_COUNT`];
-    /// `None` is no colour.
+    /// An index into the client's role palette; `None` is no colour. See [`role_color`].
     pub color: Option<i64>,
+    /// The exact colour as 0xRRGGBB, with the nearest index in `color`; `None` when the role
+    /// has that index's colour or none.
+    pub color_rgb: Option<i64>,
 }
-
-/// How many colours the role palette holds; the client's palette is the same length.
-pub const ROLE_COLOR_COUNT: usize = 10;
 
 /// Why a role mutation was refused.
 #[derive(Debug)]
@@ -150,7 +150,7 @@ async fn roles_in<'e>(db: impl sqlx::SqliteExecutor<'e>) -> Result<Vec<Role>, sq
                       mentionable AS "mentionable!: bool", created_at AS "created_at!",
                       managed_bot_id AS "managed_bot_id: UserId",
                       is_bots_role AS "is_bots_role!: bool",
-                      position AS "position!: i64", hoist AS "hoist!: bool", color
+                      position AS "position!: i64", hoist AS "hoist!: bool", color, color_rgb
                FROM roles ORDER BY position DESC, created_at"#
     )
     .fetch_all(db)
@@ -326,7 +326,7 @@ impl Store {
                       mentionable AS "mentionable!: bool", created_at AS "created_at!",
                       managed_bot_id AS "managed_bot_id: UserId",
                       is_bots_role AS "is_bots_role!: bool",
-                      position AS "position!: i64", hoist AS "hoist!: bool", color
+                      position AS "position!: i64", hoist AS "hoist!: bool", color, color_rgb
                FROM roles WHERE id = ?"#,
             role_id
         )
@@ -364,8 +364,7 @@ impl Store {
     /// table would accumulate dead rows. `member_roles` does cascade away on
     /// the role's own foreign key.
     pub async fn delete_role(&self, role_id: RoleId) -> Result<Option<()>, RoleGuardError> {
-        // Reads the role and the administrator count before deciding, so it
-        // must hold the write lock from the start; see `Store::begin_write`.
+        // Reads before deciding, so it holds the write lock from the start; see `Store::begin_write`.
         let turn = self.turn().await?;
         self.delete_role_in(turn, role_id).await
     }
@@ -393,8 +392,7 @@ impl Store {
             return Err(RoleGuardError::IsBotsRole);
         }
 
-        // Cleared by hand, since no FK covers them; see the note on this
-        // function.
+        // Cleared by hand, since no FK covers them; see the note on this function.
         sqlx::query!(
             "DELETE FROM channel_overwrites WHERE target_type = 'role' AND target_id = ?",
             role_id
@@ -417,104 +415,6 @@ impl Store {
         }
         tx.commit().await?;
         Ok(Some(()))
-    }
-
-    /// Non-`@everyone` roles for a batch of users, highest position first, in one query no
-    /// matter how many are asked about - the same batching shape
-    /// [`Store::reactions_for_messages`] uses to keep a page of messages from
-    /// paying one query per row. `GET /members` is the caller that actually
-    /// needs this: it pages up to 200 members at once, and a naive
-    /// per-member roles lookup would be exactly the N+1 that shape exists to
-    /// avoid.
-    ///
-    /// `@everyone` is deliberately excluded: every member holds it, so
-    /// including it would put a meaningless badge on every row. A user with
-    /// nothing beyond that base role is simply absent from the result, the
-    /// same "missing means none" contract [`Store::user_profiles`] already
-    /// has for a batch of ids.
-    ///
-    /// The id rides along with the name because a role name is not unique -
-    /// nothing in the schema stops two roles being called `mod` - so a client
-    /// deciding which roles a member holds by matching names would light up
-    /// both of them. The name is what a badge renders; the id is what an
-    /// assignment is made against.
-    pub async fn roles_for_users(
-        &self,
-        user_ids: &[UserId],
-    ) -> anyhow::Result<Vec<(UserId, Vec<HeldRole>)>> {
-        if user_ids.is_empty() {
-            return Ok(Vec::new());
-        }
-
-        // Built rather than a fixed `query!` because the id list is variable
-        // length and SQLite has no array binding.
-        use sqlx::Row;
-        let mut grouped: Vec<(UserId, Vec<HeldRole>)> = Vec::new();
-        for chunk in user_ids.chunks(crate::store::MAX_IDS_PER_QUERY) {
-            let mut builder = QueryBuilder::new(
-                "SELECT mr.user_id AS user_id, r.id AS role_id, r.name AS name, r.color AS color, \
-                 r.position AS position \
-                 FROM member_roles mr JOIN roles r ON r.id = mr.role_id \
-                 WHERE r.is_everyone = 0 AND mr.user_id IN (",
-            );
-            let mut separated = builder.separated(", ");
-            for id in chunk {
-                separated.push_bind(*id);
-            }
-            builder.push(") ORDER BY mr.user_id, r.position DESC, r.created_at");
-
-            let rows = builder.build().fetch_all(&self.pool).await?;
-            for row in rows {
-                let user_id: UserId = row.try_get("user_id")?;
-                let role = HeldRole {
-                    id: row.try_get("role_id")?,
-                    name: row.try_get("name")?,
-                    color: row.try_get("color")?,
-                    position: row.try_get("position")?,
-                };
-                // Rows arrive grouped by user, so a member's roles are always the last entry.
-                match grouped.last_mut() {
-                    Some((id, roles)) if *id == user_id => roles.push(role),
-                    _ => grouped.push((user_id, vec![role])),
-                }
-            }
-        }
-        Ok(grouped)
-    }
-
-    /// Revokes a role from a member. Idempotent: unassigning a role the
-    /// member does not hold still succeeds, the same as [`Store::assign_role`]
-    /// is idempotent the other way. Refuses if doing so would leave no
-    /// administrator. Answers whether the member held it.
-    pub async fn unassign_role(
-        &self,
-        user_id: UserId,
-        role_id: RoleId,
-    ) -> Result<bool, RoleGuardError> {
-        let turn = self.turn().await?;
-        self.unassign_role_in(turn, user_id, role_id).await
-    }
-
-    /// [`Self::unassign_role`] in a turn the caller judged under.
-    pub async fn unassign_role_in(
-        &self,
-        Turn { mut tx, .. }: Turn,
-        user_id: UserId,
-        role_id: RoleId,
-    ) -> Result<bool, RoleGuardError> {
-        let removed = sqlx::query!(
-            "DELETE FROM member_roles WHERE user_id = ? AND role_id = ?",
-            user_id,
-            role_id
-        )
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-        if administrator_count(&mut tx).await? == 0 {
-            return Err(RoleGuardError::LastAdministrator);
-        }
-        tx.commit().await?;
-        Ok(removed > 0)
     }
 }
 

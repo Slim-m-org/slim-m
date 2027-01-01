@@ -5,16 +5,18 @@ library;
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_app/src/features/settings/screens/admin/emoji_screen.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 
 import '../../support/fake_api.dart';
+import '../../ui_snapshot_support.dart';
+import '../../support/space_screens.dart';
 
 const _tokens = api.TokenPair(
   userId: 'admin',
@@ -40,8 +42,9 @@ Future<List<int>> _open(
   WidgetTester tester, {
   required int count,
   required int? limit,
+  Size size = const Size(900, 900),
 }) async {
-  tester.view.physicalSize = const Size(900, 900);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   var served = limit;
@@ -84,6 +87,25 @@ Future<List<int>> _open(
 }
 
 void main() {
+  setUpAll(loadRealFonts);
+
+  testWidgets('the page keeps its whole title at 320 wide and large letters', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _open(tester, count: 1, limit: 100, size: const Size(320, 640));
+
+    final title = tester.renderObject<RenderParagraph>(find.text('Emoji'));
+    expect(
+      title.size.width,
+      greaterThanOrEqualTo(
+        title.getMaxIntrinsicWidth(double.infinity).floorToDouble(),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('over the limit it says so, keeps every row and adds no more', (
     tester,
   ) async {
@@ -126,16 +148,36 @@ void main() {
 
     await tester.enterText(field, '2');
     await tester.pump();
-    await tester.tap(find.text('Save limit'));
+    await tester.tap(find.text('Save changes'));
     await _settle(tester);
     expect(find.text('3 of 2'), findsOneWidget);
 
     await tester.enterText(field, '');
     await tester.pump();
-    await tester.tap(find.text('Save limit'));
+    await tester.tap(find.text('Save changes'));
     await _settle(tester);
     expect(sent, [2, 0]);
     expect(find.text('Create emoji'), findsOneWidget);
+  });
+
+  testWidgets('the limit stands below the list, and Discard takes it back', (
+    tester,
+  ) async {
+    await _open(tester, count: 3, limit: 5);
+    final field = find.byKey(const ValueKey('emoji-limit-field'));
+    expect(
+      tester.getTopLeft(field).dy,
+      greaterThan(tester.getBottomLeft(find.text(':e2:')).dy),
+    );
+    expect(find.text('Save changes'), findsNothing);
+
+    await tester.enterText(field, '9');
+    await tester.pump();
+    expect(find.text('1 unsaved change'), findsOneWidget);
+    await tester.tap(find.text('Discard'));
+    await tester.pump();
+    expect(find.text('9'), findsNothing);
+    expect(find.text('Save changes'), findsNothing);
   });
 
   testWidgets('a server without the limit shows neither field nor error', (

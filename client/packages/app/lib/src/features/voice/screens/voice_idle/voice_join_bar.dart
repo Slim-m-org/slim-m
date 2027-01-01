@@ -32,6 +32,7 @@ class VoiceJoinBar extends ConsumerWidget {
     this.onStopWaiting,
     this.errorMessage,
     this.canRetry = true,
+    this.endedElsewhere = false,
     this.rejoin = false,
   });
 
@@ -54,6 +55,11 @@ class VoiceJoinBar extends ConsumerWidget {
   final String? errorMessage;
   final bool canRetry;
 
+  /// The error is no failed join: the call is on another device, and the way back reads Rejoin.
+  final bool endedElsewhere;
+
+  bool get _failed => errorMessage != null && !endedElsewhere;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
@@ -70,7 +76,7 @@ class VoiceJoinBar extends ConsumerWidget {
     final joinsMuted =
         ref.watch(channelByIdProvider(channelId)).valueOrNull?.joinMuted ??
         false;
-    final withMic = errorMessage == null && !joinsMuted ? onJoinWithMic : null;
+    final withMic = !_failed && !joinsMuted ? onJoinWithMic : null;
     final subtitle = _subtitle(
       here,
       online,
@@ -182,7 +188,7 @@ class VoiceJoinBar extends ConsumerWidget {
     final verb = rejoin ? 'Rejoin' : 'Join';
     final count = [if (inRoom > 0) '$inRoom here'];
     final muted = AppButton(
-      label: errorMessage != null
+      label: _failed
           ? 'Try again'
           : withMic == null
           ? _joinLabel(inRoom)
@@ -241,7 +247,7 @@ class VoiceJoinBar extends ConsumerWidget {
       for (final m in members)
         if (m.id != selfId &&
             !inCall.contains(m.id) &&
-            ref.watch(presenceForProvider(m.id)) == AppPresence.online)
+            ref.watch(presenceForProvider(m.id)).isOnline)
           m.displayName,
     ];
   }

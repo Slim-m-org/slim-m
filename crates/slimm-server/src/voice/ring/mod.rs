@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::alarm::Alarm;
+use crate::arrange::Arrange as _;
 use crate::ids::{CallRingId, ChannelId, UserId};
 
 /// How long an unanswered ring rings before [`CallRings::sweep_stale_at`]
@@ -31,6 +32,9 @@ use crate::ids::{CallRingId, ChannelId, UserId};
 /// than a client-only timer that stops showing the call slightly ahead of or
 /// behind the caller's own side agreeing why.
 pub const RING_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// What a ring has left at least once a callee pressed Answer: time for their app to connect.
+pub const ANSWER_GRACE: Duration = Duration::from_secs(15);
 
 struct RingState {
     ring_id: CallRingId,
@@ -181,6 +185,27 @@ impl CallRings {
             .map(|ring| (ring.ring_id, ring.caller_id))
     }
 
+    /// A callee pressed Answer and is still connecting, so the ring does not run out under them.
+    pub fn answering(&self, channel_id: ChannelId, callee_id: UserId) {
+        let mut state = lock(&self.state);
+        let Some(ring) = state
+            .get_mut(&channel_id)
+            .filter(|ring| ring.announced && ring.callees.contains(&callee_id))
+        else {
+            return;
+        };
+        if let Some(latest) = Instant::now().checked_sub(RING_TIMEOUT - ANSWER_GRACE) {
+            ring.started_at = ring.started_at.max(latest);
+        }
+    }
+
+    /// Makes a ring `by` older, so a test need not wait for it to run out.
+    pub fn age_for_test(&self, channel_id: ChannelId, by: Duration) {
+        if let Some(ring) = lock(&self.state).get_mut(&channel_id) {
+            ring.started_at -= by;
+        }
+    }
+
     /// The callee explicitly declined. A pair's only callee ending it is the
     /// whole ring; in a group the ring goes on for the others until the last
     /// one declines. `None` if nothing was outstanding for them.
@@ -260,7 +285,7 @@ impl CallRings {
                 ))
             })
             .collect();
-        found.sort_by_key(|entry| std::cmp::Reverse(entry.0));
+        found.arrange_by_key(|entry| std::cmp::Reverse(entry.0));
         found
             .into_iter()
             .map(|(_, channel, ring, caller, left)| (channel, ring, caller, left))

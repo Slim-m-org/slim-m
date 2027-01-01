@@ -117,6 +117,22 @@ void main() {
     expect(_canSend(tester), isFalse);
   });
 
+  testWidgets('a refused file is said once, not under the standing line too', (
+    tester,
+  ) async {
+    usePicker(pickedFile());
+    await _pump(tester, secondsLeft: [3600 * 20]);
+    await tester.tap(attachButton);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining('New accounts'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining('New accounts'), findsOneWidget);
+    await tester.tap(find.text('Dismiss'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining(_held), findsOneWidget);
+  });
+
   testWidgets('the attach button says why and opens no picker', (tester) async {
     final picker = usePicker(pickedFile());
     await _pump(tester, secondsLeft: [3600 * 20]);

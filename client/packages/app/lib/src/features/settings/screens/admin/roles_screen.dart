@@ -24,28 +24,8 @@ import '../../../../providers/admin_providers.dart';
 import '../../../../routing/breakpoints.dart';
 import '../../../../routing/routes.dart';
 import '../../widgets/settings_sub_pages.dart';
-import '../settings_screen_scaffold.dart';
-import 'role_create_sheet.dart';
 import 'role_detail.dart';
 import 'roles_list.dart';
-
-class RolesScreen extends StatelessWidget {
-  const RolesScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) => const SettingsScreenScaffold(
-    title: 'Roles',
-    backTooltip: 'Back to Space settings',
-    backFallback: Routes.spaceSettings,
-    scrollable: false,
-    actions: [
-      RoleCreateButton(),
-      SizedBox(width: AppSpacing.s16),
-    ],
-    clearsBottom: true,
-    child: RolesPane(),
-  );
-}
 
 /// The role list and detail, embeddable as a Space settings pane as well as
 /// routed. Owns which role is selected; wide layouts show both panes at
@@ -74,7 +54,7 @@ class _RolesPaneState extends ConsumerState<RolesPane> {
 
     return AppAsyncView<List<api.Role>>(
       value: AppAsyncState(data: roles.valueOrNull, error: roles.error),
-      center: false,
+      fromTop: 0,
       errorMessage: 'Could not load roles.',
       onRetry: () => ref.invalidate(rolesProvider),
       data: (context, list) => LayoutBuilder(

@@ -16,7 +16,7 @@ pub async fn text_body(response: Response) -> String {
     String::from_utf8(bytes.to_vec()).unwrap()
 }
 
-/// The handoff code on the callback page, read off its "Open slim-m" link.
+/// The handoff code on the callback page, read off its "Open in app" link.
 pub fn handoff_in(html: &str) -> String {
     let marker = "-link?code=";
     let from = html.find(marker).expect("the page links back to the app") + marker.len();

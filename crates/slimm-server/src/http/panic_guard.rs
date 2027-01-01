@@ -7,6 +7,7 @@
 //! supervisor that would notice them dying, so for those [`install_hook`]
 //! keeps the old abort-and-restart behavior. See decision 0059.
 
+use axum::Router;
 use std::any::Any;
 use std::cell::Cell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -72,7 +73,7 @@ where
     F: FnOnce() -> T + Send + 'static,
     T: Send + 'static,
 {
-    let joined = tokio::task::spawn_blocking(move || {
+    let joined = crate::blocking::blocking(move || {
         CONTAINED.set(true);
         let outcome = catch_unwind(AssertUnwindSafe(work));
         CONTAINED.set(false);
@@ -111,4 +112,12 @@ pub fn install_hook() {
             std::process::abort();
         }
     }));
+}
+
+/// Wraps `router` so a panicking handler answers 500 and the process keeps
+/// serving; see [`catch_layer`]. Public so a test can wrap a route that panics.
+pub fn guard_panics<S: Clone + Send + Sync + 'static>(router: Router<S>) -> Router<S> {
+    router
+        .layer(axum::middleware::from_fn(mark_request))
+        .layer(catch_layer())
 }

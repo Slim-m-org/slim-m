@@ -6,6 +6,7 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
+use crate::arrange::Arrange as _;
 use crate::http::AppState;
 use crate::http::module_compat::incompatibility;
 use crate::http::module_host::effective_capabilities;
@@ -136,7 +137,7 @@ async fn build(store: &Store) -> anyhow::Result<Snapshot> {
             },
         ));
     }
-    ranked.sort_by(|(a_at, a), (b_at, b)| {
+    ranked.arrange_by(|(a_at, a), (b_at, b)| {
         (
             phase_rank(&a.decl),
             a.priority,

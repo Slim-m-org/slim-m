@@ -16,8 +16,6 @@ import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../ids.dart';
-import '../../../providers/app_lifecycle.dart';
-import '../../accounts/providers/account_slot.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../providers/arrival_readers.dart';
 import '../providers/channel_drafts.dart';
@@ -31,8 +29,10 @@ import '../../messages/providers/message_jump.dart';
 import '../../messages/providers/pending_reply.dart';
 import '../providers/mounted_channels.dart';
 import '../../../providers/providers.dart';
+import '../providers/reader_watches.dart';
 import '../../messages/providers/reply_mention_preference.dart';
 import '../../../routing/breakpoints.dart';
+import '../../discord_sync/providers/discord_reply.dart';
 import '../../members/widgets/blocked_dm_notice.dart';
 import '../../messages/widgets/message_transcript_widgets.dart' show DmAudience;
 import '../widgets/channel_attachment_drop_zone.dart';
@@ -112,7 +112,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
   /// The message the next send will reply to, if any. Cleared by sending,
   /// by an explicit cancel, and by switching channels - a reply is scoped to
   /// the conversation it was started in, not carried across a channel switch.
-  Message? _replyingTo;
+  ReplyDraft? _replyingTo;
 
   /// Bumped by Reply so the composer takes the caret, as the thread pane's does.
   final _composerFocusRequests = ValueNotifier<int>(0);
@@ -146,6 +146,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
 
   /// Captured once for [dispose], like [_mountedChannels].
   late final ArrivalReaders _arrivalReaders = ref.read(arrivalReadersProvider);
+  late final MessageJumpController _jump;
 
   /// See `channel_screen_streams.dart`: recreates a channel's drift streams
   /// only when the store, channel id, or window actually change, rather than
@@ -157,11 +158,17 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
     super.initState();
     _mountedChannels.register(widget.channelId);
     _arrivalReaders.add(this);
-    // A context window from an earlier visit must not greet this one; deferred because providers cannot change while the tree builds.
+    _jump = ref.read(messageJumpProvider.notifier);
+    // A window opened with no screen to leave must not greet this visit, but a jump under way needs its own; deferred because providers cannot change while the tree builds.
     final channelId = widget.channelId;
-    Future.microtask(
-      () => ref.read(messageContextWindowProvider(channelId).notifier).close(),
-    );
+    Future.microtask(() {
+      final jump = ref.read(messageJumpProvider);
+      if (jumpSeekingIn(jump, channelId) ||
+          jumpArrivalFor(jump, channelId) != null) {
+        return;
+      }
+      ref.read(messageContextWindowProvider(channelId).notifier).close();
+    });
     unawaited(_hydrateExtras());
     // Fresh or reused (see [ReadMarker]), this must open on this channel's own draft.
     _composer.text = _drafts.draftFor(widget.channelId);
@@ -223,10 +230,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
       _mountedChannels.register(widget.channelId);
       // A jump neither finished nor consumed before the switch must not
       // replay against whichever channel is open next.
-      ref.read(messageJumpProvider.notifier).cancelFor(oldWidget.channelId);
-      ref
-          .read(messageContextWindowProvider(oldWidget.channelId).notifier)
-          .close();
+      ref.read(messageJumpProvider.notifier).leave(oldWidget.channelId);
       _replyingTo = null;
       Future.microtask(_takePendingReply);
       _scrollTracker.resetForChannelSwitch();
@@ -246,6 +250,11 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
   @override
   void dispose() {
     _mountedChannels.unregister(widget.channelId);
+    final left = widget.channelId;
+    // Deferred, and only for the last screen of the channel: a route change can hold two.
+    scheduleMicrotask(() {
+      if (!_mountedChannels.isOpen(left)) _jump.leave(left);
+    });
     _stopGiveBack?.call();
     _arrivalReaders.remove(this);
     // Last chance to save unsent text before a torn-down State (voice, a DM call, canvas) loses it.
@@ -301,10 +310,10 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
     // Read and cleared before the first await, same as the composer text.
     final channelId = widget.channelId;
     final replying = _replyingTo;
-    final replyToId = replying?.id;
     final sender = ref.read(sessionProvider).tokens?.userId;
     final mentionReply =
-        _replyingTo?.authorId != sender && ref.read(replyMentionProvider);
+        replying?.to.authorId != sender && ref.read(replyMentionProvider);
+    final toDiscord = goesToDiscord(ref.read, replying);
     setState(() => _replyingTo = null);
 
     // The container outlives this screen, which a send can be left behind by.
@@ -333,8 +342,9 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
         attachmentIds: attachments.ids,
         spoilerIds: attachments.spoilerIds,
         attachmentInfo: attachments.attachments,
-        replyToId: replyToId,
+        replyToId: replying?.to.id,
         mentionReply: mentionReply,
+        toDiscord: toDiscord,
         onQueued: () {
           if (held != null) drafts.releaseHeld(held);
           // A send that waited for an upload must not move a reader who has since scrolled away.
@@ -360,18 +370,20 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
   }
 
   /// Puts the reply target of a send that will not happen back, unless the person has moved on.
-  void _restoreReply(String channelId, Message? replying) {
+  void _restoreReply(String channelId, ReplyDraft? replying) {
     if (replying == null || !mounted || widget.channelId != channelId) return;
     if (_replyingTo == null) setState(() => _replyingTo = replying);
   }
 
-  void _startReply(Message message) {
+  void _startReply(Message message, {bool toDiscord = true}) {
     if (!mounted || message.channelId != widget.channelId) return;
-    setState(() => _replyingTo = message);
+    setState(() => _replyingTo = (to: message, toDiscord: toDiscord));
     _composerFocusRequests.value++;
   }
 
   void _cancelReply() => setState(() => _replyingTo = null);
+  void _chooseDiscord(bool toDiscord) =>
+      setState(() => _replyingTo = _replyingTo?.choosing(toDiscord: toDiscord));
 
   /// A reply started from a search hit, waiting here for this channel to open.
   void _takePendingReply() {
@@ -383,9 +395,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
     _startReply(pending);
   }
 
-  /// The same test `ViewingReporter` applies before telling the server a channel is open.
-  bool get _watched =>
-      ref.read(appFocusedProvider) && ref.read(accountActiveProvider);
+  bool get _watched => ref.read(readerWatchesProvider);
 
   void _markReadUpToLatest(int seq, int lastReadSeq, bool manuallyUnread) {
     // A search's context window is not the live channel, so its bottom is not the newest message.
@@ -406,7 +416,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
   bool readsOnArrival(String channelId) {
     if (!mounted || channelId != widget.channelId || !_watched) return false;
     return ref.read(messageContextWindowProvider(channelId)) == null &&
-        _scrollTracker.atLatest;
+        _scrollTracker.readsLatest;
   }
 
   @override
@@ -431,8 +441,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
   Widget build(BuildContext context) {
     final storeAsync = ref.watch(storeProvider);
     final layout = LayoutClass.of(context);
-    ref.listen(appFocusedProvider, (_, _) => _readWhatArrivedUnwatched());
-    ref.listen(accountActiveProvider, (_, _) => _readWhatArrivedUnwatched());
+    ref.listen(readerWatchesProvider, (_, _) => _readWhatArrivedUnwatched());
     ref.listen(pendingReplyProvider, (_, _) => _takePendingReply());
     final blocked = ref.watch(blocksProvider.select((state) => state.ids));
 
@@ -465,7 +474,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
         ? ref.watch(dmDepartureProvider(dmPeersOf(channel)))
         : null;
     final topic =
-        channel?.topic ??
+        channel?.about ??
         ref.watch(privateThreadOriginProvider(widget.channelId));
     // Ored with the store's own answer; see isThread's doc comment.
     final isThread = widget.isThread || channel?.parentMessageId != null;
@@ -504,9 +513,12 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
             composer: _composer,
             hashChannelName: hashChannelName,
             isVoice: isVoice,
-            dmAudience: channel?.isPersonalSpace ?? false
+            // No row yet says nothing about who a conversation is between.
+            dmAudience: channel == null
+                ? null
+                : channel.isPersonalSpace
                 ? DmAudience.self
-                : channel?.isGroupDm ?? false
+                : channel.isGroupDm
                 ? DmAudience.group
                 : DmAudience.pair,
             channelTopic: topic,
@@ -531,6 +543,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
                   onTakeLine: _takeLine,
                   replyingTo: _replyingTo,
                   onCancelReply: _cancelReply,
+                  onReplyToDiscord: _chooseDiscord,
                   autofocus: widget.autofocusComposer,
                   focusRequests: _composerFocusRequests,
                   reportsExtent: !isThread,

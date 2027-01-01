@@ -155,7 +155,7 @@ void main() {
     );
   });
 
-  testWidgets('a delivered link finishes the link and opens Profile', (
+  testWidgets('a delivered link finishes the link and pushes no page', (
     tester,
   ) async {
     final rig = await _pump(tester);
@@ -168,7 +168,7 @@ void main() {
     expect(rig.completions.map(jsonDecode), [
       {'code': _code},
     ]);
-    expect(rig.location, Routes.personalSettingsPane(connectionsPane));
+    expect(rig.location, Routes.channels);
     await _teardown(tester, rig);
   });
 
@@ -179,7 +179,7 @@ void main() {
     await _settle(tester);
     expect(rig.sent, contains('/me/links/slack/complete'));
     expect(rig.completions, isEmpty);
-    expect(rig.location, Routes.personalSettingsPane(connectionsPane));
+    expect(rig.location, Routes.channels);
 
     final web = Uri.parse('https://chat.example/link/slack?code=$_code');
     expect(parseLinkHandBack(web)?.service, LinkService.slack);

@@ -3,7 +3,8 @@
 ///
 /// The decision to stay silent is all here: not in that call, deafened, the
 /// "Soundboard sounds" switch off, or the player silenced for this listener.
-/// The player's own per-person volume and the soundboard volume scale the clip.
+/// The player's own per-person volume and the soundboard volume scale the clip,
+/// whose own volume is what the two scale.
 library;
 
 import 'dart:async';
@@ -53,13 +54,22 @@ class SoundboardPlayer {
     required int generation,
   }) async {
     final clipId = event.clipId;
+    final failed = _ref.read(failedClipProvider.notifier);
+    failed.state = null;
+    var wasLoaded = false;
     try {
-      final audio = await _ref.read(soundClipAudioProvider(clipId).future);
+      // Asked for first, so that the volume below costs no second wait.
+      final loading = _ref.read(soundClipAudioProvider(clipId).future)
+        ..ignore();
+      final own = await _ownVolume(clipId);
+      final audio = await loading;
+      wasLoaded = true;
       if (!_stillInCall(event.channelId, generation)) return;
       await _ref
           .read(soundClipPlayerProvider)
-          .play(audio.bytes, mimeType: audio.contentType, volume: volume);
+          .play(audio.bytes, mimeType: audio.contentType, volume: volume * own);
     } on Object catch (error, stack) {
+      failed.state = (id: clipId, wasLoaded: wasLoaded);
       // A failed fetch must not stay cached, or this clip is silent until the app restarts.
       _ref.invalidate(soundClipAudioProvider(clipId));
       // Someone pressed a clip and heard nothing, so the sent debug log must show why.
@@ -69,6 +79,23 @@ class SoundboardPlayer {
         error: error,
         stack: stack,
       );
+    }
+  }
+
+  /// A list that cannot be read fails the clip: one that is quiet by itself must not blare.
+  Future<double> _ownVolume(String clipId) async {
+    final known = await _volumes();
+    if (known[clipId] case final volume?) return volume;
+    _ref.invalidate(soundClipVolumesProvider);
+    return (await _volumes())[clipId] ?? 1;
+  }
+
+  Future<Map<String, double>> _volumes() async {
+    try {
+      return await _ref.read(soundClipVolumesProvider.future);
+    } on Object {
+      _ref.invalidate(soundClipVolumesProvider);
+      rethrow;
     }
   }
 

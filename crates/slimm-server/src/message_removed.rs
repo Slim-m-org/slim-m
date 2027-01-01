@@ -5,6 +5,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use crate::arrange::Arrange as _;
 use crate::forward_events::publish_detached;
 use crate::hub::{Event, Hub, MessageEvent};
 use crate::ids::{ChannelId, MessageId};
@@ -130,7 +131,7 @@ impl RemovedMessages {
 
     async fn tell(mut self, store: &Store, hub: &Hub, media: &Media, mut paced: bool) {
         // A client that sees a number out of turn asks for the whole stretch again.
-        self.steps.sort_by_key(|(op_seq, _)| *op_seq);
+        self.steps.arrange_by_key(|(op_seq, _)| *op_seq);
         let mut channels = HashSet::new();
         for (op_seq, step) in self.steps {
             // A stalled subscriber would cost the full wait each time, so stop pacing for it.

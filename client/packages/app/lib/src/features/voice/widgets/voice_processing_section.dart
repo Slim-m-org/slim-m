@@ -6,6 +6,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../providers/noise_suppression.dart';
 import '../providers/voice_processing.dart';
 import '../../settings/widgets/settings_disclosure.dart';
 import '../../settings/widgets/settings_toggle_row.dart';
@@ -17,33 +18,41 @@ class VoiceProcessingSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final processing = ref.watch(voiceProcessingProvider);
     final notifier = ref.read(voiceProcessingProvider.notifier);
+    final studio = ref.watch(studioMicrophoneProvider);
     return SettingsDisclosure(
       title: 'Advanced',
       compact: true,
       children: [
         SettingsToggleRow(
           label: 'Echo cancellation',
-          description: 'Keeps your speakers out of your mic.',
-          value: processing.echoCancellation,
+          description: studio
+              ? offWhileStudio
+              : 'Keeps your speakers out of your mic.',
+          value: processing.echoCancellation && !studio,
           semanticLabel: 'Echo cancellation',
-          onChanged: (v) =>
-              notifier.set(processing.copyWith(echoCancellation: v)),
+          onChanged: studio
+              ? null
+              : (v) => notifier.set(processing.copyWith(echoCancellation: v)),
         ),
         SettingsToggleRow(
           label: 'Automatic gain',
-          description: 'Lifts a quiet mic.',
-          value: processing.autoGainControl,
+          description: studio ? offWhileStudio : 'Lifts a quiet mic.',
+          value: processing.autoGainControl && !studio,
           semanticLabel: 'Automatic gain',
-          onChanged: (v) =>
-              notifier.set(processing.copyWith(autoGainControl: v)),
+          onChanged: studio
+              ? null
+              : (v) => notifier.set(processing.copyWith(autoGainControl: v)),
         ),
         SettingsToggleRow(
           label: 'Built-in noise suppression',
-          description: 'Removes steady background noise.',
-          value: processing.noiseSuppression,
+          description: studio
+              ? offWhileStudio
+              : 'Removes steady background noise.',
+          value: processing.noiseSuppression && !studio,
           semanticLabel: 'Built-in noise suppression',
-          onChanged: (v) =>
-              notifier.set(processing.copyWith(noiseSuppression: v)),
+          onChanged: studio
+              ? null
+              : (v) => notifier.set(processing.copyWith(noiseSuppression: v)),
         ),
       ],
     );

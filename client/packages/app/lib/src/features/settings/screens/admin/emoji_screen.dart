@@ -21,8 +21,6 @@ import '../../../../widgets/app_drop_zone.dart';
 import '../../../../providers/admin_providers.dart';
 import '../../providers/display_preferences.dart';
 import '../../../../providers/providers.dart';
-import '../../../../routing/routes.dart';
-import '../settings_screen_scaffold.dart';
 import '../../../../widgets/confirm_dialog.dart';
 import '../../../emoji/widgets/custom_emoji_image.dart';
 import '../../../emoji/providers/space_emoji_provider.dart';
@@ -31,6 +29,7 @@ import '../../../../widgets/run_guarded.dart';
 import '../../widgets/settings_empty.dart';
 import '../../widgets/settings_catalog_card.dart';
 import '../../widgets/settings_entity_row.dart';
+import '../../widgets/settings_filter_field.dart';
 import '../../widgets/settings_section_header.dart';
 import 'emoji_create.dart';
 import '../../providers/emoji_limit.dart';
@@ -41,22 +40,6 @@ import 'emoji_limit_section.dart';
 /// directly rather than inferring the fix from a screenshot - the same
 /// technique `pinnedMessagesBodyBoxKey` uses.
 const emojiListBodyBoxKey = Key('emoji_list_body_box');
-
-class EmojiScreen extends StatelessWidget {
-  const EmojiScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) => const SettingsScreenScaffold(
-    title: 'Emoji',
-    backTooltip: 'Back to Space settings',
-    backFallback: Routes.spaceSettings,
-    actions: [
-      EmojiCreateButton(),
-      SizedBox(width: AppSpacing.s16),
-    ],
-    child: EmojiPane(),
-  );
-}
 
 /// The emoji catalog, embeddable as a Space settings pane as well as routed;
 /// its create button sits in the title bar ([EmojiCreateButton]).
@@ -91,7 +74,6 @@ class _EmojiPaneState extends ConsumerState<EmojiPane> {
   Widget build(BuildContext context) {
     final emoji = ref.watch(customEmojiProvider);
     final limit = ref.watch(customEmojiLimitProvider).valueOrNull ?? 0;
-    final tokens = Theme.of(context).extension<AppTokens>()!;
 
     return AppDropZone(
       enabled:
@@ -103,13 +85,12 @@ class _EmojiPaneState extends ConsumerState<EmojiPane> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const EmojiLimitSection(),
           AppAsyncView<List<api.CustomEmoji>>(
             value: AppAsyncState(
               data: emoji.hasValue ? ref.watch(spaceEmojiProvider) : null,
               error: emoji.error,
             ),
-            center: false,
+            fromTop: kSettingsFirstCardGap,
             errorMessage: 'Could not load emoji.',
             onRetry: () => ref.invalidate(customEmojiProvider),
             data: (context, list) {
@@ -129,43 +110,38 @@ class _EmojiPaneState extends ConsumerState<EmojiPane> {
                 for (final e in list)
                   if (emojiNameMatches(e.name, _search.text)) e,
               ];
-              return SettingsCatalogCard(
-                title: _title,
-                count: shown.length != list.length
-                    ? '${shown.length} of ${list.length}'
-                    : limit > 0
-                    ? '${list.length} of $limit'
-                    : '${list.length}',
-                above: [
-                  SettingsCardBlock(
-                    children: [
-                      AppInput(
-                        controller: _search,
-                        placeholder: 'Search emoji',
-                        semanticLabel: 'Search emoji',
-                        icon: Icon(
-                          AppIcons.search,
-                          size: AppSizes.icon16,
-                          color: tokens.textSecondary,
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ],
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: kSettingsFirstCardGap),
+                  SettingsFilterField(
+                    controller: _search,
+                    label: 'Search emoji',
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  SettingsCatalogCard(
+                    title: _title,
+                    count: shown.length != list.length
+                        ? '${shown.length} of ${list.length}'
+                        : limit > 0
+                        ? '${list.length} of $limit'
+                        : '${list.length}',
+                    listKey: emojiListBodyBoxKey,
+                    itemCount: shown.length,
+                    itemBuilder: (context, index) => _EmojiRow(
+                      key: ValueKey(shown[index].id),
+                      emoji: shown[index],
+                    ),
+                    empty: SettingsEmptyState(
+                      icon: AppIcons.search,
+                      title: 'No emoji match "${_search.text.trim()}".',
+                    ),
                   ),
                 ],
-                listKey: emojiListBodyBoxKey,
-                itemCount: shown.length,
-                itemBuilder: (context, index) => _EmojiRow(
-                  key: ValueKey(shown[index].id),
-                  emoji: shown[index],
-                ),
-                empty: SettingsEmptyState(
-                  icon: AppIcons.search,
-                  title: 'No emoji match "${_search.text.trim()}".',
-                ),
               );
             },
           ),
+          const EmojiLimitSection(),
         ],
       ),
     );

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// What this server is and what it can carry, as the server reports it.
-/// Shown in the admin setup and again in Server metrics.
+/// Shown in the admin setup and again on Server health.
 library;
 
 import 'dart:async';
@@ -19,7 +19,9 @@ import '../providers/admin_setup_controller.dart';
 import '../providers/capacity_guidance.dart';
 
 class CapacityCard extends ConsumerWidget {
-  const CapacityCard({super.key});
+  const CapacityCard({super.key, this.title = 'This server'});
+
+  final String title;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -28,7 +30,7 @@ class CapacityCard extends ConsumerWidget {
     return setup.when(
       loading: () => const SizedBox.shrink(),
       error: (error, _) => SettingsSectionCard(
-        title: 'This server',
+        title: title,
         children: [
           LoadErrorBlock(
             message: 'Could not load this server\'s capacity.',
@@ -36,22 +38,21 @@ class CapacityCard extends ConsumerWidget {
           ),
         ],
       ),
-      data: (loaded) => _Loaded(capacity: loaded.capacity),
+      data: (loaded) => _Loaded(title: title, capacity: loaded.capacity),
     );
   }
 }
 
 class _Loaded extends StatelessWidget {
-  const _Loaded({required this.capacity});
+  const _Loaded({required this.title, required this.capacity});
 
+  final String title;
   final api.SpaceCapacity capacity;
 
   @override
   Widget build(BuildContext context) {
-    final estimate = capacity.estimate;
     return SettingsSectionCard(
-      title: 'This server',
-      description: 'Estimates from load tests, a range and not a promise.',
+      title: title,
       children: [
         SettingsDetailRow(
           icon: AppIcons.storage,
@@ -61,7 +62,7 @@ class _Loaded extends StatelessWidget {
         SettingsDetailRow(
           icon: AppIcons.members,
           title: 'People',
-          detail: '${membersSummary(estimate)} ${limitSummary(estimate)}',
+          detail: membersSummary(capacity.estimate),
         ),
         SettingsDetailRow(
           icon: AppIcons.voice,
@@ -71,7 +72,7 @@ class _Loaded extends StatelessWidget {
         SettingsDetailRow(
           icon: AppIcons.externalLink,
           title: 'How these are worked out',
-          detail: 'The measurements and assumptions behind the range.',
+          detail: 'Estimates from load tests, not a promise.',
           onTap: () => unawaited(openExternalHttpUrl(capacityGuidanceUrl)),
         ),
       ],

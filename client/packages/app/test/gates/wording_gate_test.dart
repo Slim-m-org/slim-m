@@ -54,7 +54,7 @@ void main() {
   });
 
   test('the two performance panes no longer share a name', () {
-    expect(ActionLabels.mediaAndCache, isNot(ActionLabels.retentionAndLimits));
+    expect(ActionLabels.mediaAndCache, isNot(ActionLabels.messagesAndFiles));
   });
 
   test('the wording table documents every label', () {
@@ -67,9 +67,7 @@ void main() {
       ActionLabels.addReaction,
       ActionLabels.removeMembers,
       ActionLabels.mediaAndCache,
-      ActionLabels.retentionAndLimits,
-      ActionLabels.limitsGroup,
-      ActionLabels.insightGroup,
+      ActionLabels.messagesAndFiles,
     ]) {
       expect(table, contains(label));
     }

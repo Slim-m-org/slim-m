@@ -10,13 +10,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/host/providers/host.dart';
 import 'package:slimm_app/src/features/members/providers/member_presence.dart';
+import 'package:slimm_app/src/features/move_server/providers/host_move.dart';
 import 'package:slimm_app/src/features/move_server/providers/import_offer.dart';
 import 'package:slimm_app/src/features/move_server/providers/slack_upload.dart';
 import 'package:slimm_app/src/features/move_server/screens/move_server_screen.dart';
 import 'package:slimm_app/src/features/settings/providers/linked_accounts.dart'
     show externalUrlLauncherProvider;
 import 'package:slimm_app/src/providers/admin_providers.dart';
+import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/role_ladder.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -134,8 +137,26 @@ Map<String, dynamic> removalJson({int? finishedAt}) => {
   'kept': ['#general', '@Helpers'],
 };
 
+/// The move as the host's page has it; [more] replaces fields.
+Map<String, dynamic> hostJson(
+  String state, [
+  Map<String, dynamic> more = const {},
+]) => {
+  'state': state,
+  'server': state == 'none' ? null : 'Harbour',
+  'page': 'https://host.example/space/1/discord',
+  'percent': null,
+  'trouble': null,
+  'bot_left_at': null,
+  'bot_name': 'Harbour Pilot',
+  ...more,
+};
+
 class MoveWorld {
   Map<String, dynamic>? import;
+
+  /// The move on the page of whoever hosts the Space; null when nobody does.
+  Map<String, dynamic>? hostMove;
   List<Map<String, dynamic>> channels = channelsJson;
   Map<String, dynamic>? removal;
 
@@ -149,6 +170,7 @@ class MoveWorld {
 
   /// What of Discord is here, whatever the newest import is about.
   Map<String, dynamic>? copied;
+  bool hasVideoTranscoder = false;
   List<Map<String, dynamic>> gone = [];
 
   /// Answers the next read with this status instead.
@@ -160,11 +182,20 @@ class MoveWorld {
   List<String>? capabilities;
   String version = '1';
 
+  /// What the host says, or null where nobody hosts the Space; see [exampleHost].
+  Map<String, dynamic>? host;
+
+  /// Whether the owner has two-factor sign-in on.
+  bool hasSecondStep = false;
+
   /// Whether people can link their Discord account.
   bool links = false;
 
   /// Copied people nobody has claimed.
   List<Map<String, dynamic>> people = [];
+
+  /// How the Space keeps up with Discord; null from a server that cannot.
+  Map<String, dynamic>? sync;
 
   /// Whether the server has the routes at all.
   bool knows = true;
@@ -177,6 +208,9 @@ class MoveWorld {
 
   /// Each write's method and path with its body, in order.
   final List<(String, Map<String, dynamic>)> writes = [];
+
+  /// The query of each write, in order.
+  final List<Map<String, String>> queries = [];
 
   /// Answers a write by itself when it is not null.
   http.Response? Function(String call)? onWriteAnswer;
@@ -215,16 +249,38 @@ class MoveWorld {
         'held_back': heldBack,
         'removal': removal,
         'copied': copied,
+        'has_video_transcoder': hasVideoTranscoder,
         'gone': gone,
+        'host_move': hostMove,
       });
     }
-    if (call == 'GET /version' && capabilities != null) {
+    if (call == 'GET /discord-link') {
+      return sync == null
+          ? jsonHttpResponse({'error': 'not found'}, 404)
+          : jsonHttpResponse(sync);
+    }
+    if (call == 'GET /host') {
+      return host == null
+          ? jsonHttpResponse({'error': 'nobody hosts this server'}, 404)
+          : jsonHttpResponse(host);
+    }
+    if (call == 'GET /auth/totp') {
+      return jsonHttpResponse({
+        'enabled': hasSecondStep,
+        'pending': false,
+        'recovery_codes_remaining': 0,
+        'policy': 'optional',
+      });
+    }
+    if (call == 'GET /version' && (capabilities != null || host != null)) {
       return jsonHttpResponse({
         'name': 'slim-m',
         'version': version,
         'protocol': 1,
         'discord_link_enabled': links,
-        'capabilities': capabilities,
+        'capabilities': capabilities ?? const <String>[],
+        'managed': host != null,
+        'space_name': 'Harbour Hikers',
       });
     }
     if (call == 'GET /imported-people') {
@@ -240,6 +296,7 @@ class MoveWorld {
     }
     if (request.method == 'GET') return jsonHttpResponse(const <Object>[]);
     if (call == 'PUT /slack-import/file') return onPart!(request);
+    queries.add(request.url.queryParameters);
     writes.add((
       call,
       request.body.isEmpty
@@ -251,13 +308,17 @@ class MoveWorld {
     }
     if (onWriteAnswer?.call(call) case final answer?) return answer;
     onWrite?.call(call);
+    if (path.startsWith('/host')) return jsonHttpResponse(host);
     final empty =
         path.contains('/roles') ||
         path.contains('/people/') ||
         path.endsWith('/names') ||
         path.contains('/gone/') ||
+        path.startsWith('/discord-link/channels/') ||
         path.endsWith('/removal');
-    return empty ? http.Response('', 204) : jsonHttpResponse(import);
+    if (empty) return http.Response('', 204);
+    final isSync = path.startsWith('/discord-link');
+    return jsonHttpResponse(isSync ? sync!['link'] : import);
   }
 }
 
@@ -290,11 +351,15 @@ Future<MoveWorld> pumpMoveServer(
   WidgetTester tester,
   void Function(MoveWorld world) arrange, {
   bool owner = true,
+  List<Override> overrides = const [],
   Size size = const Size(900, 2400),
   double textScale = 1,
   Brightness brightness = Brightness.light,
   Future<SlackFile?> Function()? pickSlack,
   bool spaceIsNew = true,
+  bool isPhoneApp = false,
+  Widget pane = const MoveServerPane(),
+  Stream<api.ServerEvent>? live,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -308,7 +373,13 @@ Future<MoveWorld> pumpMoveServer(
       key: snapshotBoundary,
       child: ProviderScope(
         overrides: [
+          liveEventsProvider.overrideWithValue(live ?? const Stream.empty()),
+          hostPageOpenerProvider.overrideWithValue((page) async {
+            world.opened.add(page);
+            return true;
+          }),
           spaceIsNewProvider.overrideWithValue(spaceIsNew),
+          phoneAppProvider.overrideWithValue(isPhoneApp),
           if (pickSlack != null)
             slackFilePickerProvider.overrideWithValue(pickSlack),
           roleLadderProvider.overrideWithValue(
@@ -328,6 +399,7 @@ Future<MoveWorld> pumpMoveServer(
             world.opened.add(url);
             return true;
           }),
+          ...overrides,
         ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
@@ -335,8 +407,17 @@ Future<MoveWorld> pumpMoveServer(
             brightness,
             brightness == Brightness.light ? AppTokens.light : AppTokens.dark,
           ),
-          home: const Scaffold(
-            body: SingleChildScrollView(child: MoveServerPane()),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              // The page's own edges, so a picture of it looks like it.
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: pane,
+                ),
+              ),
+            ),
           ),
         ),
       ),

@@ -91,7 +91,7 @@ class ThemeEditorBasis extends ConsumerWidget {
     return SettingsSelectRow<String>(
       key: const Key('theme-editor-start-from'),
       label: 'Start from',
-      description: 'Replaces the colours, not the name or picture.',
+      description: 'Replaces the colors, not the name or picture.',
       sheetTitle: 'Start from',
       value: known ? from : 'builtin:$base',
       choices: [

@@ -68,7 +68,7 @@ class StagedUploads {
         attachment: attachment,
       );
     } on api.UploadCancelled catch (_) {
-      api.AppLog.debug(api.LogTag.media, 'An upload was cancelled');
+      api.AppLog.debug(api.LogTag.media, 'An upload was canceled');
       return null;
     } on Object catch (e) {
       onFailure?.call(filename, e);

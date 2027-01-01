@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Every presence state, proved distinguishable once the colour is gone.
 ///
-/// `core_test.dart` already asserts the five states map to five different
+/// `core_test.dart` already asserts the six states map to six different
 /// [AppStatusShape] values, but that is the enum agreeing with itself: it
 /// would still pass if two of the shapes painted the same pixels. This renders
 /// each state through the real widget, converts the pixels to greyscale, and

@@ -42,6 +42,9 @@ class HandRig {
 
   /// What the next changes are answered with in place of success.
   final refusals = <(int, String)>[];
+
+  /// The `code` that goes with each of [refusals].
+  String? refusalCode;
   int _clock = 1000;
 
   late final overrides = <Override>[
@@ -90,7 +93,7 @@ class HandRig {
     if (refusals.isNotEmpty) {
       final (status, said) = refusals.removeAt(0);
       return http.Response(
-        jsonEncode({'error': said}),
+        jsonEncode({'error': said, 'code': ?refusalCode}),
         status,
         headers: const {'content-type': 'application/json'},
       );

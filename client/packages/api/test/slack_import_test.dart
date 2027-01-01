@@ -138,7 +138,7 @@ void main() {
     expect(server.parts, 1);
   });
 
-  test('a copy that was cancelled elsewhere ends it', () async {
+  test('a copy that was canceled elsewhere ends it', () async {
     final server = _Server()..state = 'cancelled';
     server.instead = (_, __) => throw http.ClientException('connection lost');
     await _send(server);

@@ -28,6 +28,7 @@ class AppSpinner extends StatelessWidget {
     super.key,
     this.size = AppSpinnerSize.md,
     this.color,
+    this.progress,
     this.semanticLabel,
   });
 
@@ -35,6 +36,9 @@ class AppSpinner extends StatelessWidget {
 
   /// Defaults to [AppTokens.accentFill], what Material spinners already resolved to; pass the ink of a filled surface.
   final Color? color;
+
+  /// From 0 to 1 when the work's share is known: a filling ring instead of the spin.
+  final double? progress;
 
   final String? semanticLabel;
 
@@ -51,7 +55,9 @@ class AppSpinner extends StatelessWidget {
           child: CircularProgressIndicator(
             strokeWidth: size.stroke,
             color: color ?? tokens.accentFill,
-            value: AppMotion.isReduced(context) ? _reducedSweep : null,
+            backgroundColor: progress == null ? null : tokens.borderSubtle,
+            value: progress ??
+                (AppMotion.isReduced(context) ? _reducedSweep : null),
           ),
         ),
       ),

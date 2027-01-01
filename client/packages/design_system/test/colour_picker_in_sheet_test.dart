@@ -20,10 +20,15 @@ Future<List<Color>> _openPicker(WidgetTester tester) async {
         builder: (context) => Scaffold(
           body: Center(
             child: TextButton(
-              onPressed: () => showAppColourPicker(
+              onPressed: () => showAppSheet<void>(
                 context,
-                initial: const Color(0xFFFF0000),
-                onChanged: seen.add,
+                builder: (context) => AppColourPicker(
+                  initial: const Color(0xFFFF0000),
+                  recentColours: const [],
+                  onChanged: seen.add,
+                  onSave: (_) {},
+                  onCancel: () {},
+                ),
               ),
               child: const Text('open'),
             ),
@@ -61,7 +66,8 @@ void main() {
     final square = tester.getRect(
       find.bySemanticsLabel('Saturation and brightness'),
     );
-    final titleBefore = tester.getTopLeft(find.text('Custom colour'));
+    final titleBefore =
+        tester.getTopLeft(find.byKey(AppColourPicker.confirmKey));
 
     await _drag(
       tester,
@@ -74,7 +80,8 @@ void main() {
       HSVColor.fromColor(seen.last).value,
       closeTo(1 - 88 / square.height, 0.03),
     );
-    expect(tester.getTopLeft(find.text('Custom colour')), titleBefore);
+    expect(
+        tester.getTopLeft(find.byKey(AppColourPicker.confirmKey)), titleBefore);
   });
 
   testWidgets(
@@ -82,7 +89,8 @@ void main() {
       'keeps the sheet', (tester) async {
     final seen = await _openPicker(tester);
     final slider = tester.getRect(find.bySemanticsLabel('Hue'));
-    final titleBefore = tester.getTopLeft(find.text('Custom colour'));
+    final titleBefore =
+        tester.getTopLeft(find.byKey(AppColourPicker.confirmKey));
 
     await _drag(
       tester,
@@ -93,6 +101,7 @@ void main() {
 
     expect(
         HSVColor.fromColor(seen.last).hue, closeTo(22 / slider.width * 360, 6));
-    expect(tester.getTopLeft(find.text('Custom colour')), titleBefore);
+    expect(
+        tester.getTopLeft(find.byKey(AppColourPicker.confirmKey)), titleBefore);
   });
 }

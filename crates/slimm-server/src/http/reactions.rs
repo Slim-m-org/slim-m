@@ -180,17 +180,20 @@ async fn clear(
     };
     let (judge, turn) = turn_for(&state, &ctx).await?;
     let message = may_clear(&judge, ctx.user_id, message_id).await?;
-    let gone = judge
+    let cleared = judge
         .store
         .clear_reactions(turn, message_id, emoji.as_deref(), user_id)
         .await?;
-    let gone = gone.into_iter().map(|(emoji, user_id)| ReactionMoved {
-        emoji,
-        user_id,
-        added: false,
-    });
+    let gone = cleared
+        .gone
+        .into_iter()
+        .map(|(emoji, user_id)| ReactionMoved {
+            emoji,
+            user_id,
+            added: false,
+        });
     let mut gone: Vec<ReactionMoved> = gone.collect();
-    if gone.is_empty() {
+    if gone.is_empty() && !cleared.had_copied {
         return Ok(StatusCode::NO_CONTENT);
     }
     let at = (message.channel_id, message_id);
@@ -242,7 +245,7 @@ pub async fn rekey_stored_reactions(store: &crate::store::Store) -> anyhow::Resu
 ///
 /// `reacted` is derived per connection too, so a connection learns only its
 /// own user's reactions beyond the count.
-pub(in crate::http) async fn publish(
+pub(crate) async fn publish(
     state: &AppState,
     (channel_id, message_id): (crate::ids::ChannelId, MessageId),
     moved: Option<ReactionChange>,
@@ -266,6 +269,18 @@ pub(in crate::http) async fn publish(
             version,
         }));
     Ok(())
+}
+
+/// [`publish`] for a change that nobody here made.
+pub(crate) async fn publish_now(
+    state: &AppState,
+    message: (crate::ids::ChannelId, MessageId),
+) -> anyhow::Result<()> {
+    match publish(state, message, None).await {
+        Err(ApiError::Internal) => anyhow::bail!("reactions could not be told"),
+        // The message went in the meantime.
+        Ok(()) | Err(_) => Ok(()),
+    }
 }
 
 const DEFAULT_PAGE: i64 = 50;

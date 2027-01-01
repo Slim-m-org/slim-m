@@ -54,7 +54,77 @@ bool _lit(WidgetTester tester) {
   return (box.decoration! as BoxDecoration).color!.a > 0;
 }
 
+/// Rows above the one that was sought arrive a moment after it does.
+class _LatePane extends StatefulWidget {
+  const _LatePane();
+
+  @override
+  State<_LatePane> createState() => _LatePaneState();
+}
+
+class _LatePaneState extends State<_LatePane> {
+  double _above = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.delayed(const Duration(milliseconds: 400), () {
+      if (mounted) setState(() => _above = 2000);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      SizedBox(height: _above),
+      const SettingsHighlightTarget(label: 'Probe row', child: Text('sought')),
+      const SizedBox(height: 2000),
+    ],
+  );
+}
+
 void main() {
+  testWidgets('a found row stays in sight when rows load above it', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.dark, AppTokens.dark),
+        home: SettingsPanesScaffold(
+          title: 'Settings',
+          backTooltip: 'Back',
+          backFallback: '/',
+          searchEntries: const [SettingsEntry('b', 'Probe row')],
+          groups: [
+            SettingsPaneGroup(
+              label: 'You',
+              panes: [
+                SettingsPane(
+                  id: 'b',
+                  label: 'Second',
+                  builder: (_) => const _LatePane(),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    await pumpFrames(tester);
+    await tester.enterText(find.byKey(const Key('settings-search')), 'probe');
+    await tester.pump();
+    await tester.tap(find.text('Probe row'));
+    await pumpFrames(tester, frames: 60);
+    expect(
+      tester.getTopLeft(find.text('sought')).dy,
+      inInclusiveRange(56, 700),
+    );
+    await tester.pump(const Duration(seconds: 3));
+  });
+
   testWidgets('a refused pane switch leaves no highlight behind', (
     tester,
   ) async {

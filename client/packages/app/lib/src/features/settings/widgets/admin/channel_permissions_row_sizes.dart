@@ -39,9 +39,9 @@ class GridNameMeasure {
   final TextHeightBehavior? _heightBehavior;
   final Locale? _locale;
 
-  Size _size(String text, double maxWidth) {
+  Size _size(String text, double maxWidth, [TextStyle? own]) {
     final painter = TextPainter(
-      text: TextSpan(text: text, style: _style),
+      text: TextSpan(text: text, style: _style.merge(own)),
       textDirection: _direction,
       textScaler: _scaler,
       textHeightBehavior: _heightBehavior,
@@ -60,6 +60,27 @@ class GridNameMeasure {
     }
     return longest.ceilToDouble() + gridLabelPadding.horizontal;
   }
+
+  /// The widest of [words] in [style], none of which should be broken.
+  double widest(Iterable<String> words, TextStyle style) => words.fold(
+    0,
+    (most, word) => math.max(
+      most,
+      _size(word, double.infinity, style).width.ceilToDouble(),
+    ),
+  );
+
+  /// How tall [text] wraps to in [width], with room around it, never under [floor].
+  double wrappedHeight(
+    String text,
+    TextStyle style, {
+    required double width,
+    required double floor,
+  }) => math.max(
+    floor,
+    _size(text, math.max(0, width), style).height.ceilToDouble() +
+        AppSpacing.s8,
+  );
 
   /// How tall [name]'s row is in a column [width] wide, never under [floor].
   double rowHeight(

@@ -27,6 +27,8 @@ import re
 import unittest
 from pathlib import Path
 
+from test_every_workflow_job_has_a_timeout import job_blocks
+
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 RELEASE_WORKFLOW = WORKFLOWS / "release.yml"
@@ -176,7 +178,7 @@ class ReleaseRequiredChecksSchemaGateTest(unittest.TestCase):
         lists = _required_checks(self.release_text)
         self.assertEqual(
             len(lists),
-            3,
+            4,
             "expected exactly one required_checks string per verify-release-checks call",
         )
         for entries in lists:
@@ -225,6 +227,51 @@ class ReleaseRequiredChecksSchemaGateTest(unittest.TestCase):
             "for a check-run that never gets created",
         )
         self.assertIn("branches: [main]", push_block)
+
+
+IOS_TEST_NAME = "ios unit tests (callkit invariant)"
+IOS_JOB = "verify-client-ios"
+
+
+def _release_jobs(text: str) -> dict[str, str]:
+    return {name: "\n".join(lines) for name, lines in job_blocks(text).items()}
+
+
+def _condition(block: str) -> str:
+    """The job's `if:` on one line, whichever YAML form it is written in."""
+    found = re.search(r"^    if:[ ]*(?:>-)?((?:.*\n)(?:      .*\n)*)", block, re.M)
+    return re.sub(r"\s+", " ", found.group(1)).strip() if found else ""
+
+
+class IosTestHoldsBackOnlyTheIphoneAppTest(unittest.TestCase):
+    """A Mac runner can be hours late, and only the iPhone app contains CallKit."""
+
+    def setUp(self):
+        self.jobs = _release_jobs(RELEASE_WORKFLOW.read_text())
+
+    def test_the_iphone_app_waits_for_the_ios_test_and_the_rest_of_the_gate(self):
+        self.assertIn(IOS_TEST_NAME, _required_checks(self.jobs[IOS_JOB])[0].split("|"))
+        upload = self.jobs["ios-testflight"]
+        for gate in ("verify-client-ci", IOS_JOB):
+            self.assertRegex(upload, rf"(?m)^    needs: \[.*\b{gate}\b.*\]")
+            self.assertIn(f"needs.{gate}.result == 'success'", upload)
+
+    def test_both_client_gates_run_under_one_condition(self):
+        """A gate that is skipped skips the iPhone app too, and the run would still be green."""
+        ios, rest = (_condition(self.jobs[name]) for name in (IOS_JOB, "verify-client-ci"))
+        self.assertIn("client_released == 'true'", ios)
+        self.assertEqual(ios, rest)
+
+    def test_no_other_job_waits_for_the_ios_test(self):
+        naming_the_job = [name for name, block in self.jobs.items() if IOS_JOB in block]
+        self.assertEqual(naming_the_job, ["ios-testflight"])
+        naming = [
+            (path.name, name)
+            for path in sorted(WORKFLOWS.glob("*.yml"))
+            for name, block in _release_jobs(path.read_text()).items()
+            if any(IOS_TEST_NAME in c.split("|") for c in _required_checks(block))
+        ]
+        self.assertEqual(naming, [("release.yml", IOS_JOB)])
 
 
 class ServerReleaseRequiresItsImageSuitesTest(unittest.TestCase):

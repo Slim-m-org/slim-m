@@ -69,7 +69,7 @@ Future<void> _signIn(WidgetTester tester, Size size, String server) async {
 }
 
 Future<void> _typeServer(WidgetTester tester, String address) async {
-  await tester.enterText(find.bySemanticsLabel('Server').last, address);
+  await tester.enterText(find.bySemanticsLabel('Space address').last, address);
   // Past the probe's debounce, so its timer is not left pending.
   await tester.pump(const Duration(seconds: 2));
   await tester.pump();
@@ -151,7 +151,7 @@ void main() {
     ) async {
       await _signIn(tester, const Size(1400, 880), 'https://chat.other');
       expect(_notice, findsNothing);
-      expect(find.text('Server'), findsNothing);
+      expect(find.text('Space address'), findsNothing);
       expect(find.text('Use a different Space'), findsOneWidget);
     });
 
@@ -164,7 +164,7 @@ void main() {
           'sign-in-web-session-${size.width.toInt()}',
         );
 
-        final label = tester.getRect(find.text('Server'));
+        final label = tester.getRect(find.text('Space address'));
         expect(
           label.top - tester.getRect(_notice).bottom,
           greaterThanOrEqualTo(AppSpacing.s8),

@@ -77,6 +77,7 @@ async fn a_picture_without_a_file_is_none_and_one_that_cannot_be_read_is_a_failu
     for (look, file) in [
         ("avatar", user_id.clone()),
         ("banner", format!("banner-{user_id}")),
+        ("call-tile-picture", format!("call-tile-{user_id}")),
     ] {
         let picture = support::images::small_png();
         let sent = request("POST", &format!("/me/{look}"), &token, picture);

@@ -15,7 +15,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_services.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_slot.dart';
 import 'package:slimm_app/src/features/auth/providers/new_device_alert.dart';
+import 'package:slimm_app/src/features/members/providers/profile_copy_controller.dart';
 import 'package:slimm_app/src/features/settings/providers/notification_sound_controller.dart';
+import 'package:slimm_app/src/features/space_list/providers/space_list_providers.dart';
 import 'package:slimm_app/src/features/voice/providers/call_restore.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
@@ -87,6 +89,23 @@ ProviderContainer _space({
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'every account follows the list of Spaces and its held pictures',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final db = SlimmDatabase(NativeDatabase.memory());
+      final container = _space(events: const Stream.empty(), db: db);
+      addTearDown(() async {
+        container.dispose();
+        await db.close();
+      });
+      startAccountServices(container);
+      expect(container.exists(spaceListWatchProvider), isTrue);
+      expect(container.exists(heldPicturesProvider), isTrue);
+      await pumpEventQueue();
+    },
+  );
 
   test(
     'a call the app restarted itself out of comes back in a Space out of view',

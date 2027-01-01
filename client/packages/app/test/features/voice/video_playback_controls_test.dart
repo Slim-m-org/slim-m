@@ -16,6 +16,7 @@ import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kDoubleTapTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:slimm_app/src/features/voice/widgets/video_controls_bar.dart';
@@ -31,21 +32,23 @@ Widget _harness({
   double height = 180,
   double width = 320,
 }) {
-  return AppTouchTargets(
-    enabled: touchGestures,
-    child: MaterialApp(
-      theme: buildTheme(Brightness.light, AppTokens.light),
-      home: Scaffold(
-        body: SizedBox(
-          width: width,
-          height: height,
-          child: VideoPlaybackControls(
-            player: player,
-            isFullscreen: false,
-            onToggleFullscreen: onToggleFullscreen ?? () {},
-            onSave: onSave,
-            autoHideDelay: autoHideDelay,
-            child: const ColoredBox(color: Colors.black),
+  return ProviderScope(
+    child: AppTouchTargets(
+      enabled: touchGestures,
+      child: MaterialApp(
+        theme: buildTheme(Brightness.light, AppTokens.light),
+        home: Scaffold(
+          body: SizedBox(
+            width: width,
+            height: height,
+            child: VideoPlaybackControls(
+              player: player,
+              isFullscreen: false,
+              onToggleFullscreen: onToggleFullscreen ?? () {},
+              onSave: onSave,
+              autoHideDelay: autoHideDelay,
+              child: const ColoredBox(color: Colors.black),
+            ),
           ),
         ),
       ),
@@ -263,17 +266,19 @@ void main() {
       addTearDown(tester.view.reset);
       final fake = _TogglePlayer();
       await tester.pumpWidget(
-        MaterialApp(
-          theme: buildTheme(Brightness.light, AppTokens.light),
-          home: Scaffold(
-            body: SizedBox(
-              width: 480,
-              height: 270,
-              child: VideoPlaybackControls(
-                player: fake,
-                isFullscreen: false,
-                onToggleFullscreen: () {},
-                child: const ColoredBox(color: Colors.black),
+        ProviderScope(
+          child: MaterialApp(
+            theme: buildTheme(Brightness.light, AppTokens.light),
+            home: Scaffold(
+              body: SizedBox(
+                width: 480,
+                height: 270,
+                child: VideoPlaybackControls(
+                  player: fake,
+                  isFullscreen: false,
+                  onToggleFullscreen: () {},
+                  child: const ColoredBox(color: Colors.black),
+                ),
               ),
             ),
           ),

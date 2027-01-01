@@ -7,17 +7,17 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::Router;
-use axum::extract::{Request, State};
-use axum::http::{StatusCode, header};
+use axum::extract::{DefaultBodyLimit, Request, State};
+use axum::http::{Method, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use serde_json::{Value, json};
-use tokio::sync::broadcast;
 
 use crate::faults::Faults;
+use crate::host::{self, Host};
 use crate::limits::{Gate, Limits, Verdict};
-use crate::seed::snowflake;
+use crate::sessions::Log;
 use crate::world::{Chan, World};
 
 pub mod changes;
@@ -25,7 +25,12 @@ pub mod channel;
 pub mod control;
 pub mod guild;
 pub mod interactions;
+pub mod live;
+mod people;
+mod places;
 pub mod shapes;
+pub mod webhooks;
+pub mod writes;
 
 /// The one token this made-up Discord accepts.
 pub const TOKEN: &str = "made-up.token.for-tests";
@@ -44,7 +49,6 @@ struct Inner {
     base: String,
     added: Mutex<HashMap<u64, Vec<Added>>>,
     deleted: Mutex<HashSet<u64>>,
-    numbers: Mutex<HashSet<u64>>,
     /// The second it is, or 0 for the real one.
     second: AtomicU64,
     /// Requests answered, by route, and files served.
@@ -56,11 +60,19 @@ struct Inner {
     /// Commands the bot registered and answers it gave to them.
     commands: Mutex<Vec<Value>>,
     answers: Mutex<HashMap<u64, Value>>,
-    pub events: broadcast::Sender<(&'static str, Value)>,
+    /// Everything that happened, for the gateway.
+    events: Log,
+    live: Mutex<live::Live>,
+    host: Host,
 }
 
 #[derive(Clone)]
 pub struct Fake(Arc<Inner>);
+
+/// Discord writes ids as text.
+fn is_id(value: &Value, id: u64) -> bool {
+    value.as_str().and_then(|text| text.parse().ok()) == Some(id)
+}
 
 impl Fake {
     /// `base` is the address it answers on; `link_seconds` how long file links live.
@@ -77,11 +89,12 @@ impl Fake {
             base: format!("{base}|{link_seconds}"),
             added: Mutex::default(),
             deleted: Mutex::default(),
-            numbers: Mutex::default(),
             second: AtomicU64::new(0),
             asked: Mutex::default(),
             files: AtomicU64::new(0),
-            events: broadcast::channel(1024).0,
+            events: Log::default(),
+            live: Mutex::default(),
+            host: Host::default(),
         }))
     }
 
@@ -94,24 +107,21 @@ impl Fake {
         self.0.second.store(second, Relaxed);
     }
 
-    fn now_ms(&self) -> u64 {
-        let second = match self.0.second.load(Relaxed) {
-            0 => crate::cdn::now_secs(),
-            second => second,
-        };
-        second * 1000
+    /// The time a stopped clock shows, in milliseconds.
+    fn stopped_ms(&self) -> Option<u64> {
+        let second = self.0.second.load(Relaxed);
+        (second > 0).then_some(second * 1000)
     }
 
-    /// Discord gives a number once in all, whatever it is for.
-    fn new_number(&self, ms: u64) -> u64 {
-        let mut numbers = self.0.numbers.lock().expect("no panic holds this");
-        let number = snowflake(ms, numbers.len() as u64);
-        assert!(numbers.insert(number), "{number} was given before");
-        number
+    pub fn host(&self) -> &Host {
+        &self.0.host
     }
 
-    /// The bot's token that works now.
+    /// The bot's token that works now, or the key of the one Space at a gate.
     pub fn token(&self) -> String {
+        if let Some(key) = self.gate_key() {
+            return key;
+        }
         let new = self.faults().read(|plan| plan.new_token.clone());
         new.unwrap_or_else(|| TOKEN.to_owned())
     }
@@ -124,13 +134,13 @@ impl Fake {
         &self.0.base
     }
 
-    pub fn events(&self) -> broadcast::Receiver<(&'static str, Value)> {
-        self.0.events.subscribe()
+    pub fn log(&self) -> &Log {
+        &self.0.events
     }
 
     /// How many bots listen on the gateway right now.
     pub fn sessions(&self) -> usize {
-        self.0.events.receiver_count()
+        self.0.events.lines()
     }
 
     pub fn count_file(&self) {
@@ -163,7 +173,7 @@ impl Fake {
             .insert(id);
         let gone = json!({ "id": id.to_string(), "channel_id": channel.to_string(),
             "guild_id": self.world().guild.to_string() });
-        let _ = self.0.events.send(("MESSAGE_DELETE", gone));
+        self.0.events.send(("MESSAGE_DELETE", gone));
     }
 
     /// Changes a message that was written since the world was made.
@@ -201,8 +211,8 @@ impl Fake {
     pub fn say_as(&self, id: Option<u64>, (channel, who): (u64, u64), content: &str) -> u64 {
         let mut added = self.0.added.lock().expect("no panic holds this");
         let list = added.entry(channel).or_default();
-        let ms = self.now_ms() + list.len() as u64;
-        let id = id.unwrap_or_else(|| self.new_number(ms));
+        let id = id.unwrap_or_else(|| self.new_id());
+        let ms = crate::seed::ms_of(id);
         let value = json!({
             "id": id.to_string(), "channel_id": channel.to_string(), "type": 0,
             "author": self.world().people.user(who), "content": content,
@@ -214,7 +224,7 @@ impl Fake {
             id,
             value: value.clone(),
         });
-        let _ = self.0.events.send(("MESSAGE_CREATE", value));
+        self.tell("MESSAGE_CREATE", value);
         id
     }
 
@@ -255,7 +265,10 @@ pub fn router(fake: Fake) -> Router {
             post(interactions::answer),
         )
         .route("/guilds/{guild}", get(guild::guild))
-        .route("/guilds/{guild}/channels", get(guild::channels))
+        .route(
+            "/guilds/{guild}/channels",
+            get(guild::channels).post(places::create),
+        )
         .route("/guilds/{guild}/members", get(guild::members))
         .route("/guilds/{guild}/members/{user}", get(guild::member))
         .route("/guilds/{guild}/bans", get(guild::bans))
@@ -283,6 +296,13 @@ pub fn router(fake: Fake) -> Router {
             "/channels/{channel}/messages/{message}/reactions/{emoji}",
             get(channel::reactors),
         )
+        .route(
+            "/attachments/refresh-urls",
+            post(crate::cdn::fresh_addresses),
+        )
+        .route("/hosted/sync", get(host::stands))
+        .route("/hosted/sync/people", put(host::people))
+        .merge(live_routes())
         .layer(from_fn_with_state(fake.clone(), guarded));
     Router::new()
         .nest("/api/v10", api)
@@ -300,9 +320,58 @@ pub fn router(fake: Fake) -> Router {
             "/cdn/attachments/{channel}/{id}/{filename}",
             get(crate::cdn::attachment),
         )
+        .route(
+            "/media/attachments/{channel}/{id}/{filename}",
+            get(crate::cdn::attachment),
+        )
         .route("/cdn/{kind}/{name}", get(crate::cdn::picture))
         .route("/cdn/{kind}/{id}/{hash}", get(crate::cdn::picture_of))
+        .route(
+            "/cdn/guilds/{guild}/users/{user}/avatars/{hash}",
+            get(crate::cdn::member_picture),
+        )
+        .route("/media/stickers/{name}", get(crate::cdn::gif_sticker))
         .with_state(fake)
+}
+
+/// Everything that changes the server.
+fn live_routes() -> Router<Fake> {
+    Router::new()
+        .route(
+            "/channels/{channel}/messages/{message}/reactions/{emoji}/@me",
+            put(writes::react).delete(writes::unreact),
+        )
+        .route(
+            "/channels/{channel}/messages/pins/{message}",
+            put(writes::pin).delete(writes::unpin),
+        )
+        .route(
+            "/channels/{channel}/messages/{message}/threads",
+            post(writes::thread_on),
+        )
+        .route("/channels/{channel}/threads", post(writes::thread))
+        .route(
+            "/channels/{channel}",
+            axum::routing::patch(places::change).delete(places::remove),
+        )
+        .route(
+            "/channels/{channel}/webhooks",
+            get(webhooks::of_channel).post(webhooks::create),
+        )
+        .route("/guilds/{guild}/webhooks", get(webhooks::of_guild))
+        .route(
+            "/webhooks/{id}/{token}",
+            get(webhooks::look)
+                .post(webhooks::execute)
+                .delete(webhooks::remove),
+        )
+        .route(
+            "/webhooks/{id}/{token}/messages/{message}",
+            get(webhooks::read)
+                .patch(webhooks::edit)
+                .delete(webhooks::delete),
+        )
+        .layer(DefaultBodyLimit::max(64 << 20))
 }
 
 /// Channel and server ids name a bucket; every other id only its place.
@@ -314,7 +383,8 @@ fn route_of(path: &str) -> String {
         .collect();
     let mut route = String::new();
     for (at, part) in parts.iter().enumerate() {
-        if part.parse::<u64>().is_ok() && at != 1 {
+        let is_secret = at == 2 && parts[0] == "webhooks" || at == 5 && parts[4] == "reactions";
+        if is_secret || part.parse::<u64>().is_ok() && at != 1 {
             route.push_str("/x");
         } else {
             route.push('/');
@@ -337,10 +407,9 @@ async fn guarded(State(fake): State<Fake>, request: Request, next: Next) -> Resp
         .expect("no panic holds this")
         .entry(shape.join("/"))
         .or_default() += 1;
-    let (latency, revoked) = fake
+    let (latency, travel, revoked) = fake
         .faults()
-        .read(|plan| (plan.latency_ms, plan.token_revoked));
-    let token = fake.token();
+        .read(|plan| (plan.latency_ms, plan.answer_ms, plan.token_revoked));
     if latency > 0 {
         tokio::time::sleep(Duration::from_millis(latency)).await;
     }
@@ -348,10 +417,20 @@ async fn guarded(State(fake): State<Fake>, request: Request, next: Next) -> Resp
         .headers()
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok());
-    if revoked || sent != Some(&format!("Bot {token}")) {
+    // The address of a webhook is its key, but a gate wants its own with it.
+    let is_open = route.starts_with("/webhooks/") && fake.gate_key().is_none();
+    if (revoked || sent != Some(&format!("Bot {}", fake.token()))) && !is_open {
         return error(StatusCode::UNAUTHORIZED, 0, "401: Unauthorized");
     }
-    let limits = match fake.0.gate.take(&route) {
+    if fake.is_refused_here(request.method(), &route) {
+        return error(StatusCode::FORBIDDEN, 50013, "not through this gate");
+    }
+    let is_write = request.method() != Method::GET;
+    let limited = match is_write {
+        true => format!("{} {route}", request.method()),
+        false => route,
+    };
+    let limits = match fake.0.gate.take(&limited) {
         Verdict::Refuse(answer) => return *answer,
         Verdict::Pass(headers) => headers,
     };
@@ -359,6 +438,12 @@ async fn guarded(State(fake): State<Fake>, request: Request, next: Next) -> Resp
         return failure;
     }
     let mut answer = next.run(request).await;
+    if travel > 0 {
+        tokio::time::sleep(Duration::from_millis(travel)).await;
+    }
+    if is_write && fake.faults().loses_answer() {
+        return error(StatusCode::BAD_GATEWAY, 0, "502: Bad Gateway");
+    }
     answer.headers_mut().extend(limits);
     answer
 }

@@ -228,7 +228,11 @@ class InboxRow extends ConsumerWidget {
               entry.mentioned ? 'You were mentioned' : '',
               style: TextStyle(color: tokens.textSecondary),
             )
-          : MessagePreviewText(messageId: message.id, content: message.content),
+          : MessagePreviewText(
+              messageId: message.id,
+              content: message.content,
+              mentions: message.copiedMentions,
+            ),
       trailing: entry.mentioned || entry.unread <= 0
           ? null
           : Text(

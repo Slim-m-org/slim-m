@@ -31,6 +31,7 @@ class InputLevelMeter extends StatelessWidget {
     required this.thresholdDb,
     required this.status,
     required this.onChanged,
+    this.gated = true,
     this.levelDb,
     this.auto = false,
     this.compact = false,
@@ -42,6 +43,9 @@ class InputLevelMeter extends StatelessWidget {
 
   /// Null makes the line read-only, as it is while [auto] moves it.
   final ValueChanged<double>? onChanged;
+
+  /// False where nothing is ever silenced, which leaves a plain level without a line.
+  final bool gated;
 
   /// Null until a reading has arrived.
   final double? levelDb;
@@ -60,7 +64,6 @@ class InputLevelMeter extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     if (compact) return _bar(context, tokens);
-    final line = '${thresholdDb.round()} dB';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.s8,
@@ -77,12 +80,12 @@ class InputLevelMeter extends StatelessWidget {
           ],
         ),
         _bar(context, tokens),
-        Text(
-          auto
-              ? 'Automatic: the line follows your room, now at $line.'
-              : 'Line at $line. Drag it to change.',
-          style: AppText.caption.copyWith(color: tokens.textSecondary),
-        ),
+        if (auto)
+          Text(
+            'Automatic: the line follows your room, now at '
+            '${thresholdDb.round()} dB.',
+            style: AppText.caption.copyWith(color: tokens.textSecondary),
+          ),
       ],
     );
   }
@@ -122,29 +125,38 @@ class InputLevelMeter extends StatelessWidget {
             : _lineHeight;
         return Semantics(
           label: semanticLabel,
-          value: auto
+          value: !gated
+              ? null
+              : auto
               ? 'Automatic, ${thresholdDb.round()} dB'
               : '${thresholdDb.round()} dB',
-          slider: true,
-          increasedValue: '${(thresholdDb + 1).round()} dB',
-          decreasedValue: '${(thresholdDb - 1).round()} dB',
+          slider: gated,
+          increasedValue: adjustable ? '${(thresholdDb + 1).round()} dB' : null,
+          decreasedValue: adjustable ? '${(thresholdDb - 1).round()} dB' : null,
           onIncrease: adjustable ? () => _nudge(1) : null,
           onDecrease: adjustable ? () => _nudge(-1) : null,
           child: ExcludeSemantics(
-            child: Focus(
-              canRequestFocus: adjustable,
-              onKeyEvent: (_, event) => _onKey(event),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapDown: (d) => _dragTo(d.localPosition.dx, width),
-                onHorizontalDragUpdate: (d) =>
-                    _dragTo(d.localPosition.dx, width),
-                child: SizedBox(
-                  height: hitHeight,
-                  child: _trackWithLine(tokens, width, hitHeight),
-                ),
-              ),
-            ),
+            child: !gated
+                ? SizedBox(
+                    height: hitHeight,
+                    child: _trackWithLine(tokens, width, hitHeight),
+                  )
+                : _ValueOnAttention(
+                    text: '${thresholdDb.round()} dB',
+                    fraction: inputLevelFraction(thresholdDb),
+                    canRequestFocus: adjustable,
+                    onKeyEvent: _onKey,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (d) => _dragTo(d.localPosition.dx, width),
+                      onHorizontalDragUpdate: (d) =>
+                          _dragTo(d.localPosition.dx, width),
+                      child: SizedBox(
+                        height: hitHeight,
+                        child: _trackWithLine(tokens, width, hitHeight),
+                      ),
+                    ),
+                  ),
           ),
         );
       },
@@ -152,7 +164,7 @@ class InputLevelMeter extends StatelessWidget {
   }
 
   Widget _trackWithLine(AppTokens tokens, double width, double hitHeight) {
-    final lineX = inputLevelFraction(thresholdDb) * width;
+    final lineX = gated ? inputLevelFraction(thresholdDb) * width : 0.0;
     return Stack(
       alignment: Alignment.centerLeft,
       clipBehavior: Clip.none,
@@ -163,25 +175,81 @@ class InputLevelMeter extends StatelessWidget {
           levelDb: levelDb,
           dimmed: status == InputLevelStatus.muted,
         ),
-        AnimatedPositioned(
-          duration: AppMotion.fast,
-          curve: Curves.easeOut,
-          left: lineX - 2,
-          top: (hitHeight - _lineHeight) / 2,
-          bottom: (hitHeight - _lineHeight) / 2,
-          child: Container(
-            key: const ValueKey('input-threshold-line'),
-            width: 4,
-            decoration: BoxDecoration(
-              color: auto ? tokens.textSecondary : tokens.textPrimary,
-              borderRadius: BorderRadius.circular(2),
-              border: Border.all(color: tokens.surfaceBase),
+        if (gated)
+          AnimatedPositioned(
+            duration: AppMotion.fast,
+            curve: Curves.easeOut,
+            left: lineX - 2,
+            top: (hitHeight - _lineHeight) / 2,
+            bottom: (hitHeight - _lineHeight) / 2,
+            child: Container(
+              key: const ValueKey('input-threshold-line'),
+              width: 4,
+              decoration: BoxDecoration(
+                color: auto ? tokens.textSecondary : tokens.textPrimary,
+                borderRadius: BorderRadius.circular(2),
+                border: Border.all(color: tokens.surfaceBase),
+              ),
             ),
           ),
-        ),
       ],
     );
   }
+}
+
+/// Shows the line's value over it while it is pointed at, pressed or keyed.
+class _ValueOnAttention extends StatefulWidget {
+  const _ValueOnAttention({
+    required this.text,
+    required this.fraction,
+    required this.canRequestFocus,
+    required this.onKeyEvent,
+    required this.child,
+  });
+
+  final String text;
+  final double fraction;
+  final bool canRequestFocus;
+  final KeyEventResult Function(KeyEvent) onKeyEvent;
+  final Widget child;
+
+  @override
+  State<_ValueOnAttention> createState() => _ValueOnAttentionState();
+}
+
+class _ValueOnAttentionState extends State<_ValueOnAttention> {
+  bool _hovered = false;
+  bool _pressed = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: widget.canRequestFocus,
+    onFocusChange: (focused) => setState(() => _focused = focused),
+    onKeyEvent: (_, event) => widget.onKeyEvent(event),
+    child: MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Listener(
+        onPointerDown: (_) => setState(() => _pressed = true),
+        onPointerUp: (_) => setState(() => _pressed = false),
+        onPointerCancel: (_) => setState(() => _pressed = false),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            widget.child,
+            if (_hovered || _pressed || _focused)
+              SliderValueBubble(
+                text: widget.text,
+                fraction: widget.fraction,
+                inset: 0,
+                keepInside: true,
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// The trough and the level in it: neutral up to the line, accent past it.

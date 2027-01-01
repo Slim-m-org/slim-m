@@ -10,8 +10,9 @@ description = "Reads a Discord server whose owner agreed, inside Discord's limit
 publish = false
 
 [dependencies]
+bytes = "1"
 futures-util.workspace = true
-reqwest.workspace = true
+reqwest = { workspace = true, features = ["multipart"] }
 serde_json.workspace = true
 sha2.workspace = true
 tokio.workspace = true

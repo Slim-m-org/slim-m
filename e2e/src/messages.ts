@@ -30,7 +30,7 @@ export async function expectSent(app: FlutterApp, text: string): Promise<void> {
 }
 
 /** The message's box once the list has stopped moving under it, so a pointer lands where the row is. */
-async function settledBox(app: FlutterApp, row: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+export async function settledBox(app: FlutterApp, row: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
   let box = null as Awaited<ReturnType<Locator['boundingBox']>>;
   await expect(async () => {
     box = await row.boundingBox();
@@ -73,12 +73,11 @@ export async function reactionsOn(app: FlutterApp, text: string): Promise<string
     const row = [...document.querySelectorAll('flt-semantics[aria-label]')].find((n) =>
       (n.getAttribute('aria-label') ?? '').trim().endsWith(needle),
     );
-    const chip = /^[^\p{L}\s]+\s+\d+$/u;
-    // A chip is a button wrapping a button, so only the innermost counts.
+    const chip = /^([^\p{L}\s]+) reaction, (\d+)/u;
+    // The label sits on the outer of a chip's two buttons, and the inner one has none.
     return [...(row?.querySelectorAll('flt-semantics[role="button"]') ?? [])]
-      .filter((n) => !n.querySelector('flt-semantics[role="button"]'))
-      .map((n) => (n.textContent ?? '').trim())
-      .filter((label) => chip.test(label))
-      .map((label) => label.replace(/\s+/g, ' '));
+      .map((n) => chip.exec((n.getAttribute('aria-label') ?? n.textContent ?? '').trim()))
+      .filter((found) => found !== null)
+      .map((found) => `${found[1]} ${found[2]}`);
   }, text);
 }

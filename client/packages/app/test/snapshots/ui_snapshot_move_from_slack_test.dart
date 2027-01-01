@@ -29,7 +29,7 @@ typedef _State = ({String? tap, void Function(MoveWorld world) arrange});
 
 final Map<String, _State> _states = {
   'question': (tap: null, arrange: (_) {}),
-  'begin': (tap: 'Import from Slack', arrange: (_) {}),
+  'begin': (tap: 'Slack', arrange: (_) {}),
   'sending': (
     tap: null,
     arrange: (world) =>
@@ -82,7 +82,7 @@ void main() {
             state.arrange(world);
           });
           if (state.tap case final label?) {
-            await tester.tap(find.bySemanticsLabel(label));
+            await tester.tap(find.text(label));
             await settle(tester);
           }
           expect(tester.takeException(), isNull);

@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 use super::moderation::{Act, Order};
 use super::names::{Person, match_people};
 use super::{Listening, Parsed, WakePhrase};
+use crate::arrange::Arrange as _;
 use crate::ids::UserId;
 
 #[derive(serde::Deserialize)]
@@ -60,7 +61,7 @@ fn score(clips: &[Clip], results: &str) {
         heard.entry(row.file.clone()).or_default().push(row);
     }
     let mut names: Vec<&String> = clips.iter().filter_map(|c| c.name.as_ref()).collect();
-    names.sort();
+    names.arrange();
     names.dedup();
     let people: Vec<Person> = names
         .iter()

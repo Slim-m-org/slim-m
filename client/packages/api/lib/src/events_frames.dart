@@ -168,6 +168,7 @@ class PresenceChanged extends ServerEvent {
     PresenceActivity? activity,
     List<PresenceActivity> activities = const [],
     this.devices = const {},
+    this.elsewhere = false,
     this.visibility,
   })  : _activity = activity,
         _activities = activities;
@@ -193,6 +194,9 @@ class PresenceChanged extends ServerEvent {
   /// The kinds of client they are connected from, when this viewer may see
   /// their presence.
   final Set<PresenceDevice> devices;
+
+  /// Online, with another Space on their screen; never which.
+  final bool elsewhere;
 }
 
 /// A member was timed out, or their timeout was lifted.
@@ -517,4 +521,9 @@ class ReportsChanged extends ServerEvent {
 /// An operator alert opened or recovered; only an unmuted MANAGE_SERVER holder receives it, and re-fetches `fetchAdminAlerts`.
 class AdminAlertsChanged extends ServerEvent {
   const AdminAlertsChanged();
+}
+
+/// A copy of a server from elsewhere began, went on, paused or ended; only the owner of the Space receives it, and re-fetches `getDiscordImport`.
+class DiscordImportChanged extends ServerEvent {
+  const DiscordImportChanged();
 }

@@ -84,8 +84,16 @@ class FakeOverlay implements ScreenOverlay {
   /// When set, each panel send waits here for the test to answer it.
   List<Completer<bool>>? heldPanels;
 
+  /// What the runner answers when asked for the monitors, and how often it was.
+  OverlaySupport Function() supportNow = OverlaySupport.unsupported;
+  var supportAsked = 0;
+
   @override
-  Future<OverlaySupport> support() async => const OverlaySupport.unsupported();
+  Future<OverlaySupport> support() async {
+    supportAsked++;
+    return supportNow();
+  }
+
   @override
   Future<bool> show(List<int> monitors, {int? window, int? application}) async {
     shown.add(monitors);
@@ -223,6 +231,9 @@ class OverlayRig {
       'slimm.voice.call_overlay_enabled': callOverlay,
       'slimm.voice.call_overlay_corner': corner.name,
     });
+    overlay.supportNow = () => supported
+        ? OverlaySupport(supported: true, monitors: monitors)
+        : const OverlaySupport.unsupported();
     container = ProviderContainer(
       overrides: [
         screenOverlayProvider.overrideWithValue(overlay),
@@ -237,9 +248,7 @@ class OverlayRig {
         }),
         screenOverlaySupportProvider.overrideWith((ref) async {
           await supportHold?.future;
-          return supported
-              ? OverlaySupport(supported: true, monitors: monitors)
-              : const OverlaySupport.unsupported();
+          return overlay.support();
         }),
         voiceControllerProvider.overrideWith(
           (ref) =>

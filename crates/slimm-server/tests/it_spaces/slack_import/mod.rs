@@ -9,5 +9,6 @@ mod lost_files;
 mod migration;
 mod names;
 mod plan;
+mod videos;
 mod whole;
 mod world;

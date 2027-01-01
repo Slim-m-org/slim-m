@@ -239,9 +239,19 @@ class NotificationOverrideChanged extends ServerEvent {
   final NotificationPreference? preference;
 }
 
+/// This account's locked list of Spaces changed on another device; it is read back from the server.
+class SpaceListChanged extends ServerEvent {
+  const SpaceListChanged();
+}
+
 /// This account's block list changed on some device; the list is read back from the server.
 class BlocksChanged extends ServerEvent {
   const BlocksChanged();
+}
+
+/// The host of this Space asks its owner something, or has the answer; `GET /host` says what.
+class HostChanged extends ServerEvent {
+  const HostChanged();
 }
 
 /// This account's notification schedule, snooze, allow-lists or account default changed on some device.

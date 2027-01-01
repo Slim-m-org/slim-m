@@ -44,12 +44,13 @@ class DiskByteCache implements ByteCache {
   final String extension;
 
   /// Eviction scans the whole directory, so a cache of many small files runs
-  /// it once per this many writes and overshoots by at most as many entries.
+  /// it once per this many writes, or once they weigh a quarter of the ceiling.
   final int trimEveryWrites;
   final Directory? _directory;
 
   Future<Directory>? _dir;
   var _writesSinceTrim = 0;
+  var _bytesSinceTrim = 0;
   var _trimmedOnce = false;
   var _partCounter = 0;
 
@@ -127,7 +128,7 @@ class DiskByteCache implements ByteCache {
         await partial.delete().catchError((_) => partial);
         rethrow;
       }
-      if (_dueForTrim()) await _evictOverCeiling(dir);
+      if (_dueForTrim(bytes.length)) await _evictOverCeiling(dir);
     } catch (error, stack) {
       AppLog.swallowed(
         LogTag.media,
@@ -158,11 +159,16 @@ class DiskByteCache implements ByteCache {
     }
   }
 
-  bool _dueForTrim() {
+  bool _dueForTrim(int written) {
     _writesSinceTrim++;
-    if (_trimmedOnce && _writesSinceTrim < trimEveryWrites) return false;
+    _bytesSinceTrim += written;
+    final isEarly =
+        _writesSinceTrim < trimEveryWrites &&
+        _bytesSinceTrim < ceilingBytes ~/ 4;
+    if (_trimmedOnce && isEarly) return false;
     _trimmedOnce = true;
     _writesSinceTrim = 0;
+    _bytesSinceTrim = 0;
     return true;
   }
 

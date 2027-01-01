@@ -111,7 +111,7 @@ class MediaLabelChip extends StatelessWidget {
   });
 
   final String label;
-  final IconData icon;
+  final IconData? icon;
 
   /// A mic-off glyph after the label, for a person who is muted.
   final bool mutedMark;
@@ -134,8 +134,10 @@ class MediaLabelChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 12, color: iconColor ?? tokens.accent),
-          const SizedBox(width: 4),
+          if (icon != null) ...[
+            Icon(icon, size: 12, color: iconColor ?? tokens.accent),
+            const SizedBox(width: 4),
+          ],
           Flexible(
             child: NameLabel(
               label,

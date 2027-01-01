@@ -23,6 +23,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/sync/providers/shown_sync_status.dart';
 import 'package:slimm_app/main.dart' show appChromeBuilder;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_data/data.dart';
@@ -290,7 +291,13 @@ Future<void> renderSurfaceThemes(
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
 
-  final fixture = await fixtureContainer(extraOverrides: overrides);
+  // The rig never connects, and the capture must not flip to the offline words halfway.
+  final fixture = await fixtureContainer(
+    extraOverrides: [
+      saysOfflineProvider.overrideWithValue(false),
+      ...overrides,
+    ],
+  );
   await withFixtureTeardown(tester, fixture, () async {
     final router = fixtureRouter(route);
     Widget build(String theme) {

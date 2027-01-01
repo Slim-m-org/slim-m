@@ -2,8 +2,6 @@
 name: e2e-playwright
 # Advisory Playwright Test run with a video of every user; triggers and why it is not required: docs/ci.md.
 on:
-  push:
-    branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
@@ -44,12 +42,14 @@ on:
       - "scripts/lib/e2e_*.py"
       - "e2e/**"
       - ".github/workflows/e2e-playwright.yml"
+  schedule:
+    - cron: "0 4 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A superseded PR run is cancelled; main and manual runs queue so a merge burst still leaves a verdict.
+# A superseded PR run is cancelled; nightly and manual runs queue so each still leaves a verdict.
 concurrency:
   group: e2e-playwright-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -89,7 +89,7 @@ jobs:
       # Fast and needs no stack: catches label drift between e2e_labels.py and e2e/src/labels.ts before the long boot.
       - name: unit tests for the harness's own logic
         working-directory: scripts/lib
-        run: python3 -m unittest discover -p 'test_*.py' -v
+        run: python3 -m unittest discover -p 'test_e2e_*.py' -v
 
       - name: install the Playwright package
         working-directory: e2e

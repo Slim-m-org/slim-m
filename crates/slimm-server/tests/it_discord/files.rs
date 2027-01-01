@@ -306,3 +306,30 @@ async fn somebody_without_a_picture_has_discords_stand_in_for_one() {
         assert_eq!(fetch(none).await.0, 404, "{none}");
     }
 }
+
+#[tokio::test]
+async fn a_video_tells_a_bot_the_size_it_is_shown_at() {
+    let world = World::start("file-video-size").await;
+    let owner = world.app.admin.token.clone();
+    let video = super::support::video_files::phone_video();
+    let upload = Request::post("/attachments?filename=clip.mp4")
+        .header("authorization", format!("Bearer {owner}"))
+        .body(Body::from(video));
+    let uploaded = world.raw(upload.unwrap()).await;
+    assert_eq!(uploaded.status, 201, "{}", uploaded.body);
+    let path = format!("/channels/{}/messages", world.general_uuid);
+    let message = json!({
+        "id": uuid::Uuid::now_v7(), "content": "", "attachment_ids": [uploaded.body["id"]],
+    });
+    world.native(&owner, "POST", &path, message).await;
+
+    let read = world
+        .get(&format!("/channels/{}/messages", world.general))
+        .await;
+    let file = &read[0]["attachments"][0];
+    assert_eq!(
+        (&file["width"], &file["height"]),
+        (&json!(1080), &json!(1920)),
+        "{file}"
+    );
+}

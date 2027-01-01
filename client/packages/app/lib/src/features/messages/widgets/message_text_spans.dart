@@ -1,26 +1,21 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 library;
 
-import 'dart:async';
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart';
-import '../../channels/providers/channel_by_id_provider.dart';
+
 import '../../../hidden_characters.dart';
-import '../../../routing/routes.dart';
 import '../../emoji/providers/emoji_catalog_provider.dart';
 import '../../emoji/widgets/bot_emoji.dart';
 import '../../emoji/widgets/custom_emoji_image.dart';
 import '../../emoji/widgets/emoji_name_tip.dart';
 import '../../emoji/widgets/emoji_names.dart';
-import '../../members/providers/mention_names.dart';
-import '../../members/widgets/member_profile.dart';
 import '../../../widgets/link_destination.dart';
 import '../../../widgets/copied_as.dart';
 import '../../../widgets/text_link.dart';
+import 'mention_chips.dart';
 import 'message_inline.dart';
 import 'message_spoiler.dart';
 import 'message_time.dart';
@@ -72,6 +67,7 @@ class InlineContext {
     required this.linkColor,
     required this.makeLinkRecognizer,
     required this.makeMessageLinkRecognizer,
+    required this.isGone,
     this.makeEmojiNameSpan,
     this.leadsTo,
   });
@@ -85,6 +81,7 @@ class InlineContext {
     linkColor: linkColor,
     makeLinkRecognizer: makeLinkRecognizer,
     makeMessageLinkRecognizer: makeMessageLinkRecognizer,
+    isGone: isGone,
     leadsTo: url,
   );
 
@@ -101,6 +98,10 @@ class InlineContext {
   /// The same, for a message link, which is followed inside the app rather than
   /// handed to the OS.
   final TapGestureRecognizer Function(String raw) makeMessageLinkRecognizer;
+
+  /// Whether an account a copied text names is there no more, so its name is
+  /// text like the words around it.
+  final bool Function(String userId) isGone;
 
   /// Wraps a standard emoji in a span that can name it; null leaves emoji as
   /// plain text (a poll's one-line text, which owns no tip).
@@ -135,12 +136,16 @@ List<InlineSpan> buildSpans(List<InlineNode> nodes, InlineContext ctx) => [
       InlineCode(:final text) => inlineWidgetSpan(AppInlineCode(text)),
       InlineMention(:final raw) =>
         _isRenderableMention(raw, ctx.knownUsernames)
-            ? inlineWidgetSpan(_UserMentionChip(raw))
+            ? inlineWidgetSpan(UserMentionChip(raw))
             : TextSpan(text: raw),
+      InlinePerson(:final userId, :final name) =>
+        ctx.isGone(userId)
+            ? TextSpan(text: '@${drawableText(name)}')
+            : inlineWidgetSpan(CopiedMentionChip(userId: userId, name: name)),
       InlineRoleMention(:final name) =>
         _isRenderableRole(name, ctx.knownRoleNames)
-            ? inlineWidgetSpan(_MentionChip('@$name'))
-            : TextSpan(text: '@[$name]'),
+            ? inlineWidgetSpan(MentionChip('@$name'))
+            : TextSpan(text: '@$name'),
       InlineChannelMention(:final channelId) => inlineWidgetSpan(
         ChannelMentionChip(channelId: channelId),
       ),
@@ -188,6 +193,10 @@ List<InlineSpan> buildSpans(List<InlineNode> nodes, InlineContext ctx) => [
         style: const TextStyle(fontStyle: FontStyle.italic),
         children: buildSpans(children, ctx),
       ),
+      InlineUnderline(:final children) => TextSpan(
+        style: const TextStyle(decoration: TextDecoration.underline),
+        children: buildSpans(children, ctx),
+      ),
       InlineStrikethrough(:final children) => TextSpan(
         style: const TextStyle(decoration: TextDecoration.lineThrough),
         children: buildSpans(children, ctx),
@@ -212,47 +221,6 @@ TextSpan _linkSpan(String text, InlineContext ctx, String url) => TextSpan(
   recognizer: ctx.makeLinkRecognizer(url),
   mouseCursor: SystemMouseCursors.click,
 );
-
-/// The chip for `@username`, reading the member's name in this space when one
-/// is known and naming the username on hover so equal names stay tellable.
-/// A press opens the member's profile, as a press on an author's name does.
-class _UserMentionChip extends ConsumerWidget {
-  const _UserMentionChip(this.raw);
-
-  final String raw;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final key = raw.substring(1).toLowerCase();
-    final shown = ref.watch(mentionNamesProvider.select((names) => names[key]));
-    final profile = ref.watch(mentionProfileProvider(key));
-    final chip = shown == null
-        ? _MentionChip(raw)
-        : Tooltip(
-            message: raw,
-            waitDuration: emojiNameHoverRest,
-            // Read as the name on screen; a separate "@username" node would be read before the message.
-            excludeFromSemantics: true,
-            child: _MentionChip('@$shown'),
-          );
-    if (profile == null) return chip;
-    return Semantics(
-      button: true,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => unawaited(showMemberProfile(context, profile: profile)),
-          // Still selectable so a copy keeps the mention, but pointing reads as a press.
-          child: DefaultSelectionStyle.merge(
-            mouseCursor: SystemMouseCursors.click,
-            child: chip,
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// Smaller in text smaller than a message's, such as an embed's fields.
 double _emojiSizeIn(TextStyle style) {
@@ -326,92 +294,6 @@ InlineSpan _textWithEmojiNames(String text, InlineContext ctx) {
   return spans.length == 1 ? spans.single : TextSpan(children: spans);
 }
 
-/// A pill's own padding is layout width: at 4dp a side it read as a second space
-/// on each side of the mention, so it stays under half a space.
-const double _mentionPillInset = 2;
-
-/// `--accent-text` on `--accent-soft`, matching the design's mention pill.
-/// Not a design-system component: a mention is a message-body decoration
-/// specific to this screen, not a control other surfaces reuse.
-class _MentionChip extends StatelessWidget {
-  const _MentionChip(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: _mentionPillInset),
-      decoration: BoxDecoration(
-        color: tokens.accentSoft,
-        borderRadius: BorderRadius.circular(AppRadii.control),
-      ),
-      foregroundDecoration: BoxDecoration(
-        border: Border.all(color: tokens.mentionPillOutline),
-        borderRadius: BorderRadius.circular(AppRadii.control),
-      ),
-      child: Text(
-        text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: AppText.body.copyWith(
-          color: tokens.accent,
-          fontWeight: AppWeights.medium,
-        ),
-      ),
-    );
-  }
-}
-
-/// A `<#id>` channel mention: the channel's name as a tappable chip, or a
-/// plain "#unknown-channel" when the local store has no such channel, which is
-/// also what a channel this member cannot see looks like.
-class ChannelMentionChip extends ConsumerWidget {
-  const ChannelMentionChip({super.key, required this.channelId});
-
-  final String channelId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final channel = ref.watch(channelByIdProvider(channelId)).valueOrNull;
-    final known = channel != null;
-    final chip = Container(
-      padding: const EdgeInsets.symmetric(horizontal: _mentionPillInset),
-      decoration: BoxDecoration(
-        color: known ? tokens.accentSoft : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadii.control),
-      ),
-      child: Text(
-        '#${channel?.name ?? 'unknown-channel'}',
-        style: AppText.body.copyWith(
-          color: known ? tokens.accent : tokens.textSecondary,
-          fontWeight: AppWeights.medium,
-        ),
-      ),
-    );
-    if (!known) return chip;
-    return Semantics(
-      link: true,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => GoRouter.of(
-            context,
-          ).go(Routes.channel(channelId, openChat: true)),
-          // Still selectable, as a person's chip is, so a copy keeps the name.
-          child: DefaultSelectionStyle.merge(
-            mouseCursor: SystemMouseCursors.click,
-            child: chip,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Inline-only spans for a single line of text that is not a message body
 /// (a poll's question or option, a search hit): no block markdown, links stay
 /// inert, drawn as [drawableText]. [recognizers] collects what was created so
@@ -424,6 +306,7 @@ List<InlineSpan> inlineTextSpans(
   required List<TapGestureRecognizer> recognizers,
   Set<String> knownUsernames = const {},
   Set<String> knownRoleNames = const {},
+  bool Function(String userId)? isGone,
 }) {
   TapGestureRecognizer inert(String _) {
     final recognizer = TapGestureRecognizer();
@@ -441,6 +324,7 @@ List<InlineSpan> inlineTextSpans(
       linkColor: linkColor,
       makeLinkRecognizer: inert,
       makeMessageLinkRecognizer: inert,
+      isGone: isGone ?? (_) => false,
     ),
   );
 }

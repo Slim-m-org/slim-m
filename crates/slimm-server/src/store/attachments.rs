@@ -20,11 +20,13 @@ use sqlx::{AssertSqlSafe, QueryBuilder};
 
 pub(super) mod refs;
 
+use super::attachment_gif::GifInfo;
 use super::attachment_originals::insert_attachment;
 use super::attachment_voice::VoiceInfo;
 use super::voice_transcripts::VoiceTranscript;
-use super::{Store, now_ms};
+use super::{Store, now_ms, video_sizes};
 use crate::ids::{MessageId, UserId};
+use crate::media::VideoSize;
 use refs::{held_sql, is_referenced};
 
 /// Most attachments one message may carry. Without a cap the join table (and
@@ -60,6 +62,11 @@ pub struct AttachmentSummary {
     pub voice: Option<VoiceInfo>,
     /// What was heard in a voice message, while the Space transcribes them.
     pub transcript: Option<VoiceTranscript>,
+    /// The size a video is shown at, when its header says.
+    pub video: Option<VideoSize>,
+    /// Set when this is the gif of a link in the message.
+    #[serde(default)]
+    pub gif: Option<GifInfo>,
 }
 
 /// An uploaded original kept beside a compressed attachment.
@@ -145,10 +152,13 @@ impl Store {
         sha256: &[u8],
     ) -> anyhow::Result<Option<AttachmentSummary>> {
         let row = sqlx::query!(
-            r#"SELECT sha256 AS "sha256!: Vec<u8>", filename AS "filename!",
-                      content_type AS "content_type!", size AS "size!",
-                      original_size AS "original_size!", original_filename AS "original_filename!"
-               FROM attachments WHERE sha256 = ?"#,
+            r#"SELECT a.sha256 AS "sha256!: Vec<u8>", a.filename AS "filename!",
+                      a.content_type AS "content_type!", a.size AS "size!",
+                      a.original_size AS "original_size!",
+                      a.original_filename AS "original_filename!",
+                      v.width AS "video_width?: i64", v.height AS "video_height?: i64"
+               FROM attachments a LEFT JOIN attachment_video_sizes v ON v.sha256 = a.sha256
+               WHERE a.sha256 = ?"#,
             sha256
         )
         .fetch_optional(&self.pool)
@@ -162,6 +172,8 @@ impl Store {
             original: OriginalInfo::from_columns(r.original_size, r.original_filename),
             voice: None,
             transcript: None,
+            video: video_sizes::from_columns(r.video_width, r.video_height),
+            gif: None,
         }))
     }
 
@@ -184,10 +196,13 @@ impl Store {
                     a.content_type, a.size, CASE WHEN a.original_uploaded_by = m.author_id THEN a.original_size ELSE 0 END AS original_size, \
                     a.original_filename, ma.spoiler, \
                     ma.voice_duration_ms AS voice_ms, ma.voice_waveform AS voice_waveform, \
-                    t.status AS transcript_status, t.text AS transcript_text \
+                    t.status AS transcript_status, t.text AS transcript_text, \
+                    v.width AS video_width, v.height AS video_height, \
+                    ma.gif_link, ma.gif_width, ma.gif_height \
              FROM message_attachments ma \
              JOIN messages m ON m.id = ma.message_id \
              JOIN attachments a ON a.sha256 = ma.sha256 \
+             LEFT JOIN attachment_video_sizes v ON v.sha256 = a.sha256 \
              LEFT JOIN attachment_transcripts t ON t.sha256 = a.sha256 \
                   AND ma.voice_duration_ms IS NOT NULL \
                   AND (SELECT transcribe_voice_messages FROM space_settings WHERE id = 1) = 1 \
@@ -223,6 +238,15 @@ impl Store {
                 transcript: VoiceTranscript::from_columns(
                     row.try_get("transcript_status")?,
                     row.try_get("transcript_text")?,
+                ),
+                video: video_sizes::from_columns(
+                    row.try_get("video_width")?,
+                    row.try_get("video_height")?,
+                ),
+                gif: GifInfo::from_columns(
+                    row.try_get("gif_link")?,
+                    row.try_get("gif_width")?,
+                    row.try_get("gif_height")?,
                 ),
             };
             match grouped.iter_mut().find(|(id, _)| *id == message_id) {
@@ -310,7 +334,7 @@ impl Store {
 /// The link carries the name and voice mark from the author's own upload, the
 /// name falling back to the blob's first one when they have none recorded.
 ///
-/// A forward copies the name, spoiler and voice mark of the named message's link
+/// A forward copies the name, spoiler, voice and gif mark of the named message's link
 /// instead, so it shows what that showed; its sender may add a spoiler, not drop one.
 ///
 /// Authorization is [`may_link`]'s job and runs before the write lock is
@@ -358,12 +382,14 @@ pub(super) async fn link_attachment(
 ) -> Result<(), LinkError> {
     let affected = sqlx::query!(
             "INSERT INTO message_attachments
-                 (message_id, sha256, position, filename, spoiler, voice_duration_ms, voice_waveform)
+                 (message_id, sha256, position, filename, spoiler, voice_duration_ms, voice_waveform,
+                  gif_link, gif_width, gif_height)
              SELECT ?, a.sha256, ?,
                     CASE WHEN s.sha256 IS NULL THEN u.filename ELSE s.filename END,
                     MAX(COALESCE(s.spoiler, 0), ?),
                     CASE WHEN s.sha256 IS NULL THEN u.voice_duration_ms ELSE s.voice_duration_ms END,
-                    CASE WHEN s.sha256 IS NULL THEN u.voice_waveform ELSE s.voice_waveform END
+                    CASE WHEN s.sha256 IS NULL THEN u.voice_waveform ELSE s.voice_waveform END,
+                    s.gif_link, s.gif_width, s.gif_height
              FROM attachments a
              LEFT JOIN attachment_uploaders u ON u.sha256 = a.sha256 AND u.uploaded_by = ?
              LEFT JOIN message_attachments s ON s.message_id = ? AND s.sha256 = a.sha256
@@ -413,21 +439,29 @@ pub(super) async fn release_files(
 ) -> Result<Vec<String>, sqlx::Error> {
     let mut freed = Vec::new();
     for sha256 in files {
-        sqlx::query!(
-            "DELETE FROM message_attachments WHERE message_id = ? AND sha256 = ?",
-            message_id,
-            sha256
-        )
-        .execute(&mut **tx)
-        .await?;
-        let since = now_ms() - ORPHAN_GRACE_MS;
-        if is_referenced(tx, &sha256, &[message_id], since).await? {
-            continue;
-        }
-        sqlx::query!("DELETE FROM attachments WHERE sha256 = ?", sha256)
-            .execute(&mut **tx)
-            .await?;
-        freed.push(crate::media::to_hex(&sha256));
+        freed.extend(release_attachment(tx, message_id, &sha256).await?);
     }
     Ok(freed)
+}
+
+/// One attachment of a message, as [`release_message_attachments`] does with all of them.
+pub(super) async fn release_attachment(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    message_id: MessageId,
+    sha256: &[u8],
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query!(
+        "DELETE FROM message_attachments WHERE message_id = ? AND sha256 = ?",
+        message_id,
+        sha256
+    )
+    .execute(&mut **tx)
+    .await?;
+    if is_referenced(tx, sha256, &[message_id], now_ms() - ORPHAN_GRACE_MS).await? {
+        return Ok(None);
+    }
+    sqlx::query!("DELETE FROM attachments WHERE sha256 = ?", sha256)
+        .execute(&mut **tx)
+        .await?;
+    Ok(Some(crate::media::to_hex(sha256)))
 }

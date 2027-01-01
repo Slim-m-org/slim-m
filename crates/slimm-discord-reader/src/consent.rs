@@ -34,7 +34,17 @@ pub struct Agreement {
 
 type Tag = [u8; 32];
 
+/// What the question under a code is about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Question {
+    pub space: String,
+    pub is_settled: bool,
+    /// Not only read, but written to as well, for as long as it lasts.
+    pub is_link: bool,
+}
+
 struct Open {
+    is_link: bool,
     space: String,
     is_settled: bool,
     until: Instant,
@@ -88,8 +98,17 @@ impl Consents {
     }
 
     pub fn offer(&self, offer: Offer) -> oneshot::Receiver<Agreement> {
+        self.open(offer, false)
+    }
+
+    pub fn offer_link(&self, offer: Offer) -> oneshot::Receiver<Agreement> {
+        self.open(offer, true)
+    }
+
+    fn open(&self, offer: Offer, is_link: bool) -> oneshot::Receiver<Agreement> {
         let (answer, answered) = oneshot::channel();
         let open = Open {
+            is_link,
             space: offer.space,
             is_settled: offer.is_settled,
             until: Instant::now() + offer.valid_for,
@@ -99,22 +118,25 @@ impl Consents {
         answered
     }
 
-    /// No code that was shown before is answered any more.
+    /// No code that was shown for a copy before is answered any more.
     pub fn withdraw(&self) {
-        self.state().offers.clear();
+        self.state().offers.retain(|_, offer| offer.is_link);
     }
 
-    /// The owner typed a code: the Space it is for, whether its address is settled, and what
-    /// the button has to send back.
-    pub fn ask(&self, code: &str, guild: u64, user: u64) -> Option<((String, bool), Uuid)> {
+    /// The owner typed a code: what it is for, and what the button has to send back.
+    pub fn ask(&self, code: &str, guild: u64, user: u64) -> Option<(Question, Uuid)> {
         let mut state = self.state();
         state.drop_old();
         let code = tag(code);
         let open = state.offers.get(&code)?;
-        let space = (open.space.clone(), open.is_settled);
+        let question = Question {
+            space: open.space.clone(),
+            is_settled: open.is_settled,
+            is_link: open.is_link,
+        };
         let button = Uuid::now_v7();
         state.asked.insert(button, Asked { code, guild, user });
-        Some((space, button))
+        Some((question, button))
     }
 
     /// The owner pressed the button. A code answers once.

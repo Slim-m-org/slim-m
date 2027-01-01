@@ -122,7 +122,8 @@ class VoiceInputSettings {
   Future<void> restoreNoiseSuppression() async {
     _noiseSuppression = await loadNoiseSuppressionChoice(_ref);
     _applyNoiseSuppression();
-    await refreshSpaceNoiseSuppression();
+    // Not awaited: bootstrap waits on this restore, and a server that never answers kept the splash up.
+    unawaited(refreshSpaceNoiseSuppression());
   }
 
   /// Live, in-call equivalent of [restoreNoiseSuppression].
@@ -159,12 +160,19 @@ class VoiceInputSettings {
     _spaceDefaultTimer = null;
   }
 
-  void _applyNoiseSuppression() => _session.setStrongNoiseSuppression(
-    _noiseSuppression.isStrong(spaceStrong: _spaceStrongNoiseSuppression),
-    strongest: _noiseSuppression.isStrongest(
-      supported: _ref.read(strongestSupportedProvider),
-    ),
-  );
+  /// Under Studio the filter choice is left as it was; on the way out it is set first, so the capture reopens once.
+  void _applyNoiseSuppression() {
+    final studio = _noiseSuppression == NoiseSuppressionChoice.studio;
+    if (!studio) {
+      _session.setStrongNoiseSuppression(
+        _noiseSuppression.isStrong(spaceStrong: _spaceStrongNoiseSuppression),
+        strongest: _noiseSuppression.isStrongest(
+          supported: _ref.read(strongestSupportedProvider),
+        ),
+      );
+    }
+    _session.setStudioMicrophone(studio);
+  }
 
   /// Push-to-talk decides when you are heard, so the gate only meters then.
   void _applyInputGate() => _session.setInputGate(

@@ -366,7 +366,7 @@ classes! {
     /// streak; a refill of one per five seconds bounds the sustained rate.
     /// See `docs/decisions/0044-rich-presence.md`.
     PresenceActivity,
-    /// A member's profile edit (`PATCH /me`, removing an avatar or banner).
+    /// A member's profile edit (`PATCH /me`, removing an avatar, banner or call tile picture).
     ///
     /// Each accepted edit is announced to every connected client, and each of
     /// those answers with a profile fetch, so this sits well under

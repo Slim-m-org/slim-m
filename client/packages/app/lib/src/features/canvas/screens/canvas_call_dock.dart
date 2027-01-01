@@ -52,6 +52,7 @@ import '../../voice/widgets/dock_solo_controls.dart';
 import '../../voice/widgets/voice_call_controls.dart';
 import '../../voice/providers/voice_controller.dart';
 import '../../voice/providers/voice_flags.dart';
+import '../../voice/providers/voice_settings_storage.dart' show boardHandId;
 import '../../../widgets/floating_dock_card.dart';
 import '../providers/canvas_edge_style.dart';
 import '../providers/canvas_toggle_refocus.dart';
@@ -181,7 +182,7 @@ class CanvasCallDock extends ConsumerWidget {
         width: 0,
         controller: call.controller,
         voice: call.voice,
-        handInRow: false,
+        besideTools: true,
         toggle: toggle,
       ),
     );
@@ -204,7 +205,7 @@ class CanvasCallDock extends ConsumerWidget {
                 width: width,
                 controller: call.controller,
                 voice: call.voice,
-                handInRow: false,
+                besideTools: true,
                 toggle: toggle,
               ),
               extras: dockExtras(
@@ -279,7 +280,7 @@ class CanvasCallDock extends ConsumerWidget {
             width: width,
             controller: call.controller,
             voice: call.voice,
-            handInRow: false,
+            besideTools: true,
             toggle: _toggle(
               canvas,
               ref.read(canvasToggleRefocusProvider.notifier),
@@ -298,7 +299,7 @@ class CanvasCallDock extends ConsumerWidget {
           width: width,
           controller: call.controller,
           voice: call.voice,
-          handInRow: false,
+          besideTools: true,
           hints: false,
         ),
       ),
@@ -324,16 +325,30 @@ class CanvasCallDock extends ConsumerWidget {
     WidgetRef ref,
     CallDockData call, {
     DockItem? toggle,
-  }) => CallControls(
-    controller: call.controller,
-    voice: call.voice,
-    hints: false,
-    extras: dockExtras(
+  }) {
+    // The one-row layout is only chosen where every pinned control fits.
+    final hand = roomyHandSlot(
       ref,
-      alone: soloMusicInDock(context, ref),
-      toggle: toggle,
-    ),
-  );
+      CallRowOptions(
+        width: 0,
+        controller: call.controller,
+        voice: call.voice,
+        besideTools: true,
+      ),
+    );
+    return CallControls(
+      controller: call.controller,
+      voice: call.voice,
+      hints: false,
+      hand: hand,
+      handId: boardHandId,
+      extras: dockExtras(
+        ref,
+        alone: soloMusicInDock(context, ref),
+        toggle: toggle,
+      ),
+    );
+  }
 
   static DockItem? _toggle(
     CanvasDockData canvas, [

@@ -64,10 +64,10 @@ mod screen_consent;
 mod voice_nudge;
 pub use created_lookups::{CreatedFacts, CreatedLookups};
 pub use event::{
-    AccountNotificationScope, CallCardNews, CallKeyNews, CanvasEvent, CardChange, CommentChange,
-    ConnectorRunRequest, Event, KeyNotice, MessageEvent, ModuleRoomChange, PresenceChange,
-    RingDecline, RoleChange, RoleLook, RoomJson, SealedFor, SpokenAct, SpokenCandidate,
-    SpokenConfirm, VoiceRemovalReason, WatchTickNews,
+    AccountNotificationScope, BotReply, CallCardNews, CallKeyNews, CanvasEvent, CardChange,
+    CommentChange, ConnectorRunRequest, Event, KeyNotice, MessageEvent, ModuleRoomChange,
+    PresenceChange, RingDecline, RoleChange, RoleLook, RoomJson, SealedFor, SpokenAct,
+    SpokenCandidate, SpokenConfirm, VoiceRemovalReason, WatchTickNews,
 };
 pub(crate) use event_class::{moves_permissions, moves_places};
 pub use event_util::{CastBallot, ReactionChange, ReactionMoved};
@@ -136,6 +136,7 @@ pub struct Hub {
     places_epoch: Arc<AtomicU64>,
     blocks_epoch: Arc<AtomicU64>,
     idle_poll_interval: Duration,
+    screen_settle: Duration,
     memory_guard: Arc<MemoryGuard>,
     moderation: Arc<ModerationClock>,
     /// Durable events since the start, counted before each goes to the sockets.
@@ -150,9 +151,12 @@ pub struct Hub {
 /// Default value of [`Hub::idle_poll_interval`]: how often a live connection
 /// checks whether its user just crossed the idle threshold, in either
 /// direction, so the transition can be announced (see
-/// `http::ws::signals::watch_idle`). Idle itself does not move this fast; it
+/// `http::ws::standing_watch`). Idle itself does not move this fast; it
 /// only bounds how long an announcement can lag the real transition by.
 const IDLE_POLL_INTERVAL: Duration = Duration::from_secs(30);
+
+/// Default value of [`Hub::screen_settle`]: long enough that clicking through Spaces shows nobody a flicker.
+const SCREEN_SETTLE: Duration = Duration::from_secs(3);
 
 impl Default for Hub {
     fn default() -> Self {
@@ -187,6 +191,7 @@ impl Hub {
             places_epoch: Arc::new(AtomicU64::new(0)),
             blocks_epoch: Arc::new(AtomicU64::new(0)),
             idle_poll_interval: IDLE_POLL_INTERVAL,
+            screen_settle: SCREEN_SETTLE,
             memory_guard: Arc::new(MemoryGuard::new()),
             moderation: Arc::new(ModerationClock::new()),
             published: Arc::new(AtomicU64::new(0)),
@@ -241,6 +246,19 @@ impl Hub {
             idle_poll_interval: interval,
             ..Self::new()
         }
+    }
+
+    /// Builds a hub where a switch between Spaces settles after `settle`, for a test.
+    pub fn with_screen_settle(settle: Duration) -> Self {
+        Self {
+            screen_settle: settle,
+            ..Self::new()
+        }
+    }
+
+    /// How long somebody's screen must stay on, or off, this Space before others are told.
+    pub fn screen_settle(&self) -> Duration {
+        self.screen_settle
     }
 
     /// How often a live connection checks whether its user just crossed the

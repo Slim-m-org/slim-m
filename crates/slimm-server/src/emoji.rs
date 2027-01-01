@@ -87,13 +87,7 @@ pub enum AddError {
 /// characters are illegal sends them hunting for a character that is not
 /// there.
 pub fn normalize_name(raw: &str) -> Result<String, NameProblem> {
-    let name: String = raw
-        .trim()
-        .to_ascii_lowercase()
-        .chars()
-        .map(|c| if c == ' ' || c == '-' { '_' } else { c })
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
-        .collect();
+    let name = typeable(raw);
     if name.is_empty() {
         return Err(NameProblem::Unusable);
     }
@@ -101,6 +95,41 @@ pub fn normalize_name(raw: &str) -> Result<String, NameProblem> {
         return Err(NameProblem::TooLong { length: name.len() });
     }
     Ok(name)
+}
+
+fn typeable(raw: &str) -> String {
+    let lower = raw.trim().to_ascii_lowercase();
+    let typed = lower
+        .chars()
+        .map(|c| if c == ' ' || c == '-' { '_' } else { c });
+    typed
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .collect()
+}
+
+/// Whether [`typeable`] leaves out letters of `raw`, so that nobody finds it by them.
+pub(crate) fn loses_letters(raw: &str) -> bool {
+    raw.chars().any(|c| c.is_alphanumeric() && !c.is_ascii())
+}
+
+/// The `n`th name to try for something that was called `raw` elsewhere, cut so that its number
+/// fits; `otherwise` for one of which nothing can be typed.
+pub(crate) fn numbered_name(raw: &str, otherwise: &str, n: usize) -> String {
+    let mut name = typeable(raw);
+    // What stood between letters that are gone.
+    if loses_letters(raw) {
+        name = name.trim_matches('_').to_owned();
+    }
+    if name.is_empty() {
+        otherwise.clone_into(&mut name);
+    }
+    let end = if n > 1 {
+        format!("_{n}")
+    } else {
+        String::new()
+    };
+    name.truncate(MAX_NAME_LEN - end.len());
+    name + &end
 }
 
 /// One image that has passed every check [`add_emoji`] and [`bulk`] apply
@@ -323,6 +352,23 @@ mod tests {
             normalize_name(&format!("  {}  ", "A B".repeat(15))),
             Err(NameProblem::TooLong { length: 45 })
         );
+    }
+
+    #[test]
+    fn a_number_fits_into_the_longest_name() {
+        let long = "Abcdefghijklmnopqrstuvwxyz_12345";
+        assert_eq!(numbered_name(long, "emoji", 1), long.to_lowercase());
+        assert_eq!(
+            numbered_name(long, "emoji", 12),
+            "abcdefghijklmnopqrstuvwxyz_12_12"
+        );
+        assert_eq!(numbered_name("Wavy Cat!", "sticker", 1), "wavy_cat");
+        assert_eq!(numbered_name("\u{44f}", "sticker", 2), "sticker_2");
+        assert_eq!(
+            numbered_name("\u{44f} \u{44f} ok-1 \u{44f}", "sticker", 1),
+            "ok_1"
+        );
+        assert_eq!(numbered_name("_hi_", "emoji", 1), "_hi_");
     }
 
     /// Two spellings of one name must not become two emoji, or a message

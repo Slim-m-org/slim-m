@@ -15,6 +15,7 @@ use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan};
 
+use crate::arrange::Arrange as _;
 use crate::config::Config;
 use crate::db::leftovers::is_readable;
 use crate::sleep::work;
@@ -59,7 +60,7 @@ pub(super) async fn take_turn(folder: &Path) -> anyhow::Result<Option<File>> {
         .with_context(|| format!("opening {}", folder.display()))?
         .into_std()
         .await;
-    let locked = tokio::task::spawn_blocking(move || file.lock().map(|()| file)).await?;
+    let locked = crate::blocking::blocking(move || file.lock().map(|()| file)).await?;
     Ok(locked
         .inspect_err(|error| tracing::debug!(%error, "the folder of copies cannot be locked"))
         .ok())
@@ -102,7 +103,7 @@ fn files(folder: &Path) -> Vec<PathBuf> {
 /// The finished copies, newest first.
 pub(super) fn copies(folder: &Path) -> Vec<Copy> {
     let mut found: Vec<Copy> = files(folder).into_iter().filter_map(parse).collect();
-    found.sort_by_key(|copy| std::cmp::Reverse((copy.taken, copy.from)));
+    found.arrange_by_key(|copy| std::cmp::Reverse((copy.taken, copy.from)));
     found
 }
 
@@ -176,7 +177,7 @@ pub fn spawn_expiry(config: &Config) {
         return;
     }
     let keep_days = config.pre_update_keep_days.get();
-    tokio::spawn(async move {
+    crate::blocking::detached(async move {
         let mut look = tokio::time::interval(LOOK_EVERY);
         loop {
             look.tick().await;

@@ -78,6 +78,27 @@ Where the maximised view already filled the monitor (an auto-hidden taskbar, or 
 The runner therefore gives the move the monitor's size as well (`windows/runner/fullscreen_step.h`), so the view changes size once or not at all.
 A new native resize path on Windows must not pass through a size it does not keep.
 
+A pop-out goes full screen through the engine itself, which takes its caption and resize border and gives it the monitor in one step.
+The engine keeps that as a flag of its own and does not notice what others do to the window, so `popout_window_proc.cpp` holds the window to it for as long as it has no resize border (`popout_full_screen.h`):
+any move lands on the whole of the nearest monitor, which covers Win+Shift+arrow and an unplugged screen, and the maximize box is gone, so Win+arrow cannot snap it.
+A picture that changed shape meanwhile makes the way back two resizes, to the old place and from there to the new shape.
+Neither is the full screen size the view just had, so the view cannot freeze as above.
+The second one does not go through the engine's own `SetContentSize`: that adds the frame a pop-out does not have and counts in the primary screen's scale, not the window's.
+A full screen pop-out that was moved to a screen of another scale (Win+Shift+arrow) is resized more often, since the engine places it, Windows suggests a size for the new scale and the engine places it again.
+That does pass through a size it does not keep; it has not been tried on real hardware.
+
+## Keyboard focus in a pop-out
+
+All windows share one Flutter focus tree, and a key goes to whatever has the focus there, whichever window it was typed in.
+The Windows engine moves that focus when another window gets the keyboard (`FlutterWindowsView::OnFocus`); the Linux engine never does.
+There the main window only reports `inactive`, for which Flutter parks the focus on the root of the tree, so a pop-out never had it and Tab reached nothing.
+
+`PopOutViewFocus` therefore reports the focus on Linux as the Windows engine would: to the pop-out in front, and back to the main window once that is `resumed`, which finds its text field again.
+It looks at the windows once the events of a switch are over, because their order is not fixed and the parking may come last.
+
+The app's own shortcuts, Tab and Enter among them, end at the main window's view, so `PopOutKeys` brings Flutter's default ones and passes the focus on from the view to the content below them.
+Its F and Escape are heard before the focus tree and kept from it, in case something in the main window took the focus meanwhile.
+
 ## The rule
 
 **Never pauses, in any state.**

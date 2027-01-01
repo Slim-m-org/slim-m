@@ -69,7 +69,7 @@ void main() {
       final health = VoiceHealth()
         ..observeRemote('ann', 'Ann', read(0, 0, 0, 0, 0))
         ..observeRemote('ann', 'Ann', now);
-      final poor = health.poorConnections.value.contains('ann');
+      final poor = health.cause.value != null;
       final line = concealmentLine('Ann', read(0, 0, 0, 0, 0), now);
       expect(line != null, poor, reason: 'the log and the hint agree');
       return poor;
@@ -197,36 +197,36 @@ void main() {
     test('stays off while audio is clean', () {
       final health = VoiceHealth();
       _feed(health, [0, 0.01, 0.0, 0.02]);
-      expect(health.poorConnections.value, isEmpty);
+      expect(health.cause.value, isNull);
     });
 
     test('shows after concealment is high for 5 seconds', () {
       final health = VoiceHealth();
       _feed(health, [0.0, 0.2]);
-      expect(health.poorConnections.value, {'ann'});
+      expect(health.cause.value, ConnectionCause.unclear);
     });
 
     test('a burst shorter than 5 seconds does not show it', () {
       final health = VoiceHealth();
       _feed(health, [0.0, 0.5, 0.0, 0.5, 0.0], step: 2);
-      expect(health.poorConnections.value, isEmpty);
+      expect(health.cause.value, isNull);
     });
 
     test('a hint that shows does not flicker on a good interval', () {
       final health = VoiceHealth();
       var changes = 0;
-      health.poorConnections.addListener(() => changes++);
+      health.cause.addListener(() => changes++);
       _feed(health, [0.2, 0.0, 0.2, 0.0, 0.2, 0.04, 0.2]);
-      expect(health.poorConnections.value, {'ann'});
+      expect(health.cause.value, ConnectionCause.unclear);
       expect(changes, 1);
     });
 
     test('clears only after 10 seconds clearly good', () {
       final health = VoiceHealth();
       _feed(health, [0.2, 0.0]);
-      expect(health.poorConnections.value, {'ann'});
+      expect(health.cause.value, ConnectionCause.unclear);
       _feed(health, [0.2, 0.0, 0.0]);
-      expect(health.poorConnections.value, isEmpty);
+      expect(health.cause.value, isNull);
     });
 
     test('a muted gap is not counted as concealment', () {
@@ -235,25 +235,25 @@ void main() {
       health.skip('ann');
       health.observeRemote('ann', 'Ann', _remote(60, concealed: 60.0 * _rate));
       health.observeRemote('ann', 'Ann', _remote(65, concealed: 60.0 * _rate));
-      expect(health.poorConnections.value, isEmpty);
+      expect(health.cause.value, isNull);
     });
 
     test('someone flagged poor who then mutes loses the hint', () {
       final health = VoiceHealth();
       _feed(health, [0.2, 0.2]);
-      expect(health.poorConnections.value, {'ann'});
+      expect(health.cause.value, ConnectionCause.unclear);
       health.skip('ann');
-      expect(health.poorConnections.value, isEmpty);
+      expect(health.cause.value, isNull);
     });
 
     test('someone who left no longer has a hint', () {
       final health = VoiceHealth();
       _feed(health, [0.2, 0.2]);
       health.retain({});
-      expect(health.poorConnections.value, isEmpty);
+      expect(health.cause.value, isNull);
     });
 
-    test('a high round trip on our own audio marks us', () {
+    test('a high round trip on our own audio is our connection', () {
       final health = VoiceHealth();
       AudioSendSample at(int s) => AudioSendSample(
             timestampMs: s * 1000,
@@ -261,9 +261,10 @@ void main() {
             bytesSent: s * 4000,
             rttMs: 600,
           );
-      health.observeLocal('me', at(0));
-      health.observeLocal('me', at(5));
-      expect(health.poorConnections.value, {'me'});
+      health.observeLocal(at(0));
+      health.observeLocal(at(5));
+      expect(health.cause.value, ConnectionCause.connection);
+      expect(health.poorConnections.value, isEmpty);
     });
   });
 
@@ -306,8 +307,8 @@ void main() {
       final health = VoiceHealth();
       AudioSendSample at(int s) =>
           AudioSendSample(timestampMs: s * 1000, packetsSent: s * 50, rttMs: 1);
-      health.observeLocal('me', at(0));
-      health.observeLocal('me', at(5));
+      health.observeLocal(at(0));
+      health.observeLocal(at(5));
       final lines = health.finish();
       expect(lines, hasLength(1));
       expect(lines.single, contains('call summary you:'));
@@ -324,8 +325,8 @@ void main() {
             totalAudioEnergy: energy,
             totalSamplesDuration: s.toDouble(),
           );
-      health.observeLocal('me', at(0, 0));
-      health.observeLocal('me', at(5, 0.5));
+      health.observeLocal(at(0, 0));
+      health.observeLocal(at(5, 0.5));
       health.takeMinuteLine();
       now = now.add(const Duration(seconds: 61));
       expect(health.takeMinuteLine(), contains('level=-10dB'));
@@ -366,14 +367,14 @@ void main() {
     test('a departed stream does not come back flagged poor', () {
       final health = VoiceHealth();
       _feed(health, [0.1, 0.1]);
-      expect(health.poorConnections.value, {'ann'});
+      expect(health.cause.value, ConnectionCause.unclear);
 
       health.retain({});
-      expect(health.poorConnections.value, isEmpty);
+      expect(health.cause.value, isNull);
       health.retain({'ann'});
       _ticks(health, 'ann', 'Ann');
       health.retain({'ann'});
-      expect(health.poorConnections.value, isEmpty);
+      expect(health.cause.value, isNull);
     });
 
     test('a muted stream leaves no stale numbers, only its name and why', () {
@@ -385,7 +386,7 @@ void main() {
       now = now.add(const Duration(seconds: 61));
       final line = health.takeMinuteLine()!;
       expect(line, contains('Ann: no audio (muted or no stats yet)'));
-      expect(line, isNot(contains('conceal=')));
+      expect(line, isNot(contains('Ann: conceal=')));
     });
 
     test('one empty read in the last seconds still names the other person', () {
@@ -438,9 +439,8 @@ void main() {
       _ticks(health, 'a', 'Ann');
       health.finish();
       final first = health.lastCall.value;
-      health.observeLocal('me', const AudioSendSample(timestampMs: 0));
+      health.observeLocal(const AudioSendSample(timestampMs: 0));
       health.observeLocal(
-        'me',
         const AudioSendSample(timestampMs: 10000, packetsSent: 500),
       );
       health.finish();

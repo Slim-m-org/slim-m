@@ -14,6 +14,9 @@ pub(super) enum ClientFrame {
         /// then says whether the person is at the device right now.
         #[serde(default)]
         active: Option<bool>,
+        /// As in [`Self::Viewing`], so that nobody is told as here for the moment until that comes.
+        #[serde(default)]
+        elsewhere: bool,
     },
     #[serde(rename = "ping")]
     Ping,
@@ -33,6 +36,10 @@ pub(super) enum ClientFrame {
         channel_ids: Vec<String>,
         #[serde(default)]
         active: bool,
+        /// The client has another Space on its screen. Carried here, and not in a frame of its own,
+        /// because the front door of a sleeping Space keeps this frame and wakes nobody for it.
+        #[serde(default)]
+        elsewhere: bool,
     },
     /// The canvases this connection has open, replacing its previous report.
     /// Until one arrives the connection receives every canvas's live cursors and previews.

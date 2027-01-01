@@ -21,6 +21,7 @@ use crate::notification_schedule::{DayWindow, OffHoursMode, WEEKDAYS};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::{DaySetting, NotificationScheduleDetail};
+use crate::time_zones::time_zone;
 
 /// A snooze may not outlast a week: long enough for "until Monday" from any
 /// day, short enough that an account can never lock its own notifications
@@ -163,7 +164,7 @@ async fn set_schedule(
     State(state): State<AppState>,
     Json(req): Json<SetScheduleRequest>,
 ) -> Result<Json<NotificationScheduleResponse>, ApiError> {
-    if jiff::tz::TimeZone::get(&req.timezone).is_err() {
+    if time_zone(&req.timezone).is_none() {
         return Err(ApiError::BadRequest(
             "timezone must be a resolvable IANA time zone name",
         ));

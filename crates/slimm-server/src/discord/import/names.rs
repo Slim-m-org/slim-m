@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
 use super::Imports;
+use crate::arrange::Arrange as _;
 use crate::hidden_chars::fold_accents;
 use crate::ids::UserId;
 use crate::store::Store;
@@ -47,11 +48,11 @@ impl Names {
                 username: fold_accents(&person.username).into(),
             })
             .collect();
-        names.sort_by(|a, b| (&a.display_name, a.id.0).cmp(&(&b.display_name, b.id.0)));
+        names.arrange_by(|a, b| (&a.display_name, a.id.0).cmp(&(&b.display_name, b.id.0)));
         let names = Arc::new(names);
         *kept = Some((Instant::now(), names.clone()));
         let place = self.clone();
-        tokio::spawn(async move {
+        crate::blocking::detached(async move {
             tokio::time::sleep(GOOD_FOR).await;
             place.0.lock().await.take();
         });

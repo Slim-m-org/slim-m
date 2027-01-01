@@ -48,6 +48,13 @@ pub(super) async fn collect(b: &mut Builder<'_>, user: UserId) -> anyhow::Result
         &settings.unwrap_or_else(|| json!({})),
     )
     .await?;
+    let space_list = store.export_member_space_list(user).await?;
+    b.json(
+        "space_list.json",
+        "When your list of Spaces kept here last changed. The list itself is in your app",
+        &space_list.unwrap_or_else(|| json!({})),
+    )
+    .await?;
     b.jsonl(
         "linked_accounts.jsonl",
         "Accounts you linked, such as Discord",
@@ -159,6 +166,12 @@ async fn profile_images(
     {
         b.binary("profile/banner", "Your profile banner image", &bytes)
             .await?;
+    }
+    if !profile["call_tile_picture_updated_at"].is_null()
+        && let Ok(bytes) = b.media().read_call_tile_picture(&id).await
+    {
+        let about = "The picture of your own for your tile in calls";
+        b.binary("profile/call-tile", about, &bytes).await?;
     }
     Ok(())
 }

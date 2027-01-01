@@ -32,6 +32,10 @@ pub mod locks;
 #[allow(dead_code)]
 pub mod livekit_webhook;
 
+/// A stand-in for the program that makes videos smaller.
+#[allow(dead_code)]
+pub mod video_transcoder;
+
 /// Finishing a Discord link: the callback page's handoff and the app's completion.
 #[allow(dead_code)]
 pub mod discord_link;
@@ -39,6 +43,10 @@ pub mod discord_link;
 /// "Sign in with Slack" against a made-up Slack.
 #[allow(dead_code)]
 pub mod slack_link;
+
+/// A made-up host on the other end of the line.
+#[allow(dead_code)]
+pub mod made_up_host;
 
 /// The real sign-in portal beside a made-up Discord.
 #[allow(dead_code)]
@@ -95,6 +103,9 @@ pub mod images;
 
 #[allow(dead_code)]
 pub mod sounds;
+
+#[allow(dead_code)]
+pub mod video_files;
 
 /// Canvas reads and removals through the product's own paths.
 #[allow(dead_code)]

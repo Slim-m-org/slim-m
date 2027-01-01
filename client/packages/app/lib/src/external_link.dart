@@ -31,6 +31,14 @@ Future<bool> openExternalHttpUrl(
   return launcher(uri, mode: LaunchMode.externalApplication);
 }
 
+/// Opens a page that leads back here: in place of the app in a browser, so that
+/// nobody ends up with two tabs of it, and in the browser from an installed app.
+Future<bool> openPageThatLeadsBack(Uri url) => launchUrl(
+  url,
+  mode: LaunchMode.externalApplication,
+  webOnlyWindowName: '_self',
+);
+
 /// Opens Steam on the game with [appId] (`steam://run/<id>`), which shows the
 /// store page when the viewer does not own it, and only for a positive
 /// integer id. The other non-http scheme that leaves the app is `spotify:`,

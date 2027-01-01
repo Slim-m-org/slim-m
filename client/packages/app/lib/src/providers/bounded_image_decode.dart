@@ -12,10 +12,18 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart'
-    show immutable, kIsWeb, visibleForTesting;
+    show
+        SynchronousFuture,
+        describeIdentity,
+        immutable,
+        kIsWeb,
+        visibleForTesting;
 import 'package:flutter/painting.dart';
 
+import 'held_picture.dart';
 import 'image_header_size.dart';
+
+export 'held_picture.dart' show namePicture;
 
 /// The declared size of an image was past the ceiling the caller allows.
 class ImageTooLargeException implements Exception {
@@ -131,22 +139,25 @@ const int kMaxDeclaredGifPixels = 16 * 1000 * 1000;
 /// server accepts (up to 160 MP) stays cheap at screen size.
 const int kMaxDeclaredScaledDecodePixels = 200 * 1000 * 1000;
 
+bool _startsWith(Uint8List bytes, List<int> magic, [int offset = 0]) {
+  if (bytes.length < offset + magic.length) return false;
+  for (var i = 0; i < magic.length; i++) {
+    if (bytes[offset + i] != magic[i]) return false;
+  }
+  return true;
+}
+
+/// Whether [bytes] are a JPEG or WebP, whose decoder answers a smaller picture
+/// by itself; the engine shrinks every other format after decoding it whole.
+bool isShrunkByDecoder(Uint8List bytes) =>
+    _startsWith(bytes, const [0xFF, 0xD8, 0xFF]) ||
+    (_startsWith(bytes, const [0x52, 0x49, 0x46, 0x46]) &&
+        _startsWith(bytes, const [0x57, 0x45, 0x42, 0x50], 8));
+
 /// The declared-pixel ceiling that fits the format [bytes] starts as.
 int declaredPixelCeiling(Uint8List bytes) {
-  bool startsWith(List<int> magic, [int offset = 0]) {
-    if (bytes.length < offset + magic.length) return false;
-    for (var i = 0; i < magic.length; i++) {
-      if (bytes[offset + i] != magic[i]) return false;
-    }
-    return true;
-  }
-
-  if (startsWith(const [0xFF, 0xD8, 0xFF]) ||
-      (startsWith(const [0x52, 0x49, 0x46, 0x46]) &&
-          startsWith(const [0x57, 0x45, 0x42, 0x50], 8))) {
-    return kMaxDeclaredScaledDecodePixels;
-  }
-  if (startsWith(const [0x47, 0x49, 0x46, 0x38])) {
+  if (isShrunkByDecoder(bytes)) return kMaxDeclaredScaledDecodePixels;
+  if (_startsWith(bytes, const [0x47, 0x49, 0x46, 0x38])) {
     return kMaxDeclaredGifPixels;
   }
   return kMaxDeclaredPixels;
@@ -168,46 +179,74 @@ Future<void> checkDeclaredSize(
   if (width * height > maxPixels) throw ImageTooLargeException(width, height);
 }
 
-/// A [BoundedMemoryImage] known by [name], not by its bytes: a file read again
-/// finds the picture already decoded instead of adding one more to the cache.
-@immutable
-class NamedMemoryImage extends BoundedMemoryImage {
-  const NamedMemoryImage(this.name, super.bytes);
-
-  /// Names one file whose bytes never change.
-  final String name;
-
-  @override
-  bool operator ==(Object other) =>
-      other is NamedMemoryImage &&
-      other.name == name &&
-      other.bytes.length == bytes.length;
-
-  @override
-  int get hashCode => Object.hash(name, bytes.length);
-}
-
 /// A [MemoryImage] that refuses a picture declaring more pixels than its
-/// format allows ([declaredPixelCeiling]), so it fails like any undecodable image does.
+/// format allows ([declaredPixelCeiling]), so it fails like any undecodable image does,
+/// and that leaves only a [PictureKey] in the picture cache, never the file.
 @immutable
-class BoundedMemoryImage extends MemoryImage {
-  const BoundedMemoryImage(super.bytes);
+class BoundedMemoryImage extends ImageProvider<PictureKey> with ResumedPicture {
+  const BoundedMemoryImage(this.bytes, {this.name});
+
+  final Uint8List bytes;
+
+  /// Which file this is, where [namePicture] was not told already.
+  final String? name;
+
+  PictureKey get key => PictureKey.of(bytes, name: name);
 
   @override
-  ImageStreamCompleter loadImage(
-    MemoryImage key,
-    ImageDecoderCallback decode,
-  ) => super.loadImage(key, (buffer, {getTargetSize}) async {
+  Future<PictureKey> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(key);
+
+  @override
+  ImageStreamCompleter loadImage(PictureKey key, ImageDecoderCallback decode) =>
+      PictureCompleter(
+        codec: _codec(decode),
+        fileBytes: bytes.length,
+        debugLabel: 'BoundedMemoryImage(${describeIdentity(bytes)})',
+      )..cacheKey = key;
+
+  Future<ui.Codec> _codec(ImageDecoderCallback decode) async {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
     try {
       await checkDeclaredSize(
         buffer,
-        bytes: key.bytes,
-        maxPixels: declaredPixelCeiling(key.bytes),
+        bytes: bytes,
+        maxPixels: declaredPixelCeiling(bytes),
       );
     } catch (_) {
       buffer.dispose();
       rethrow;
     }
-    return decode(buffer, getTargetSize: getTargetSize);
-  });
+    return decode(buffer);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is BoundedMemoryImage && other.key == key;
+
+  @override
+  int get hashCode => key.hashCode;
+}
+
+/// A file decoded to fit within [width] by [height], for every picture that
+/// is drawn smaller than it is.
+@immutable
+class SizedPicture extends ResizeImage with ResumedPicture {
+  SizedPicture(Uint8List bytes, {super.width, super.height, String? name})
+    : super(
+        BoundedMemoryImage(bytes, name: name),
+        policy: width == null || height == null
+            ? ResizeImagePolicy.exact
+            : ResizeImagePolicy.fit,
+      );
+
+  @override
+  ImageStreamCompleter loadImage(
+    ResizeImageKey key,
+    ImageDecoderCallback decode,
+  ) {
+    final completer = super.loadImage(key, decode);
+    if (completer is PictureCompleter) completer.cacheKey = key;
+    return completer;
+  }
 }

@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../../../routing/breakpoints.dart' show paneGutterOf;
 import '../../accounts/providers/account_providers.dart';
 import '../../accounts/widgets/call_elsewhere_view.dart';
 import '../providers/mic_button.dart';
@@ -121,8 +122,8 @@ class _Pill extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Padding(
       key: CallKeyboardPill.pillKey,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.s8,
+      padding: EdgeInsets.symmetric(
+        horizontal: paneGutterOf(context),
         vertical: AppSpacing.s4,
       ),
       child: DecoratedBox(

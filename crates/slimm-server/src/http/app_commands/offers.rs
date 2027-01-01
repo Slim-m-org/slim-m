@@ -9,6 +9,7 @@ use slimm_discord::permissions;
 use uuid::Uuid;
 
 use super::may_use;
+use crate::arrange::Arrange as _;
 use crate::discord::commands::wire;
 use crate::discord::ids::Ids;
 use crate::http::AppState;
@@ -146,7 +147,7 @@ async fn bots_here(
 ) -> anyhow::Result<HashMap<UserId, String>> {
     let store = &state.store;
     let mut bots: Vec<UserId> = commands.iter().map(|command| command.bot_id).collect();
-    bots.sort_unstable();
+    bots.arrange();
     bots.dedup();
     let silenced = store.timed_out_among_until(&bots).await?;
     let mut names = HashMap::new();

@@ -85,13 +85,15 @@ void _quickRetries() {
 
 void main() {
   test('only the most recent unwatched images stay in memory', () async {
+    // 120 of these weigh about twice what is kept.
+    final heavy = Uint8List(100 * 1024)..setAll(0, _png);
     var requests = 0;
     final container = _container(
       cache: NoopEmojiImageCache(),
       httpClient: MockClient((request) async {
         requests++;
         return http.Response.bytes(
-          _png,
+          heavy,
           200,
           headers: {'content-type': 'image/png'},
         );

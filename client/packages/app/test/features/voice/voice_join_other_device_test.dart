@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:slimm_api/api.dart' show TransportException;
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_screen.dart';
@@ -32,9 +33,11 @@ http.Client _api(
   Set<String> occupied, {
   Set<String> mine = const {},
   bool older = false,
+  void Function(http.Request request)? onRequest,
 }) {
   final base = voiceApi();
   return MockClient((request) async {
+    onRequest?.call(request);
     final path = request.url.path;
     final notice = noticeNotOwed(request);
     if (notice != null) return notice;
@@ -157,6 +160,43 @@ void main() {
 
     expect(controller.state.channelId, 'channel-1');
     expect(find.text('Join here'), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('join here after a wait for the server is a press of its own', (
+    tester,
+  ) async {
+    var away = true;
+    final tokenAsks = <Map<String, String>>[];
+    final controller = harness.controllerWith(
+      FakeSession(),
+      _api(
+        {'channel-1'},
+        onRequest: (request) {
+          if (away) throw const TransportException('offline');
+          if (request.url.path.endsWith('/voice/token')) {
+            tokenAsks.add(request.url.queryParameters);
+          }
+        },
+      ),
+    );
+    await tester.pumpWidget(
+      _harness(const VoiceScreen(channelId: 'channel-1'), harness.container),
+    );
+    await settle(tester);
+    expect(find.text('Join here'), findsNothing);
+
+    away = false;
+    // Past the longest pause between two looks at whether the server is back.
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(tokenAsks, isEmpty);
+    await tester.tap(find.text('Join here'));
+    await settle(tester);
+
+    expect(controller.state.channelId, 'channel-1');
+    expect(tokenAsks.single.keys, isNot(contains('waited_ms')));
     await unmount(tester);
   });
 

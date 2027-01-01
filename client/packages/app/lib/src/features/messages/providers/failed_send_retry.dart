@@ -9,7 +9,8 @@ import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'package:slimm_data/data.dart';
 
 import '../../../providers/providers.dart' show sessionProvider;
-import 'message_actions.dart' show isResentByItself, retryMessage;
+import 'message_actions.dart'
+    show isResentByItself, retryMessage, staysHereSendReason;
 import 'message_search.dart' show ProviderReader;
 
 /// A send that failed only because the connection was down is safe to
@@ -31,7 +32,8 @@ import 'message_search.dart' show ProviderReader;
 /// Each row is re-read just before its retry: one the person discarded or
 /// retried by hand while an earlier send was in flight is skipped, never revived.
 /// [transportOnly] limits the pass to rows that failed for lack of a connection or on a busy server,
-/// so the backoff path does not hammer sends the server refused.
+/// so the backoff path does not hammer sends the server refused. A reply Discord cannot take is never
+/// resent by itself: whether it is said here only is its writer's choice.
 /// A call that lands while a pass runs makes it go round once more.
 Future<void> retryFailedSends(
   ProviderReader read,
@@ -79,6 +81,7 @@ Future<void> _runOnce(
     if (transportOnly && !isResentByItself(message.failureReason)) {
       continue;
     }
+    if (message.failureReason == staysHereSendReason) continue;
     try {
       await retryMessage(read, message);
     } on Object catch (error, stack) {

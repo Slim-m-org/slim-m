@@ -15,11 +15,11 @@ pub(crate) const RESTS_AT_MOST_MS: i64 = 14 * DAY_MS;
 /// A file with everything somebody's workspace said lies here for less long.
 pub(crate) const A_FILE_RESTS_MS: i64 = 7 * DAY_MS;
 const LOOK_EVERY: Duration = Duration::from_secs(60 * 60);
-const WHY: &str = "nothing happened for 14 days, so the copy ended and the bot's token was deleted; what was copied is still here, and a new copy goes on from it";
-const WHY_FILE: &str = "nothing happened for 7 days, so the copy ended and the export was deleted; what was copied is still here, and a new copy goes on from it";
+const WHY: &str = "nothing happened for 14 days, so the copy ended and the bot's token was deleted; what was copied is still here, and a new copy continues from it";
+const WHY_FILE: &str = "nothing happened for 7 days, so the copy ended and the export was deleted; what was copied is still here, and a new copy continues from it";
 
 pub(super) fn spawn(state: AppState) {
-    tokio::spawn(async move {
+    crate::blocking::detached(async move {
         loop {
             let pass = work::pass().await;
             if let Err(err) = expire(&state).await {

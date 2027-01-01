@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Standard, Strong or Strongest noise suppression, in the microphone card on a host
+/// Standard, Strong, Strongest or Studio, in the microphone card on a host
 /// with the native capture chain.
 library;
 
@@ -19,6 +19,7 @@ class NoiseSuppressionSection extends ConsumerWidget {
         .watch(spaceStrongNoiseSuppressionProvider)
         .valueOrNull;
     final supported = ref.watch(strongestSupportedProvider);
+    final studioSupported = ref.watch(studioSupportedProvider);
     final saved = ref.watch(noiseSuppressionProvider);
     final choice = saved.selectedFor(
       spaceStrong: spaceStrong,
@@ -28,6 +29,8 @@ class NoiseSuppressionSection extends ConsumerWidget {
     final description = switch (choice) {
       NoiseSuppressionChoice.strongest =>
         'Strongest removes the most noise and uses more CPU.',
+      NoiseSuppressionChoice.studio =>
+        'Sends your microphone unprocessed, so use headphones.',
       _ => 'Strong also removes keyboards, fans and room noise.',
     };
     final strongInactive = ref.watch(strongNoiseInactiveProvider);
@@ -47,6 +50,7 @@ class NoiseSuppressionSection extends ConsumerWidget {
       choices: [
         for (final value in NoiseSuppressionChoice.offered(
           supported: supported,
+          studioSupported: studioSupported,
         ))
           SettingsChoice(
             value: value,

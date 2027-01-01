@@ -12,8 +12,11 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../widgets/confirm_dialog.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
+import '../providers/canvas_join_hold.dart';
 import '../../voice/providers/join_press.dart';
 import '../../voice/providers/join_when_back.dart';
+import '../../voice/providers/call_encryption.dart';
+import '../../voice/providers/call_privacy.dart';
 import '../../voice/providers/voice_controller.dart';
 import '../../voice/providers/voice_flags.dart';
 import '../../voice/providers/voice_roster.dart';
@@ -36,23 +39,6 @@ final canvasJoinCallOfferedProvider = Provider.autoDispose.family<bool, String>(
   },
 );
 
-/// Why the board's last join did not start, shown in the board's own notice.
-/// Forgotten once this channel's call is joining or up, by whichever way.
-final canvasJoinHoldProvider = StateProvider.autoDispose
-    .family<JoinHold?, String>((ref, channelId) {
-      ref.listen(
-        voiceFlagsProvider.select(
-          (voice) =>
-              voice.inCallStageFor(channelId) ||
-              (voice.channelId == channelId && voice.joining),
-        ),
-        (_, underWay) {
-          if (underWay) ref.controller.state = null;
-        },
-      );
-      return null;
-    });
-
 /// Whether a join the board started is under way, shared by Join call and Rejoin.
 final canvasJoinBusyProvider = StateProvider.autoDispose.family<bool, String>(
   (ref, channelId) => false,
@@ -60,12 +46,13 @@ final canvasJoinBusyProvider = StateProvider.autoDispose.family<bool, String>(
 
 /// Every join the board makes, Join call and Rejoin alike, one at a time: the
 /// confirmed join, after the switch prompt when it would leave another call.
-/// [press] is given for one made earlier than now.
+/// [press] is given for one made earlier than now, and [until] for one that waited for the server.
 Future<void> joinCanvasCall(
   BuildContext context,
   WidgetRef ref,
   String channelId, {
   JoinPress? press,
+  DateTime? until,
 }) async {
   // What follows an await reads the container: the widget and its ref can be gone.
   final container = ProviderScope.containerOf(context, listen: false);
@@ -73,7 +60,7 @@ Future<void> joinCanvasCall(
   if (container.read(busy)) return;
   container.read(busy.notifier).state = true;
   try {
-    await _join(context, ref, container, channelId, press ?? JoinPress());
+    await _join(context, ref, container, channelId, press, until);
   } finally {
     container.read(busy.notifier).state = false;
   }
@@ -84,9 +71,14 @@ Future<void> _join(
   WidgetRef ref,
   ProviderContainer container,
   String channelId,
-  JoinPress press,
+  JoinPress? pressed,
+  DateTime? until,
 ) async {
+  final press = until == null ? pressed ?? JoinPress() : JoinPress.none();
   final hold = canvasJoinHoldProvider(channelId);
+  bool seen({bool pressed = false}) =>
+      context.mounted &&
+      isCallPageSeen(context, ref, channelId, pressed: pressed);
   final switching = callBusyElsewhere(ref.read(voiceFlagsProvider), channelId);
   if (switching) {
     final confirmed = await confirmChoice(
@@ -98,6 +90,8 @@ Future<void> _join(
     if (!confirmed || !context.mounted) return;
     press.renew();
   }
+  // A yes to "Join here" is a press of its own, however long the join before it waited.
+  var saidHere = false;
   await runConfirmedJoin(
     context,
     ref,
@@ -106,19 +100,44 @@ Future<void> _join(
     switching: switching,
     press: press,
     join: () async {
-      await container.read(voiceControllerProvider.notifier).join(channelId);
+      final controller = container.read(voiceControllerProvider.notifier);
+      Future<void> first() => controller.join(channelId);
+      final waited = saidHere ? null : until;
+      await (waited == null ? first() : controller.joinWaited(waited, first));
+      if (context.mounted &&
+          await _agreesToNormal(context, container, channelId)) {
+        await controller.join(channelId);
+      }
       if (context.mounted) _announceJoined(context, container, channelId);
     },
     host: ConfirmedJoinHost(
       dropped: () => !context.mounted,
       checking: (_) {},
-      askJoinHere: (elsewhere, proceed) =>
-          unawaited(_askJoinHere(context, ref, elsewhere, proceed)),
-      isSeen: () =>
-          context.mounted &&
-          isCallPageSeen(context, ref, channelId, pressed: true),
-      leftUnseen: () => container.read(hold.notifier).state = JoinHold.leftPage,
-      noticeFailed: (why) => container.read(hold.notifier).state = why,
+      askJoinHere: (elsewhere, proceed) => unawaited(
+        _askJoinHere(context, ref, elsewhere, () {
+          saidHere = true;
+          proceed();
+        }),
+      ),
+      isSeen: () => seen(pressed: until == null),
+      leftUnseen: () => container
+          .read(hold.notifier)
+          .set(
+            until == null ? JoinHold.leftPage : JoinHold.serverAway,
+            seen: seen,
+          ),
+      noticeFailed: (why) {
+        final held = container.read(hold.notifier);
+        if (why == null) return held.clear();
+        // A switch leaves a call that is up, so it is never made behind anybody's back.
+        final later = why == JoinHold.serverAway && !switching;
+        void again(DateTime end) {
+          if (!context.mounted) return;
+          unawaited(joinCanvasCall(context, ref, channelId, until: end));
+        }
+
+        held.set(why, seen: seen, join: later ? again : null, until: until);
+      },
     ),
   );
 }
@@ -137,6 +156,27 @@ Future<void> _askJoinHere(
     confirmLabel: joinHereConfirm,
   );
   if (here && context.mounted) proceed();
+}
+
+/// Whether the join stopped to ask about a normal call where they were encrypted, and the person agreed.
+Future<bool> _agreesToNormal(
+  BuildContext context,
+  ProviderContainer container,
+  String channelId,
+) async {
+  if (!container.read(callAsksFirstProvider(channelId))) return false;
+  final agrees = await confirmChoice(
+    context,
+    title: askFirstTitle,
+    message: askFirstMessage,
+    confirmLabel: askFirstConfirm,
+  );
+  if (agrees) {
+    container.read(callEncryptionProvider.notifier).agreeTo(channelId);
+  } else {
+    await container.read(voiceControllerProvider.notifier).leave();
+  }
+  return agrees && context.mounted;
 }
 
 void _announceJoined(

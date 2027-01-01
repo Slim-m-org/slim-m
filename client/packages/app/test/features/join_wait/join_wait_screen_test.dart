@@ -36,7 +36,7 @@ void main() {
       const SignInScreen(),
     );
     expect(find.text(asked), findsNothing);
-    await tester.tap(find.text('Create an account instead'));
+    await tester.tap(find.text('Create an account'));
     await settleJoin(tester);
     expect(find.text(asked), findsOneWidget);
     expect(

@@ -90,9 +90,13 @@ class HealthWindow {
     return _entries.fold(0.0, (s, e) => s + e.concealedSamples) / samples;
   }
 
+  double get lostPackets => _entries.fold(0.0, (s, e) => s + e.lostPackets);
+  double get receivedPackets =>
+      _entries.fold(0.0, (s, e) => s + e.receivedPackets);
+
   double? get lossShare {
-    final lost = _entries.fold(0.0, (s, e) => s + e.lostPackets);
-    final total = lost + _entries.fold(0.0, (s, e) => s + e.receivedPackets);
+    final lost = lostPackets;
+    final total = lost + receivedPackets;
     return total > 0 ? lost / total : null;
   }
 

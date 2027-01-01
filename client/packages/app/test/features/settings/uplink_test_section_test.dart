@@ -2,6 +2,7 @@
 /// The Space voice uplink test: the last result and advice, a run, and a refusal while a call is live.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -10,7 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_app/src/features/settings/screens/admin/uplink_test_section.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/uplink_test_rows.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
@@ -30,27 +31,27 @@ Map<String, Object?> _result(int id, double mbit) => {
   'duration_ms': 3000,
 };
 
-Widget _app(MockClient client) => ProviderScope(
-  overrides: [
-    keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
-    sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
-    apiProvider.overrideWith((ref) {
-      final built = api.SlimmApi(
-        baseUrl: Uri.parse('http://localhost:8080'),
-        session: ref.watch(sessionProvider),
-        httpClient: client,
-      );
-      ref.onDispose(built.close);
-      return built;
-    }),
-  ],
-  child: MaterialApp(
-    theme: buildTheme(Brightness.dark, AppTokens.dark),
-    home: const Scaffold(
-      body: SingleChildScrollView(child: UplinkTestSection()),
-    ),
-  ),
-);
+/// [child] stands where the rows are; without them the page was left.
+Widget _app(MockClient client, {Widget child = const UplinkTestRows()}) =>
+    ProviderScope(
+      overrides: [
+        keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+        sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
+        apiProvider.overrideWith((ref) {
+          final built = api.SlimmApi(
+            baseUrl: Uri.parse('http://localhost:8080'),
+            session: ref.watch(sessionProvider),
+            httpClient: client,
+          );
+          ref.onDispose(built.close);
+          return built;
+        }),
+      ],
+      child: MaterialApp(
+        theme: buildTheme(Brightness.dark, AppTokens.dark),
+        home: Scaffold(body: SingleChildScrollView(child: child)),
+      ),
+    );
 
 http.Response _json(Object body, [int status = 200]) => http.Response(
   jsonEncode(body),
@@ -76,9 +77,9 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(find.textContaining('Measured 2026-11-03'), findsOneWidget);
-    expect(find.textContaining('99 Mbit/s'), findsOneWidget);
-    expect(find.text('Suggested ceiling: 1440p.'), findsOneWidget);
+    expect(find.textContaining('99 Mbit/s, 2026-11-03'), findsOneWidget);
+    expect(find.textContaining('Uploads about 40 MB'), findsOneWidget);
+    expect(find.text('Suggested screen share quality: 1440p.'), findsOneWidget);
     expect(find.text('Counts every viewer of every share.'), findsOneWidget);
     expect(find.text('1080p60: about 5 viewers'), findsOneWidget);
 
@@ -88,6 +89,55 @@ void main() {
     await tester.pump();
 
     expect(posts, 1);
+    expect(find.textContaining('50 Mbit/s'), findsOneWidget);
+  });
+
+  testWidgets('a test goes on while its page is left, and its result is there '
+      'on the way back', (tester) async {
+    final measured = Completer<http.Response>();
+    var posts = 0;
+    final client = MockClient((request) async {
+      if (request.method == 'POST') {
+        posts++;
+        return measured.future;
+      }
+      return _json({
+        'results': [_result(1, measured.isCompleted ? 50 : 99)],
+      });
+    });
+    final isOpen = ValueNotifier(true);
+    addTearDown(isOpen.dispose);
+    await tester.pumpWidget(
+      _app(
+        client,
+        child: ValueListenableBuilder(
+          valueListenable: isOpen,
+          builder: (_, open, _) =>
+              open ? const UplinkTestRows() : const SizedBox(),
+        ),
+      ),
+    );
+    Future<void> show({required bool open}) async {
+      isOpen.value = open;
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+    }
+
+    await show(open: true);
+    await tester.tap(find.byKey(const Key('uplink-test-run')));
+    await tester.pump();
+    await show(open: false);
+    await show(open: true);
+    expect(find.text('Testing'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('uplink-test-run')));
+    expect(posts, 1, reason: 'the server refuses a second one');
+
+    await show(open: false);
+    measured.complete(_json(_result(2, 50)));
+    await tester.pump();
+    await show(open: true);
+    expect(find.text('Run again'), findsOneWidget);
     expect(find.textContaining('50 Mbit/s'), findsOneWidget);
   });
 

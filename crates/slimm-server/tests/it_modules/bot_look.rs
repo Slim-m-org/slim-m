@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! A bot's picture, banner and colour: set by its own token on `/me`, or on
+//! A bot's picture, banner, call tile picture and colour: set by its own token on `/me`, or on
 //! `/bots/{bot_id}` by somebody who may change the bot's other settings.
 
 use std::time::Duration;
@@ -19,8 +19,13 @@ use support::app::{call_as, json_body_or_null, register_token_id as register};
 use support::images::{animated_gif, png, small_png};
 use support::ws::{Client, connect, read_frame_skipping_presence_timed, serve, user_ticket};
 
-const KINDS: [&str; 2] = ["avatar", "banner"];
+const KINDS: [&str; 3] = ["avatar", "banner", "call-tile-picture"];
 const MAX_BYTES: usize = 2 * 1024 * 1024;
+
+/// The profile field that holds the version of a picture of `kind`.
+fn version_field(kind: &str) -> String {
+    format!("{}_updated_at", kind.replace('-', "_"))
+}
 
 async fn send(
     app: &Router,
@@ -87,7 +92,7 @@ async fn a_bot_sets_replaces_and_removes_its_own_picture_and_banner_and_others_h
 
     for kind in KINDS {
         let uri = format!("/me/{kind}");
-        let field = format!("{kind}_updated_at");
+        let field = version_field(kind);
         for bytes in [small_png(), png(32, 32, b"second")] {
             let (status, body) = send(&app, "POST", &uri, &token, bytes).await;
             assert_eq!(status, StatusCode::OK, "{uri}: {body}");
@@ -127,10 +132,12 @@ async fn a_bot_sets_replaces_and_removes_its_own_picture_and_banner_and_others_h
 async fn a_bots_picture_has_the_limits_a_persons_has_on_both_routes() {
     let (store, _guard) = support::new_store("slimm-bot-look-limits").await;
     let (root, _) = register(&store, "root").await;
-    let app = support::app::app(store);
+    let mut app = support::app::app(store.clone());
     let (bot, token) = make_bot(&app, &root, "jelly", 0).await;
 
     for kind in KINDS {
+        // A limiter of its own for each: together they are more uploads than a minute has.
+        app = support::app::app(store.clone());
         for (uri, caller) in [
             (format!("/me/{kind}"), &token),
             (format!("/bots/{bot}/{kind}"), &root),
@@ -148,7 +155,9 @@ async fn a_bots_picture_has_the_limits_a_persons_has_on_both_routes() {
         }
     }
     let seen = profile(&app, &root, &bot).await;
-    assert!(seen["avatar_updated_at"].is_null() && seen["banner_updated_at"].is_null());
+    for kind in KINDS {
+        assert!(seen[version_field(kind)].is_null(), "{kind}");
+    }
 }
 
 struct Ranks {
@@ -205,7 +214,7 @@ async fn ranks() -> Ranks {
 }
 
 impl Ranks {
-    /// All four routes for `target`, as `token`, expecting an upload to answer `status`.
+    /// Every picture route for `target`, as `token`, expecting an upload to answer `status`.
     async fn expect(&self, who: &str, token: &str, target: &str, status: StatusCode) {
         for kind in KINDS {
             let uri = format!("/bots/{target}/{kind}");
@@ -228,7 +237,9 @@ impl Ranks {
             .iter()
             .filter(|row| {
                 let action = row["action"].as_str().unwrap();
-                action.starts_with("bot.avatar") || action.starts_with("bot.banner")
+                ["bot.avatar", "bot.banner", "bot.call_tile"]
+                    .iter()
+                    .any(|name| action.starts_with(name))
             })
             .cloned()
             .collect()
@@ -284,13 +295,15 @@ async fn only_somebody_who_manages_the_bot_sets_its_look_and_each_change_is_logg
     r.expect("owner", &r.owner.0, bot, StatusCode::OK).await;
 
     let rows = r.audit_actions().await;
-    assert_eq!(rows.len(), 8, "{rows:?}");
+    assert_eq!(rows.len(), 12, "{rows:?}");
     assert!(rows.iter().all(|row| row["target_id"] == bot), "{rows:?}");
     for action in [
         "bot.avatar",
         "bot.avatar_remove",
         "bot.banner",
         "bot.banner_remove",
+        "bot.call_tile_picture",
+        "bot.call_tile_picture_remove",
     ] {
         assert!(rows.iter().any(|row| row["action"] == action), "{action}");
     }
@@ -366,7 +379,7 @@ async fn a_picture_is_cached_for_good_only_at_the_address_of_the_version_it_has(
     for kind in KINDS {
         let (status, body) = send(&app, "POST", &format!("/me/{kind}"), &root, small_png()).await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        let version = body[format!("{kind}_updated_at")].as_i64().unwrap();
+        let version = body[version_field(kind)].as_i64().unwrap();
         let plain = format!("/users/{root_id}/{kind}");
         for (uri, expected) in [
             (plain.clone(), "private, no-cache"),

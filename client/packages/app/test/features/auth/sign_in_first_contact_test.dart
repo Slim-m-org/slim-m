@@ -173,5 +173,9 @@ void main() {
 
     expect(find.text('Welcome back'), findsOneWidget);
     expect(find.text('Confirmed'), findsOneWidget);
+    expect(
+      await container.read(keyStoreProvider).read('first_contact:$_server'),
+      isNull,
+    );
   });
 }

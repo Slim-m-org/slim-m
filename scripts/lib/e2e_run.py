@@ -370,6 +370,9 @@ def scenarios(a, b, admin, member, room_id, server, secret):
         ("voice: a client that loses its network rejoins on its own",
          lambda: e2e_voice_network.rejoins_after_a_network_drop(
              a, b, room_id)),
+        ("voice: a client that loses only its signalling stays in the call",
+         lambda: e2e_voice_network.stays_in_while_only_signalling_is_cut(
+             a, b, room_id)),
         ("voice: hanging up with the network down ends the call at once",
          lambda: e2e_voice_hangup.hanging_up_offline_ends_the_call_at_once(
              a, room_id)),

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The optional welcome message, in Space settings' Invites pane.
+/// The optional welcome message, on the Welcome tab of Joining and invites.
 library;
 
 import 'package:flutter/material.dart';
@@ -12,6 +12,7 @@ import '../../../widgets/run_guarded.dart';
 import '../providers/space_settings.dart';
 import 'settings_draft_guard.dart';
 import 'settings_field.dart';
+import 'settings_save_bar.dart';
 import 'settings_section_header.dart';
 import 'settings_select_row.dart';
 import 'settings_toggle_row.dart';
@@ -72,10 +73,11 @@ class _WelcomeFormState extends ConsumerState<_WelcomeForm>
   String? _channelError;
   String? _messageError;
 
-  bool get _dirty =>
-      _enabled != _savedEnabled ||
-      _channel != _savedChannel ||
-      _message.text.trim() != _savedMessage;
+  int get _changeCount => [
+    _enabled != _savedEnabled,
+    _channel != _savedChannel,
+    _message.text.trim() != _savedMessage,
+  ].where((changed) => changed).length;
 
   /// Null from a server that predates the default and still requires a message.
   String? get _defaultMessage => widget.initial.welcomeDefaultMessage;
@@ -130,6 +132,17 @@ class _WelcomeFormState extends ConsumerState<_WelcomeForm>
     _messageError = null;
   });
 
+  void _discard() {
+    clearActionError();
+    setState(() {
+      _enabled = _savedEnabled;
+      _channel = _savedChannel;
+      _message.text = _savedMessage;
+      _channelError = null;
+      _messageError = null;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final channels =
@@ -140,14 +153,21 @@ class _WelcomeFormState extends ConsumerState<_WelcomeForm>
         SettingsChoice(value: c.id, label: '#${c.name}'),
     ];
     return DraftLeaveScope(
-      dirty: _dirty,
+      dirty: _changeCount > 0,
       saving: _saving,
-      child: _card(choices),
+      child: SettingsDraftColumn(
+        changeCount: _changeCount,
+        saving: _saving,
+        onDiscard: _discard,
+        onSave: _save,
+        error: actionError,
+        onDismissError: clearActionError,
+        child: _card(choices),
+      ),
     );
   }
 
   Widget _card(List<SettingsChoice<String>> choices) {
-    final error = actionError;
     return SettingsSectionCard(
       title: _sectionLabel,
       children: [
@@ -188,17 +208,6 @@ class _WelcomeFormState extends ConsumerState<_WelcomeForm>
                 errorText: _messageError,
                 onChanged: (_) => setState(() {}),
                 semanticLabel: _sectionLabel,
-              ),
-            ),
-            if (error != null)
-              AppErrorState(message: error, onDismiss: clearActionError),
-            Align(
-              alignment: Alignment.centerRight,
-              child: AppButton(
-                label: 'Save',
-                variant: AppButtonVariant.primary,
-                busy: _saving,
-                onPressed: _save,
               ),
             ),
           ],

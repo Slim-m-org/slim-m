@@ -16,7 +16,7 @@ import 'package:slimm_platform/testing.dart';
 
 import '../../support/fake_api.dart';
 
-Future<void> _open(WidgetTester tester, Size window) async {
+Future<void> _open(WidgetTester tester, Size window, {String? pane}) async {
   tester.view.physicalSize = window;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
@@ -35,7 +35,7 @@ Future<void> _open(WidgetTester tester, Size window) async {
             onPressed: () => navigator.currentState!.push(
               modalPage(
                 context,
-                const PersonalSettingsScreen(),
+                PersonalSettingsScreen(initialPaneId: pane),
               ).createRoute(context),
             ),
             child: const Text('open'),
@@ -93,6 +93,26 @@ void main() {
       },
     );
   }
+
+  testWidgets('a link to a page low in the list scrolls the list to it, and '
+      'picking a row in sight does not move it', (tester) async {
+    await _open(tester, const Size(1280, 600), pane: 'about');
+    final fade = tester.getRect(
+      find.byKey(const ValueKey('settings-rail-fade')),
+    );
+    final about = _row(tester, 'About slim-m');
+    expect(about.top, greaterThan(fade.bottom - 400));
+    expect(about.bottom, lessThanOrEqualTo(fade.bottom));
+
+    final position = Scrollable.of(
+      tester.element(find.text('Blocked').first),
+    ).position;
+    final before = position.pixels;
+    expect(before, greaterThan(0));
+    await tester.tap(find.text('Blocked').first);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(position.pixels, before);
+  });
 
   testWidgets('the rail fades its bottom edge while rows sit below it', (
     tester,

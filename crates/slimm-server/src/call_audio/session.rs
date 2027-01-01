@@ -8,6 +8,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::arrange::map_of;
+
 use uuid::Uuid;
 
 use crate::ids::{ChannelId, UserId};
@@ -143,7 +145,7 @@ impl Session {
         now: i64,
     ) -> Option<(Self, Vec<Effect>)> {
         let mut answers: BTreeMap<UserId, Answer> =
-            present.iter().map(|u| (*u, Answer::Pending)).collect();
+            map_of(present.iter().map(|u| (*u, Answer::Pending)));
         answers.insert(requester, Answer::Yes);
         if answers.len() > MAX_INCLUDED {
             return None;
@@ -170,7 +172,7 @@ impl Session {
         present: &[UserId],
         now: i64,
     ) -> Option<(Self, Vec<Effect>)> {
-        let answers: BTreeMap<UserId, Answer> = present.iter().map(|u| (*u, Answer::Yes)).collect();
+        let answers = map_of(present.iter().map(|u| (*u, Answer::Yes)));
         if answers.is_empty() || answers.len() > MAX_INCLUDED {
             return None;
         }

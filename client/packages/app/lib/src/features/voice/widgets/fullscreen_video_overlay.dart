@@ -25,6 +25,7 @@ import 'package:slimm_rtc/rtc.dart';
 import '../../../desktop/desktop_window_shell.dart';
 import '../../../desktop/window_fullscreen_hold.dart';
 import '../providers/fullscreen_video.dart';
+import '../providers/own_share_preview.dart';
 import 'call_arrivals_notice.dart';
 import 'call_people_strip.dart';
 import '../../../providers/phone_landscape.dart';
@@ -35,6 +36,7 @@ import '../providers/share_zoom_controller.dart';
 import '../../../widgets/double_click_detector.dart';
 import 'fullscreen_share_annotate.dart';
 import 'fullscreen_video_controls.dart';
+import 'own_share_panel.dart' show hideOwnShareLabel;
 import 'call_stage_layout.dart' show defaultDockClearance;
 import 'share_zoom_view.dart';
 import 'stream_volume_pill.dart';
@@ -224,23 +226,32 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
     final pillBottom = width >= _pillBesideDock
         ? AppSpacing.s16
         : math.max(AppSpacing.s16, _dockHeight + AppSpacing.s8);
-    final video = live
-        ? (widget.kind == FullscreenVideoKind.camera
-              ? CameraFitScope(
-                  fit: CameraFit.contain,
-                  child: controller.cameraViewFor(widget.identity),
-                )
-              : ShareZoomView(
-                  zoom: _zoom,
-                  pillInset: EdgeInsets.fromLTRB(
-                    AppSpacing.s8 + inset.left,
-                    AppSpacing.s8,
-                    AppSpacing.s8 + inset.right,
-                    aboveDock + inset.bottom,
-                  ),
-                  child: controller.screenShareViewFor(widget.identity),
-                ))
-        : const SizedBox.shrink();
+    final ownShare =
+        widget.kind == FullscreenVideoKind.screenShare &&
+        participants.any((p) => p.identity == widget.identity && p.isLocal);
+    final preview = ownShare
+        ? ref.watch(ownSharePreviewProvider)
+        : OwnSharePreview.clear;
+    final ownPanel = !preview.draws;
+    final video = !live
+        ? const SizedBox.shrink()
+        : widget.kind == FullscreenVideoKind.camera
+        ? CameraFitScope(
+            fit: CameraFit.contain,
+            child: controller.cameraViewFor(widget.identity),
+          )
+        : ownPanel
+        ? controller.screenShareViewFor(widget.identity)
+        : ShareZoomView(
+            zoom: _zoom,
+            pillInset: EdgeInsets.fromLTRB(
+              AppSpacing.s8 + inset.left,
+              AppSpacing.s8,
+              AppSpacing.s8 + inset.right,
+              aboveDock + inset.bottom,
+            ),
+            child: controller.screenShareViewFor(widget.identity),
+          );
     final remoteSound =
         widget.kind == FullscreenVideoKind.screenShare &&
         participants.any(
@@ -263,7 +274,7 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
           // A game window floats over everything but a page that covers it.
           const CoversPage(child: SizedBox.shrink()),
           Positioned.fill(
-            child: widget.kind == FullscreenVideoKind.screenShare
+            child: widget.kind == FullscreenVideoKind.screenShare && !ownPanel
                 ? LayoutBuilder(
                     builder: (context, box) => DoubleClickDetector(
                       onDoubleClickAt: (at) => _zoom.toggle(
@@ -292,7 +303,13 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
               child: shown
                   ? HoverHold(
                       onHold: hold,
-                      child: _VideoHeader(label: widget.label, onClose: _exit),
+                      child: _VideoHeader(
+                        label: widget.label,
+                        onHidePreview: preview == OwnSharePreview.anyway
+                            ? ref.read(ownShareAnywayProvider.notifier).hide
+                            : null,
+                        onClose: _exit,
+                      ),
                     )
                   : const SizedBox.shrink(),
             ),
@@ -370,9 +387,16 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
 }
 
 class _VideoHeader extends StatelessWidget {
-  const _VideoHeader({required this.label, required this.onClose});
+  const _VideoHeader({
+    required this.label,
+    required this.onHidePreview,
+    required this.onClose,
+  });
 
   final String label;
+
+  /// Null unless our own share is shown though it may show itself inside itself.
+  final VoidCallback? onHidePreview;
   final VoidCallback onClose;
 
   @override
@@ -405,6 +429,16 @@ class _VideoHeader extends StatelessWidget {
                 ),
               ),
             ),
+            if (onHidePreview != null) ...[
+              const SizedBox(width: AppSpacing.s12),
+              AppButton(
+                label: hideOwnShareLabel,
+                size: AppButtonSize.sm,
+                variant: AppButtonVariant.secondary,
+                onPressed: onHidePreview,
+              ),
+              const SizedBox(width: AppSpacing.s8),
+            ],
             AppIconButton(
               icon: AppIcons.dismiss,
               semanticLabel: 'Exit full screen',

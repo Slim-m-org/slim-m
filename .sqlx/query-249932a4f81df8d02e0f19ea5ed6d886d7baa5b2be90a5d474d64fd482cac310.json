@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM host_owner_reset WHERE user_id = ? AND is_me IS NOT 0",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "249932a4f81df8d02e0f19ea5ed6d886d7baa5b2be90a5d474d64fd482cac310"
+}

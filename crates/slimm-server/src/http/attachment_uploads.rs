@@ -36,6 +36,7 @@ use crate::media::{
 };
 use crate::permissions::Permissions;
 use crate::store::{AttachmentSummary, now_ms};
+use crate::video_sizes;
 
 /// Mounted beside `POST /attachments`, outside the total-time request timeout.
 pub fn routes() -> Router<AppState> {
@@ -431,14 +432,19 @@ async fn store_completed(
     drop(placing);
     drop(reservation);
     state.media.prewarm_preview(&finished.hex_id, content_type);
+    let stored = state.store.smaller_file(&sha256).await?;
+    let (size, content_type) = stored.unwrap_or_else(|| (size, content_type.to_owned()));
+    let video = video_sizes::of_new(&state.store, &state.media, &sha256, &content_type).await;
     Ok(AttachmentSummary {
         id: finished.hex_id,
         filename: meta.filename,
-        content_type: content_type.to_owned(),
+        content_type,
         size,
         spoiler: false,
         voice: meta.voice,
         transcript: None,
+        video,
+        gif: None,
         original: None,
     })
 }

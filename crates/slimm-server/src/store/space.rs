@@ -142,6 +142,17 @@ impl Store {
         Ok(enabled.unwrap_or(true))
     }
 
+    /// Whether anybody may raise a hand in a call.
+    pub async fn raised_hands_enabled(&self) -> anyhow::Result<bool> {
+        let enabled = sqlx::query_scalar!(
+            r#"SELECT raised_hands_enabled AS "v!: bool" FROM space_settings WHERE id = 1"#
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .context("read whether hands can be raised")?;
+        Ok(enabled.unwrap_or(true))
+    }
+
     /// Whether members' microphones default to the stronger noise
     /// suppression; applied on each member's own device.
     pub async fn strong_noise_suppression(&self) -> anyhow::Result<bool> {

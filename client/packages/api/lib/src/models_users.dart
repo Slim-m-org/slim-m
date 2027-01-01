@@ -10,6 +10,44 @@ import 'text_marks.dart';
 
 export 'models_me.dart';
 
+/// A role somebody from a copied Discord server had there, as it is called and
+/// coloured now. They do not hold it; it says who they were.
+class CopiedRole {
+  const CopiedRole({
+    required this.id,
+    required this.name,
+    this.color,
+    this.colorRgb,
+  });
+
+  final String id;
+  final String name;
+
+  /// An index into the role palette, or null for a role without a colour.
+  final int? color;
+
+  /// The exact colour as 0xRRGGBB, which wins over [color], or null.
+  final int? colorRgb;
+
+  factory CopiedRole.fromJson(Map<String, dynamic> json) => CopiedRole(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        color: json['color'] as int?,
+        colorRgb: json['color_rgb'] as int?,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is CopiedRole &&
+      id == other.id &&
+      name == other.name &&
+      color == other.color &&
+      colorRgb == other.colorRgb;
+
+  @override
+  int get hashCode => Object.hash(id, name, color, colorRgb);
+}
+
 /// A user's public profile, visible to anyone signed in to the same
 /// deployment: the shape returned for another member, never the caller's own
 /// richer view.
@@ -23,15 +61,18 @@ class UserProfile {
     this.accountDisplayName,
     this.avatarUpdatedAt,
     this.bannerUpdatedAt,
+    this.callTilePictureUpdatedAt,
     this.roles = const [],
     this.roleIds = const [],
     this.roleColors = const [],
+    this.roleColorsRgb = const [],
     this.hoistedRoleId,
     this.hoistedRolePosition,
     this.topRolePosition,
     this.isOwner = false,
     this.trial = false,
     this.isImported = false,
+    this.copiedRoles = const [],
     this.timedOutUntil,
     this.voiceMuted = false,
     this.voiceDeafened = false,
@@ -75,6 +116,11 @@ class UserProfile {
   /// colour. A cache key beside [SlimmApi.fetchBanner]; null means do not ask.
   final int? bannerUpdatedAt;
 
+  /// When the picture of their own for their call tile was set, or null for
+  /// none; kept while [callTile] is something else. A cache key beside
+  /// [SlimmApi.fetchCallTilePicture].
+  final int? callTilePictureUpdatedAt;
+
   /// Role names, highest position first. Excludes `@everyone`, which every
   /// member holds, so an empty list means "no roles" rather than "no data".
   final List<String> roles;
@@ -90,6 +136,10 @@ class UserProfile {
   /// The same roles' palette colours, positionally matching [roles], null for
   /// a role nobody gave one. Empty on a server older than the field.
   final List<int?> roleColors;
+
+  /// The same roles' exact colours as 0xRRGGBB, positionally matching [roles],
+  /// null where [roleColors] says it all. Empty on a server older than the field.
+  final List<int?> roleColorsRgb;
 
   /// The hoisted role the member pane lists this member under, or null when
   /// none of theirs is hoisted (or the server predates the field). One of
@@ -114,6 +164,10 @@ class UserProfile {
   /// Whether this account stands for somebody from a copied Discord server:
   /// nobody signs in to it. [isBot] and [isWebhook] say what they were there.
   final bool isImported;
+
+  /// The roles an imported account had on Discord, the highest first. Only to
+  /// be shown: [roles] and [roleIds] say what an account holds here.
+  final List<CopiedRole> copiedRoles;
 
   /// When this member's timeout lifts, in Unix milliseconds, or null if they
   /// are not timed out. Already resolved against the clock server-side, so an
@@ -195,21 +249,25 @@ class UserProfile {
         createdAt: json['created_at'] as int,
         avatarUpdatedAt: json['avatar_updated_at'] as int?,
         bannerUpdatedAt: json['banner_updated_at'] as int?,
+        callTilePictureUpdatedAt: json['call_tile_picture_updated_at'] as int?,
         // Absent on a server older than the roles field is not the same as a
         // member holding none, but both render no badge, so empty reads either.
         roles: (json['roles'] as List<dynamic>?)?.cast<String>() ?? const [],
         roleIds:
             (json['role_ids'] as List<dynamic>?)?.cast<String>() ?? const [],
-        roleColors: [
-          for (final colour in json['role_colors'] as List<dynamic>? ?? [])
-            colour is int ? colour : null,
-        ],
+        roleColors: _colours(json['role_colors']),
+        roleColorsRgb: _colours(json['role_colors_rgb']),
         hoistedRoleId: json['hoisted_role_id'] as String?,
         hoistedRolePosition: json['hoisted_role_position'] as int?,
         topRolePosition: json['top_role_position'] as int?,
         isOwner: json['is_owner'] as bool? ?? false,
         trial: json['trial'] as bool? ?? false,
         isImported: json['is_imported'] as bool? ?? false,
+        copiedRoles: [
+          for (final role
+              in (json['copied_roles'] as List<dynamic>? ?? const []))
+            CopiedRole.fromJson(role as Map<String, dynamic>),
+        ],
         timedOutUntil: json['timed_out_until'] as int?,
         voiceMuted: json['voice_muted'] as bool? ?? false,
         voiceDeafened: json['voice_deafened'] as bool? ?? false,
@@ -244,12 +302,14 @@ class UserProfile {
           createdAt == other.createdAt &&
           avatarUpdatedAt == other.avatarUpdatedAt &&
           bannerUpdatedAt == other.bannerUpdatedAt &&
+          callTilePictureUpdatedAt == other.callTilePictureUpdatedAt &&
           hoistedRoleId == other.hoistedRoleId &&
           hoistedRolePosition == other.hoistedRolePosition &&
           topRolePosition == other.topRolePosition &&
           isOwner == other.isOwner &&
           trial == other.trial &&
           isImported == other.isImported &&
+          _listEquals(copiedRoles, other.copiedRoles) &&
           timedOutUntil == other.timedOutUntil &&
           voiceMuted == other.voiceMuted &&
           voiceDeafened == other.voiceDeafened &&
@@ -264,7 +324,8 @@ class UserProfile {
           inviteCode == other.inviteCode &&
           _listEquals(roles, other.roles) &&
           _listEquals(roleIds, other.roleIds) &&
-          _listEquals(roleColors, other.roleColors));
+          _listEquals(roleColors, other.roleColors) &&
+          _listEquals(roleColorsRgb, other.roleColorsRgb));
 
   @override
   int get hashCode => Object.hash(
@@ -292,6 +353,8 @@ class UserProfile {
           isOwner,
           trial,
           isImported,
+          Object.hashAll(copiedRoles),
+          Object.hashAll(roleColorsRgb),
           voiceMuted,
           voiceDeafened,
           accountDisplayName,
@@ -300,6 +363,7 @@ class UserProfile {
           profileRing,
           callTile,
           callTileRgb,
+          callTilePictureUpdatedAt,
         ),
       );
 }
@@ -322,6 +386,9 @@ enum CallTileGround {
   /// Their banner: the picture, else the soft wash of their colour a card has.
   banner,
 
+  /// A picture of its own, apart from the banner.
+  picture,
+
   /// One full colour.
   color,
 
@@ -332,6 +399,12 @@ enum CallTileGround {
   static CallTileGround? fromWire(Object? wire) =>
       wire == null ? null : values.asNameMap()[wire] ?? CallTileGround.banner;
 }
+
+/// Anything but a number reads as no colour.
+List<int?> _colours(Object? json) => [
+      for (final colour in json as List<dynamic>? ?? const [])
+        colour is int ? colour : null,
+    ];
 
 String? _capped(Object? text) =>
     text == null ? null : capCombiningMarks(text as String);

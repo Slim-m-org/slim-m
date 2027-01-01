@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The Space settings Configuration panes in the states the plain pane
+/// The Space settings pages in the states the plain pane
 /// harness never opens: each role tab, a chosen channel's overwrite grid,
 /// and a populated emoji list, at desktop and phone width.
 library;
@@ -7,21 +7,13 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/providers/admin_providers.dart';
-import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_app/src/routing/routes.dart';
+import 'package:slimm_app/src/routing/space_panes.dart';
 
 import '../ui_snapshot_support.dart';
 
-Future<void> _openPane(WidgetTester tester, String pane) async {
-  final row = find.widgetWithText(AppListRow, pane);
-  await tester.ensureVisible(row);
-  await tester.pump();
-  await tester.tap(row);
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 350));
-}
-
 Future<void> _tab(WidgetTester tester, String label) async {
-  await tester.tap(find.textContaining(label).first);
+  await tester.tap(find.textContaining(label).last);
   await tester.pump(const Duration(milliseconds: 350));
 }
 
@@ -43,15 +35,12 @@ void main() {
       testWidgets('roles $tab tab at desktop ($theme)', (tester) async {
         await renderSurface(
           tester,
-          '/settings/space',
+          Routes.spaceSettingsPane(SpacePane.roles),
           'desktop',
           theme,
           'space-config-roles-${tab.toLowerCase()}-$theme',
           settleNestedResolve: true,
-          afterSettle: (tester) async {
-            await _openPane(tester, 'Roles');
-            await _tab(tester, tab);
-          },
+          afterSettle: (tester) => _tab(tester, tab),
         );
       });
     }
@@ -59,13 +48,12 @@ void main() {
     testWidgets('emoji list at desktop ($theme)', (tester) async {
       await renderSurface(
         tester,
-        '/settings/space',
+        Routes.spaceSettingsPane(SpacePane.emoji),
         'desktop',
         theme,
         'space-config-emoji-$theme',
         settleNestedResolve: true,
         overrides: [customEmojiProvider.overrideWith((ref) async => _emoji)],
-        afterSettle: (tester) => _openPane(tester, 'Emoji'),
       );
     });
 

@@ -38,7 +38,7 @@ class MessageJumpSeeking extends MessageJumpState {
 }
 
 /// The message is loaded locally. `MessageTranscript` consumes this exactly
-/// once, by scrolling to the row and flashing it, then calls
+/// once, by showing the row and flashing it, then calls
 /// [MessageJumpController.consume] with [token] - never inferred from the
 /// state going idle on its own, since a stale rebuild must not repeat either.
 class MessageJumpArrived extends MessageJumpState {
@@ -52,10 +52,18 @@ class MessageJumpArrived extends MessageJumpState {
 /// jump says so plainly; a silent no-op is the one outcome worth avoiding
 /// here.
 class MessageJumpUnreachable extends MessageJumpState {
-  const MessageJumpUnreachable(this.channelId, this.messageId, this.token);
+  const MessageJumpUnreachable(
+    this.channelId,
+    this.messageId,
+    this.token, {
+    this.blocked = false,
+  });
   final String channelId;
   final String messageId;
   final int token;
+
+  /// It was found, and is hidden because the reader blocked who wrote it.
+  final bool blocked;
 }
 
 /// Paging stopped because a page of history could not be fetched, so nothing
@@ -178,17 +186,20 @@ class MessageJumpController extends StateNotifier<MessageJumpState> {
   }
 
   /// For a message paging cannot reach: shows a read-only window around it
-  /// instead. A message the server no longer has is the unreachable case.
+  /// instead. A message the server no longer has is the unreachable case, and
+  /// a reader who went back to the present meanwhile has ended the jump.
   Future<MessageJumpState> _openContext(
     String channelId,
     String messageId,
     int token,
   ) async {
     try {
-      await _ref
+      final shown = await _ref
           .read(messageContextWindowProvider(channelId).notifier)
           .open(messageId);
-      return MessageJumpArrived(channelId, messageId, token);
+      return shown
+          ? MessageJumpArrived(channelId, messageId, token)
+          : const MessageJumpIdle();
     } on api.NotFoundException {
       return MessageJumpUnreachable(channelId, messageId, token);
     } on Object catch (error, stack) {
@@ -241,7 +252,14 @@ class MessageJumpController extends StateNotifier<MessageJumpState> {
     int token,
   ) async {
     // Seeded from the store, not trusted from the screen: a jump can run before any screen has built a frame for this channel.
-    history.syncOldest(await store.oldestLocalSeq(channelId));
+    final oldest = await store.oldestLocalSeq(channelId);
+    if (oldest == null) {
+      // Nothing held to page back from, as in a thread never opened here: the newest page comes first.
+      await history.hydrate();
+      final isStillEmpty = await store.oldestLocalSeq(channelId) == null;
+      return isStillEmpty || _token != token ? _Paged.stop : _Paged.more;
+    }
+    history.syncOldest(oldest);
     // A full window cannot take another page, so looking on would only spin.
     if (history.state.window >= channelWindowCeiling) return _Paged.stop;
     // Retried rather than left failed, or one stale failure wedges every jump at page zero forever.
@@ -255,12 +273,28 @@ class MessageJumpController extends StateNotifier<MessageJumpState> {
     return history.state.atStart ? _Paged.stop : _Paged.more;
   }
 
-  /// Called once the arrived message has actually been scrolled to and
-  /// flashed, so a later rebuild while the flash is still fading does not
-  /// repeat either.
+  /// Called once the arrived message has been shown and flashed, so nothing
+  /// replays it later.
   void consume(int token) {
+    if (!mounted) return;
     if (state case MessageJumpArrived(token: final t) when t == token) {
       state = const MessageJumpIdle();
+    }
+  }
+
+  /// Called when an arrived message has no row to show, so the reader hears
+  /// why instead of being left where they were. Unless a block hides it, it
+  /// was found and may yet turn up, so that is a failure to try again.
+  void lose(int token, {bool blocked = false}) {
+    if (!mounted) return;
+    if (state case MessageJumpArrived(
+      :final channelId,
+      :final messageId,
+      token: final t,
+    ) when t == token) {
+      state = blocked
+          ? MessageJumpUnreachable(channelId, messageId, token, blocked: true)
+          : MessageJumpFailed(channelId, messageId, token);
     }
   }
 
@@ -274,11 +308,21 @@ class MessageJumpController extends StateNotifier<MessageJumpState> {
     if (shown == token) state = const MessageJumpIdle();
   }
 
+  /// Ends what a jump left in [channelId] once no screen shows it any more:
+  /// the jump itself and the window it opened, which must not greet the next visit.
+  void leave(String channelId) {
+    if (!mounted) return;
+    cancelFor(channelId);
+    final window = messageContextWindowProvider(channelId);
+    if (_ref.exists(window)) _ref.read(window.notifier).close();
+  }
+
   /// Drops a jump still in flight or still waiting to be consumed for
   /// [channelId], called when the channel screen showing it is about to stop
   /// being that channel's - otherwise a jump neither finished nor consumed
   /// before the switch would replay against whatever channel is open next.
   void cancelFor(String channelId) {
+    if (!mounted) return;
     final belongsHere = switch (state) {
       MessageJumpIdle() => false,
       MessageJumpSeeking(channelId: final c) => c == channelId,
@@ -321,6 +365,16 @@ final messageJumpProvider =
 bool jumpSeekingIn(MessageJumpState state, String channelId) =>
     state is MessageJumpSeeking && state.channelId == channelId;
 
+/// The token of a jump into [channelId] that is looking or has just arrived.
+int? jumpUnderWay(MessageJumpState state, String channelId) => switch (state) {
+  MessageJumpSeeking(channelId: final c, :final token) ||
+  MessageJumpArrived(
+    channelId: final c,
+    :final token,
+  ) when c == channelId => token,
+  _ => null,
+};
+
 /// A jump into [channelId] that ended without arriving: what to tell the
 /// person, which jump it was, and whether asking again could change anything.
 typedef JumpNotice = ({
@@ -336,12 +390,18 @@ typedef JumpNotice = ({
 /// every outcome the same way.
 JumpNotice? jumpNoticeFor(MessageJumpState state, String channelId) {
   return switch (state) {
-    MessageJumpUnreachable(channelId: final c, :final messageId, :final token)
+    MessageJumpUnreachable(
+      channelId: final c,
+      :final messageId,
+      :final token,
+      :final blocked,
+    )
         when c == channelId =>
       (
-        text:
-            'Could not find that message. It may be deleted or too far back '
-            'to load.',
+        text: blocked
+            ? 'That message is hidden because you blocked who wrote it.'
+            : 'Could not find that message. It may be deleted or too far back '
+                  'to load.',
         messageId: messageId,
         token: token,
         retryable: false,

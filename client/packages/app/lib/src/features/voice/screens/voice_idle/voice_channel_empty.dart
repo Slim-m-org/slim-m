@@ -26,6 +26,7 @@ class VoiceChannelEmpty extends ConsumerWidget {
     this.rejoin = false,
     this.errorMessage,
     this.canRetry = true,
+    this.endedElsewhere = false,
   });
 
   final String channelId;
@@ -44,6 +45,9 @@ class VoiceChannelEmpty extends ConsumerWidget {
   final bool rejoin;
   final String? errorMessage;
   final bool canRetry;
+
+  /// The error is no failed join: the call is on another device, and the way back reads Rejoin.
+  final bool endedElsewhere;
 
   static const double _glyph = 56;
 
@@ -118,7 +122,7 @@ class VoiceChannelEmpty extends ConsumerWidget {
 
   Widget _actions({required bool joinsMuted}) {
     final verb = rejoin ? 'Rejoin' : 'Join';
-    if (errorMessage != null) {
+    if (errorMessage != null && !endedElsewhere) {
       return Wrap(
         alignment: WrapAlignment.center,
         spacing: AppSpacing.s8,
@@ -211,7 +215,7 @@ class _WhoCanJoin extends StatelessWidget {
           )
         : lobby
         ? (AppIcons.voiceLobby, lobbyDescription)
-        : (AppIcons.members, 'Anyone in this space can join');
+        : (AppIcons.members, 'Anyone in this Space can join');
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

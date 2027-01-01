@@ -145,6 +145,10 @@ class ProfileSquareButton extends StatelessWidget {
   /// Whether what this button opens is open; null for one that opens nothing.
   final bool? expanded;
 
+  /// The room one takes in a row, a finger's reach included.
+  static double extentOf(BuildContext context) =>
+      AppTouchTargets.of(context) ? AppSpacing.s48 : AppSizes.controlMd;
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;

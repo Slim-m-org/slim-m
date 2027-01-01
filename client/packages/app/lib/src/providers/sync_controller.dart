@@ -159,8 +159,15 @@ class SyncController extends StateNotifier<SyncStatus> {
 
   /// Tells the server which channels this device has open and focused; a
   /// no-op while the socket is down, like [notifyTyping].
-  void notifyViewing(Iterable<String> channelIds, {bool active = false}) =>
-      _socket.connection?.viewing(channelIds, active: active);
+  void notifyViewing(
+    Iterable<String> channelIds, {
+    bool active = false,
+    bool elsewhere = false,
+  }) => _socket.connection?.viewing(
+    channelIds,
+    active: active,
+    elsewhere: elsewhere,
+  );
 
   /// Tells the server a canvas is open here so it sends its live frames; call the result when it closes.
   void Function() watchCanvas(String channelId) =>
@@ -169,6 +176,9 @@ class SyncController extends StateNotifier<SyncStatus> {
   /// Whether the person is at this device, asked at each connect; set by the
   /// presence activity reporter. Unset sends no claim, keeping ping-based presence.
   bool Function()? activeAtHello;
+
+  /// Whether another Space is on screen, asked at each connect; set by the viewing reporter.
+  bool Function()? elsewhereAtHello;
 
   /// Tells the server the person used this device recently; a no-op while the
   /// socket is down, like [notifyTyping], and false then so the caller retries.
@@ -370,6 +380,7 @@ class SyncController extends StateNotifier<SyncStatus> {
     api,
     isCurrent: () => generation == _generation,
     active: () => activeAtHello?.call(),
+    elsewhere: () => elsewhereAtHello?.call() ?? false,
     apply: (event) => _applier.apply(generation, api, store, event),
     onDropped: _onDropped,
   );

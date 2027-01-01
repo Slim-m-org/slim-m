@@ -31,6 +31,7 @@ pub struct SpaceSettingsPatch<'a> {
     /// `Some(None)` goes back to following the join policy.
     pub new_account_limit_seconds: Option<Option<i64>>,
     pub soundboard_enabled: Option<bool>,
+    pub raised_hands_enabled: Option<bool>,
 }
 
 impl Store {
@@ -71,6 +72,7 @@ impl Store {
                  new_account_limit_seconds =
                      CASE WHEN ?21 THEN ?22 ELSE new_account_limit_seconds END,
                  soundboard_enabled = COALESCE(?23, soundboard_enabled),
+                 raised_hands_enabled = COALESCE(?24, raised_hands_enabled),
                  updated_at = ?19
              WHERE id = 1",
         )
@@ -97,6 +99,7 @@ impl Store {
         .bind(patch.new_account_limit_seconds.is_some())
         .bind(patch.new_account_limit_seconds.flatten())
         .bind(patch.soundboard_enabled)
+        .bind(patch.raised_hands_enabled)
         .execute(&mut *tx)
         .await
         .context("apply space settings")?;

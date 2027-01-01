@@ -144,7 +144,7 @@ impl PortalLinks {
         if is_old {
             offer.looked_at = Some(now);
             let portal = self.inner.clone();
-            tokio::spawn(async move { portal.look(now).await });
+            crate::blocking::detached(async move { portal.look(now).await });
         }
         offer.services.iter().any(|one| one == service)
     }
@@ -488,6 +488,7 @@ async fn arrive(
         error: answer.error,
         who: None,
         proof: None,
+        host_proof: None,
     };
     link_proof::arrive(state, parts, service, query, prove).await
 }

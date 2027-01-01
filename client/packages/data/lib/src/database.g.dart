@@ -214,6 +214,12 @@ class $ChannelsTable extends Channels with TableInfo<$ChannelsTable, Channel> {
       defaultConstraints:
           GeneratedColumn.constraintIsAlways('CHECK ("restricted" IN (0, 1))'));
   @override
+  late final GeneratedColumnWithTypeConverter<DiscordLinkMode?, String>
+      discordSync = GeneratedColumn<String>('discord_sync', aliasedName, true,
+              type: DriftSqlType.string, requiredDuringInsert: false)
+          .withConverter<DiscordLinkMode?>(
+              $ChannelsTable.$converterdiscordSyncn);
+  @override
   List<GeneratedColumn> get $columns => [
         id,
         name,
@@ -243,7 +249,8 @@ class $ChannelsTable extends Channels with TableInfo<$ChannelsTable, Channel> {
         roomOwnerId,
         roomLobbyId,
         roomLocked,
-        restricted
+        restricted,
+        discordSync
       ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -481,6 +488,9 @@ class $ChannelsTable extends Channels with TableInfo<$ChannelsTable, Channel> {
           .read(DriftSqlType.bool, data['${effectivePrefix}room_locked']),
       restricted: attachedDatabase.typeMapping
           .read(DriftSqlType.bool, data['${effectivePrefix}restricted']),
+      discordSync: $ChannelsTable.$converterdiscordSyncn.fromSql(
+          attachedDatabase.typeMapping.read(
+              DriftSqlType.string, data['${effectivePrefix}discord_sync'])),
     );
   }
 
@@ -488,6 +498,13 @@ class $ChannelsTable extends Channels with TableInfo<$ChannelsTable, Channel> {
   $ChannelsTable createAlias(String alias) {
     return $ChannelsTable(attachedDatabase, alias);
   }
+
+  static JsonTypeConverter2<DiscordLinkMode, String, String>
+      $converterdiscordSync =
+      const EnumNameConverter<DiscordLinkMode>(DiscordLinkMode.values);
+  static JsonTypeConverter2<DiscordLinkMode?, String?, String?>
+      $converterdiscordSyncn =
+      JsonTypeConverter2.asNullable($converterdiscordSync);
 }
 
 class Channel extends DataClass implements Insertable<Channel> {
@@ -616,6 +633,9 @@ class Channel extends DataClass implements Insertable<Channel> {
   /// reads the same as false: nothing here claims a channel is public that
   /// this client cannot actually vouch for.
   final bool? restricted;
+
+  /// How the channel keeps up with Discord; null where it does not.
+  final DiscordLinkMode? discordSync;
   const Channel(
       {required this.id,
       required this.name,
@@ -645,7 +665,8 @@ class Channel extends DataClass implements Insertable<Channel> {
       this.roomOwnerId,
       this.roomLobbyId,
       this.roomLocked,
-      this.restricted});
+      this.restricted,
+      this.discordSync});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -713,6 +734,10 @@ class Channel extends DataClass implements Insertable<Channel> {
     }
     if (!nullToAbsent || restricted != null) {
       map['restricted'] = Variable<bool>(restricted);
+    }
+    if (!nullToAbsent || discordSync != null) {
+      map['discord_sync'] = Variable<String>(
+          $ChannelsTable.$converterdiscordSyncn.toSql(discordSync));
     }
     return map;
   }
@@ -783,6 +808,9 @@ class Channel extends DataClass implements Insertable<Channel> {
       restricted: restricted == null && nullToAbsent
           ? const Value.absent()
           : Value(restricted),
+      discordSync: discordSync == null && nullToAbsent
+          ? const Value.absent()
+          : Value(discordSync),
     );
   }
 
@@ -820,6 +848,8 @@ class Channel extends DataClass implements Insertable<Channel> {
       roomLobbyId: serializer.fromJson<String?>(json['roomLobbyId']),
       roomLocked: serializer.fromJson<bool?>(json['roomLocked']),
       restricted: serializer.fromJson<bool?>(json['restricted']),
+      discordSync: $ChannelsTable.$converterdiscordSyncn
+          .fromJson(serializer.fromJson<String?>(json['discordSync'])),
     );
   }
   @override
@@ -855,6 +885,8 @@ class Channel extends DataClass implements Insertable<Channel> {
       'roomLobbyId': serializer.toJson<String?>(roomLobbyId),
       'roomLocked': serializer.toJson<bool?>(roomLocked),
       'restricted': serializer.toJson<bool?>(restricted),
+      'discordSync': serializer.toJson<String?>(
+          $ChannelsTable.$converterdiscordSyncn.toJson(discordSync)),
     };
   }
 
@@ -887,7 +919,8 @@ class Channel extends DataClass implements Insertable<Channel> {
           Value<String?> roomOwnerId = const Value.absent(),
           Value<String?> roomLobbyId = const Value.absent(),
           Value<bool?> roomLocked = const Value.absent(),
-          Value<bool?> restricted = const Value.absent()}) =>
+          Value<bool?> restricted = const Value.absent(),
+          Value<DiscordLinkMode?> discordSync = const Value.absent()}) =>
       Channel(
         id: id ?? this.id,
         name: name ?? this.name,
@@ -929,6 +962,7 @@ class Channel extends DataClass implements Insertable<Channel> {
         roomLobbyId: roomLobbyId.present ? roomLobbyId.value : this.roomLobbyId,
         roomLocked: roomLocked.present ? roomLocked.value : this.roomLocked,
         restricted: restricted.present ? restricted.value : this.restricted,
+        discordSync: discordSync.present ? discordSync.value : this.discordSync,
       );
   Channel copyWithCompanion(ChannelsCompanion data) {
     return Channel(
@@ -990,6 +1024,8 @@ class Channel extends DataClass implements Insertable<Channel> {
           data.roomLocked.present ? data.roomLocked.value : this.roomLocked,
       restricted:
           data.restricted.present ? data.restricted.value : this.restricted,
+      discordSync:
+          data.discordSync.present ? data.discordSync.value : this.discordSync,
     );
   }
 
@@ -1024,7 +1060,8 @@ class Channel extends DataClass implements Insertable<Channel> {
           ..write('roomOwnerId: $roomOwnerId, ')
           ..write('roomLobbyId: $roomLobbyId, ')
           ..write('roomLocked: $roomLocked, ')
-          ..write('restricted: $restricted')
+          ..write('restricted: $restricted, ')
+          ..write('discordSync: $discordSync')
           ..write(')'))
         .toString();
   }
@@ -1059,7 +1096,8 @@ class Channel extends DataClass implements Insertable<Channel> {
         roomOwnerId,
         roomLobbyId,
         roomLocked,
-        restricted
+        restricted,
+        discordSync
       ]);
   @override
   bool operator ==(Object other) =>
@@ -1093,7 +1131,8 @@ class Channel extends DataClass implements Insertable<Channel> {
           other.roomOwnerId == this.roomOwnerId &&
           other.roomLobbyId == this.roomLobbyId &&
           other.roomLocked == this.roomLocked &&
-          other.restricted == this.restricted);
+          other.restricted == this.restricted &&
+          other.discordSync == this.discordSync);
 }
 
 class ChannelsCompanion extends UpdateCompanion<Channel> {
@@ -1126,6 +1165,7 @@ class ChannelsCompanion extends UpdateCompanion<Channel> {
   final Value<String?> roomLobbyId;
   final Value<bool?> roomLocked;
   final Value<bool?> restricted;
+  final Value<DiscordLinkMode?> discordSync;
   final Value<int> rowid;
   const ChannelsCompanion({
     this.id = const Value.absent(),
@@ -1157,6 +1197,7 @@ class ChannelsCompanion extends UpdateCompanion<Channel> {
     this.roomLobbyId = const Value.absent(),
     this.roomLocked = const Value.absent(),
     this.restricted = const Value.absent(),
+    this.discordSync = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ChannelsCompanion.insert({
@@ -1189,6 +1230,7 @@ class ChannelsCompanion extends UpdateCompanion<Channel> {
     this.roomLobbyId = const Value.absent(),
     this.roomLocked = const Value.absent(),
     this.restricted = const Value.absent(),
+    this.discordSync = const Value.absent(),
     this.rowid = const Value.absent(),
   })  : id = Value(id),
         name = Value(name),
@@ -1224,6 +1266,7 @@ class ChannelsCompanion extends UpdateCompanion<Channel> {
     Expression<String>? roomLobbyId,
     Expression<bool>? roomLocked,
     Expression<bool>? restricted,
+    Expression<String>? discordSync,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1257,6 +1300,7 @@ class ChannelsCompanion extends UpdateCompanion<Channel> {
       if (roomLobbyId != null) 'room_lobby_id': roomLobbyId,
       if (roomLocked != null) 'room_locked': roomLocked,
       if (restricted != null) 'restricted': restricted,
+      if (discordSync != null) 'discord_sync': discordSync,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1291,6 +1335,7 @@ class ChannelsCompanion extends UpdateCompanion<Channel> {
       Value<String?>? roomLobbyId,
       Value<bool?>? roomLocked,
       Value<bool?>? restricted,
+      Value<DiscordLinkMode?>? discordSync,
       Value<int>? rowid}) {
     return ChannelsCompanion(
       id: id ?? this.id,
@@ -1322,6 +1367,7 @@ class ChannelsCompanion extends UpdateCompanion<Channel> {
       roomLobbyId: roomLobbyId ?? this.roomLobbyId,
       roomLocked: roomLocked ?? this.roomLocked,
       restricted: restricted ?? this.restricted,
+      discordSync: discordSync ?? this.discordSync,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1416,6 +1462,10 @@ class ChannelsCompanion extends UpdateCompanion<Channel> {
     if (restricted.present) {
       map['restricted'] = Variable<bool>(restricted.value);
     }
+    if (discordSync.present) {
+      map['discord_sync'] = Variable<String>(
+          $ChannelsTable.$converterdiscordSyncn.toSql(discordSync.value));
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1454,6 +1504,7 @@ class ChannelsCompanion extends UpdateCompanion<Channel> {
           ..write('roomLobbyId: $roomLobbyId, ')
           ..write('roomLocked: $roomLocked, ')
           ..write('restricted: $restricted, ')
+          ..write('discordSync: $discordSync, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1634,6 +1685,35 @@ class $MessagesTable extends Messages
   late final GeneratedColumn<String> gist = GeneratedColumn<String>(
       'gist', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _copiedMentionsMeta =
+      const VerificationMeta('copiedMentions');
+  @override
+  late final GeneratedColumn<String> copiedMentions = GeneratedColumn<String>(
+      'copied_mentions', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _forwardedMentionsMeta =
+      const VerificationMeta('forwardedMentions');
+  @override
+  late final GeneratedColumn<String> forwardedMentions =
+      GeneratedColumn<String>('forwarded_mentions', aliasedName, true,
+          type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _onDiscordMeta =
+      const VerificationMeta('onDiscord');
+  @override
+  late final GeneratedColumn<bool> onDiscord = GeneratedColumn<bool>(
+      'on_discord', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('CHECK ("on_discord" IN (0, 1))'),
+      defaultValue: const Constant(false));
+  @override
+  late final GeneratedColumnWithTypeConverter<DiscordReply?, String>
+      sentToDiscord = GeneratedColumn<String>(
+              'sent_to_discord', aliasedName, true,
+              type: DriftSqlType.string, requiredDuringInsert: false)
+          .withConverter<DiscordReply?>(
+              $MessagesTable.$convertersentToDiscordn);
   @override
   List<GeneratedColumn> get $columns => [
         id,
@@ -1659,7 +1739,11 @@ class $MessagesTable extends Messages
         pending,
         failed,
         failureReason,
-        gist
+        gist,
+        copiedMentions,
+        forwardedMentions,
+        onDiscord,
+        sentToDiscord
       ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1804,6 +1888,22 @@ class $MessagesTable extends Messages
       context.handle(
           _gistMeta, gist.isAcceptableOrUnknown(data['gist']!, _gistMeta));
     }
+    if (data.containsKey('copied_mentions')) {
+      context.handle(
+          _copiedMentionsMeta,
+          copiedMentions.isAcceptableOrUnknown(
+              data['copied_mentions']!, _copiedMentionsMeta));
+    }
+    if (data.containsKey('forwarded_mentions')) {
+      context.handle(
+          _forwardedMentionsMeta,
+          forwardedMentions.isAcceptableOrUnknown(
+              data['forwarded_mentions']!, _forwardedMentionsMeta));
+    }
+    if (data.containsKey('on_discord')) {
+      context.handle(_onDiscordMeta,
+          onDiscord.isAcceptableOrUnknown(data['on_discord']!, _onDiscordMeta));
+    }
     return context;
   }
 
@@ -1863,6 +1963,15 @@ class $MessagesTable extends Messages
           .read(DriftSqlType.string, data['${effectivePrefix}failure_reason']),
       gist: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}gist']),
+      copiedMentions: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}copied_mentions']),
+      forwardedMentions: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}forwarded_mentions']),
+      onDiscord: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}on_discord'])!,
+      sentToDiscord: $MessagesTable.$convertersentToDiscordn.fromSql(
+          attachedDatabase.typeMapping.read(
+              DriftSqlType.string, data['${effectivePrefix}sent_to_discord'])),
     );
   }
 
@@ -1870,6 +1979,13 @@ class $MessagesTable extends Messages
   $MessagesTable createAlias(String alias) {
     return $MessagesTable(attachedDatabase, alias);
   }
+
+  static JsonTypeConverter2<DiscordReply, String, String>
+      $convertersentToDiscord =
+      const EnumNameConverter<DiscordReply>(DiscordReply.values);
+  static JsonTypeConverter2<DiscordReply?, String?, String?>
+      $convertersentToDiscordn =
+      JsonTypeConverter2.asNullable($convertersentToDiscord);
 }
 
 class MessageRow extends DataClass implements Insertable<MessageRow> {
@@ -1939,6 +2055,18 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
   /// list can name a photo without a request. Null when it carries nothing, and
   /// on a row stored before this was kept.
   final String? gist;
+
+  /// Whom [content] and [forwardedContent] mean, as `encodeMentions` writes it
+  /// and always written with the text it belongs to.
+  final String? copiedMentions;
+  final String? forwardedMentions;
+
+  /// It came from Discord, and a reply can go there.
+  final bool onDiscord;
+
+  /// How this reply stands on Discord. On an unsent row it is the writer's
+  /// choice, which a retry carries again.
+  final DiscordReply? sentToDiscord;
   const MessageRow(
       {required this.id,
       required this.channelId,
@@ -1963,7 +2091,11 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       required this.pending,
       required this.failed,
       this.failureReason,
-      this.gist});
+      this.gist,
+      this.copiedMentions,
+      this.forwardedMentions,
+      required this.onDiscord,
+      this.sentToDiscord});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -2018,6 +2150,17 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     }
     if (!nullToAbsent || gist != null) {
       map['gist'] = Variable<String>(gist);
+    }
+    if (!nullToAbsent || copiedMentions != null) {
+      map['copied_mentions'] = Variable<String>(copiedMentions);
+    }
+    if (!nullToAbsent || forwardedMentions != null) {
+      map['forwarded_mentions'] = Variable<String>(forwardedMentions);
+    }
+    map['on_discord'] = Variable<bool>(onDiscord);
+    if (!nullToAbsent || sentToDiscord != null) {
+      map['sent_to_discord'] = Variable<String>(
+          $MessagesTable.$convertersentToDiscordn.toSql(sentToDiscord));
     }
     return map;
   }
@@ -2074,6 +2217,16 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           ? const Value.absent()
           : Value(failureReason),
       gist: gist == null && nullToAbsent ? const Value.absent() : Value(gist),
+      copiedMentions: copiedMentions == null && nullToAbsent
+          ? const Value.absent()
+          : Value(copiedMentions),
+      forwardedMentions: forwardedMentions == null && nullToAbsent
+          ? const Value.absent()
+          : Value(forwardedMentions),
+      onDiscord: Value(onDiscord),
+      sentToDiscord: sentToDiscord == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sentToDiscord),
     );
   }
 
@@ -2112,6 +2265,12 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       failed: serializer.fromJson<bool>(json['failed']),
       failureReason: serializer.fromJson<String?>(json['failureReason']),
       gist: serializer.fromJson<String?>(json['gist']),
+      copiedMentions: serializer.fromJson<String?>(json['copiedMentions']),
+      forwardedMentions:
+          serializer.fromJson<String?>(json['forwardedMentions']),
+      onDiscord: serializer.fromJson<bool>(json['onDiscord']),
+      sentToDiscord: $MessagesTable.$convertersentToDiscordn
+          .fromJson(serializer.fromJson<String?>(json['sentToDiscord'])),
     );
   }
   @override
@@ -2144,6 +2303,11 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       'failed': serializer.toJson<bool>(failed),
       'failureReason': serializer.toJson<String?>(failureReason),
       'gist': serializer.toJson<String?>(gist),
+      'copiedMentions': serializer.toJson<String?>(copiedMentions),
+      'forwardedMentions': serializer.toJson<String?>(forwardedMentions),
+      'onDiscord': serializer.toJson<bool>(onDiscord),
+      'sentToDiscord': serializer.toJson<String?>(
+          $MessagesTable.$convertersentToDiscordn.toJson(sentToDiscord)),
     };
   }
 
@@ -2171,7 +2335,11 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           bool? pending,
           bool? failed,
           Value<String?> failureReason = const Value.absent(),
-          Value<String?> gist = const Value.absent()}) =>
+          Value<String?> gist = const Value.absent(),
+          Value<String?> copiedMentions = const Value.absent(),
+          Value<String?> forwardedMentions = const Value.absent(),
+          bool? onDiscord,
+          Value<DiscordReply?> sentToDiscord = const Value.absent()}) =>
       MessageRow(
         id: id ?? this.id,
         channelId: channelId ?? this.channelId,
@@ -2214,6 +2382,14 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
         failureReason:
             failureReason.present ? failureReason.value : this.failureReason,
         gist: gist.present ? gist.value : this.gist,
+        copiedMentions:
+            copiedMentions.present ? copiedMentions.value : this.copiedMentions,
+        forwardedMentions: forwardedMentions.present
+            ? forwardedMentions.value
+            : this.forwardedMentions,
+        onDiscord: onDiscord ?? this.onDiscord,
+        sentToDiscord:
+            sentToDiscord.present ? sentToDiscord.value : this.sentToDiscord,
       );
   MessageRow copyWithCompanion(MessagesCompanion data) {
     return MessageRow(
@@ -2267,6 +2443,16 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           ? data.failureReason.value
           : this.failureReason,
       gist: data.gist.present ? data.gist.value : this.gist,
+      copiedMentions: data.copiedMentions.present
+          ? data.copiedMentions.value
+          : this.copiedMentions,
+      forwardedMentions: data.forwardedMentions.present
+          ? data.forwardedMentions.value
+          : this.forwardedMentions,
+      onDiscord: data.onDiscord.present ? data.onDiscord.value : this.onDiscord,
+      sentToDiscord: data.sentToDiscord.present
+          ? data.sentToDiscord.value
+          : this.sentToDiscord,
     );
   }
 
@@ -2297,7 +2483,11 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           ..write('pending: $pending, ')
           ..write('failed: $failed, ')
           ..write('failureReason: $failureReason, ')
-          ..write('gist: $gist')
+          ..write('gist: $gist, ')
+          ..write('copiedMentions: $copiedMentions, ')
+          ..write('forwardedMentions: $forwardedMentions, ')
+          ..write('onDiscord: $onDiscord, ')
+          ..write('sentToDiscord: $sentToDiscord')
           ..write(')'))
         .toString();
   }
@@ -2327,7 +2517,11 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
         pending,
         failed,
         failureReason,
-        gist
+        gist,
+        copiedMentions,
+        forwardedMentions,
+        onDiscord,
+        sentToDiscord
       ]);
   @override
   bool operator ==(Object other) =>
@@ -2357,7 +2551,11 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           other.pending == this.pending &&
           other.failed == this.failed &&
           other.failureReason == this.failureReason &&
-          other.gist == this.gist);
+          other.gist == this.gist &&
+          other.copiedMentions == this.copiedMentions &&
+          other.forwardedMentions == this.forwardedMentions &&
+          other.onDiscord == this.onDiscord &&
+          other.sentToDiscord == this.sentToDiscord);
 }
 
 class MessagesCompanion extends UpdateCompanion<MessageRow> {
@@ -2385,6 +2583,10 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
   final Value<bool> failed;
   final Value<String?> failureReason;
   final Value<String?> gist;
+  final Value<String?> copiedMentions;
+  final Value<String?> forwardedMentions;
+  final Value<bool> onDiscord;
+  final Value<DiscordReply?> sentToDiscord;
   final Value<int> rowid;
   const MessagesCompanion({
     this.id = const Value.absent(),
@@ -2411,6 +2613,10 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
     this.failed = const Value.absent(),
     this.failureReason = const Value.absent(),
     this.gist = const Value.absent(),
+    this.copiedMentions = const Value.absent(),
+    this.forwardedMentions = const Value.absent(),
+    this.onDiscord = const Value.absent(),
+    this.sentToDiscord = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   MessagesCompanion.insert({
@@ -2438,6 +2644,10 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
     this.failed = const Value.absent(),
     this.failureReason = const Value.absent(),
     this.gist = const Value.absent(),
+    this.copiedMentions = const Value.absent(),
+    this.forwardedMentions = const Value.absent(),
+    this.onDiscord = const Value.absent(),
+    this.sentToDiscord = const Value.absent(),
     this.rowid = const Value.absent(),
   })  : id = Value(id),
         channelId = Value(channelId),
@@ -2468,6 +2678,10 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
     Expression<bool>? failed,
     Expression<String>? failureReason,
     Expression<String>? gist,
+    Expression<String>? copiedMentions,
+    Expression<String>? forwardedMentions,
+    Expression<bool>? onDiscord,
+    Expression<String>? sentToDiscord,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2501,6 +2715,10 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
       if (failed != null) 'failed': failed,
       if (failureReason != null) 'failure_reason': failureReason,
       if (gist != null) 'gist': gist,
+      if (copiedMentions != null) 'copied_mentions': copiedMentions,
+      if (forwardedMentions != null) 'forwarded_mentions': forwardedMentions,
+      if (onDiscord != null) 'on_discord': onDiscord,
+      if (sentToDiscord != null) 'sent_to_discord': sentToDiscord,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2530,6 +2748,10 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
       Value<bool>? failed,
       Value<String?>? failureReason,
       Value<String?>? gist,
+      Value<String?>? copiedMentions,
+      Value<String?>? forwardedMentions,
+      Value<bool>? onDiscord,
+      Value<DiscordReply?>? sentToDiscord,
       Value<int>? rowid}) {
     return MessagesCompanion(
       id: id ?? this.id,
@@ -2558,6 +2780,10 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
       failed: failed ?? this.failed,
       failureReason: failureReason ?? this.failureReason,
       gist: gist ?? this.gist,
+      copiedMentions: copiedMentions ?? this.copiedMentions,
+      forwardedMentions: forwardedMentions ?? this.forwardedMentions,
+      onDiscord: onDiscord ?? this.onDiscord,
+      sentToDiscord: sentToDiscord ?? this.sentToDiscord,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2639,6 +2865,19 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
     if (gist.present) {
       map['gist'] = Variable<String>(gist.value);
     }
+    if (copiedMentions.present) {
+      map['copied_mentions'] = Variable<String>(copiedMentions.value);
+    }
+    if (forwardedMentions.present) {
+      map['forwarded_mentions'] = Variable<String>(forwardedMentions.value);
+    }
+    if (onDiscord.present) {
+      map['on_discord'] = Variable<bool>(onDiscord.value);
+    }
+    if (sentToDiscord.present) {
+      map['sent_to_discord'] = Variable<String>(
+          $MessagesTable.$convertersentToDiscordn.toSql(sentToDiscord.value));
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2673,6 +2912,10 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
           ..write('failed: $failed, ')
           ..write('failureReason: $failureReason, ')
           ..write('gist: $gist, ')
+          ..write('copiedMentions: $copiedMentions, ')
+          ..write('forwardedMentions: $forwardedMentions, ')
+          ..write('onDiscord: $onDiscord, ')
+          ..write('sentToDiscord: $sentToDiscord, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4012,6 +4255,279 @@ class StoreOwnersCompanion extends UpdateCompanion<StoreOwnerRow> {
   }
 }
 
+class $SavedCopiesTable extends SavedCopies
+    with TableInfo<$SavedCopiesTable, SavedCopyRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SavedCopiesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _messageIdMeta =
+      const VerificationMeta('messageId');
+  @override
+  late final GeneratedColumn<String> messageId = GeneratedColumn<String>(
+      'message_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _channelIdMeta =
+      const VerificationMeta('channelId');
+  @override
+  late final GeneratedColumn<String> channelId = GeneratedColumn<String>(
+      'channel_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _savedAtMeta =
+      const VerificationMeta('savedAt');
+  @override
+  late final GeneratedColumn<int> savedAt = GeneratedColumn<int>(
+      'saved_at', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _bodyMeta = const VerificationMeta('body');
+  @override
+  late final GeneratedColumn<String> body = GeneratedColumn<String>(
+      'body', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [messageId, channelId, savedAt, body];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'saved_copies';
+  @override
+  VerificationContext validateIntegrity(Insertable<SavedCopyRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('message_id')) {
+      context.handle(_messageIdMeta,
+          messageId.isAcceptableOrUnknown(data['message_id']!, _messageIdMeta));
+    } else if (isInserting) {
+      context.missing(_messageIdMeta);
+    }
+    if (data.containsKey('channel_id')) {
+      context.handle(_channelIdMeta,
+          channelId.isAcceptableOrUnknown(data['channel_id']!, _channelIdMeta));
+    } else if (isInserting) {
+      context.missing(_channelIdMeta);
+    }
+    if (data.containsKey('saved_at')) {
+      context.handle(_savedAtMeta,
+          savedAt.isAcceptableOrUnknown(data['saved_at']!, _savedAtMeta));
+    } else if (isInserting) {
+      context.missing(_savedAtMeta);
+    }
+    if (data.containsKey('body')) {
+      context.handle(
+          _bodyMeta, body.isAcceptableOrUnknown(data['body']!, _bodyMeta));
+    } else if (isInserting) {
+      context.missing(_bodyMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {messageId};
+  @override
+  SavedCopyRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SavedCopyRow(
+      messageId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}message_id'])!,
+      channelId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}channel_id'])!,
+      savedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}saved_at'])!,
+      body: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}body'])!,
+    );
+  }
+
+  @override
+  $SavedCopiesTable createAlias(String alias) {
+    return $SavedCopiesTable(attachedDatabase, alias);
+  }
+}
+
+class SavedCopyRow extends DataClass implements Insertable<SavedCopyRow> {
+  final String messageId;
+  final String channelId;
+
+  /// Orders the list, newest save first.
+  final int savedAt;
+
+  /// The server's own JSON for the entry.
+  final String body;
+  const SavedCopyRow(
+      {required this.messageId,
+      required this.channelId,
+      required this.savedAt,
+      required this.body});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['message_id'] = Variable<String>(messageId);
+    map['channel_id'] = Variable<String>(channelId);
+    map['saved_at'] = Variable<int>(savedAt);
+    map['body'] = Variable<String>(body);
+    return map;
+  }
+
+  SavedCopiesCompanion toCompanion(bool nullToAbsent) {
+    return SavedCopiesCompanion(
+      messageId: Value(messageId),
+      channelId: Value(channelId),
+      savedAt: Value(savedAt),
+      body: Value(body),
+    );
+  }
+
+  factory SavedCopyRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SavedCopyRow(
+      messageId: serializer.fromJson<String>(json['messageId']),
+      channelId: serializer.fromJson<String>(json['channelId']),
+      savedAt: serializer.fromJson<int>(json['savedAt']),
+      body: serializer.fromJson<String>(json['body']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'messageId': serializer.toJson<String>(messageId),
+      'channelId': serializer.toJson<String>(channelId),
+      'savedAt': serializer.toJson<int>(savedAt),
+      'body': serializer.toJson<String>(body),
+    };
+  }
+
+  SavedCopyRow copyWith(
+          {String? messageId, String? channelId, int? savedAt, String? body}) =>
+      SavedCopyRow(
+        messageId: messageId ?? this.messageId,
+        channelId: channelId ?? this.channelId,
+        savedAt: savedAt ?? this.savedAt,
+        body: body ?? this.body,
+      );
+  SavedCopyRow copyWithCompanion(SavedCopiesCompanion data) {
+    return SavedCopyRow(
+      messageId: data.messageId.present ? data.messageId.value : this.messageId,
+      channelId: data.channelId.present ? data.channelId.value : this.channelId,
+      savedAt: data.savedAt.present ? data.savedAt.value : this.savedAt,
+      body: data.body.present ? data.body.value : this.body,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SavedCopyRow(')
+          ..write('messageId: $messageId, ')
+          ..write('channelId: $channelId, ')
+          ..write('savedAt: $savedAt, ')
+          ..write('body: $body')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(messageId, channelId, savedAt, body);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SavedCopyRow &&
+          other.messageId == this.messageId &&
+          other.channelId == this.channelId &&
+          other.savedAt == this.savedAt &&
+          other.body == this.body);
+}
+
+class SavedCopiesCompanion extends UpdateCompanion<SavedCopyRow> {
+  final Value<String> messageId;
+  final Value<String> channelId;
+  final Value<int> savedAt;
+  final Value<String> body;
+  final Value<int> rowid;
+  const SavedCopiesCompanion({
+    this.messageId = const Value.absent(),
+    this.channelId = const Value.absent(),
+    this.savedAt = const Value.absent(),
+    this.body = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SavedCopiesCompanion.insert({
+    required String messageId,
+    required String channelId,
+    required int savedAt,
+    required String body,
+    this.rowid = const Value.absent(),
+  })  : messageId = Value(messageId),
+        channelId = Value(channelId),
+        savedAt = Value(savedAt),
+        body = Value(body);
+  static Insertable<SavedCopyRow> custom({
+    Expression<String>? messageId,
+    Expression<String>? channelId,
+    Expression<int>? savedAt,
+    Expression<String>? body,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (messageId != null) 'message_id': messageId,
+      if (channelId != null) 'channel_id': channelId,
+      if (savedAt != null) 'saved_at': savedAt,
+      if (body != null) 'body': body,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SavedCopiesCompanion copyWith(
+      {Value<String>? messageId,
+      Value<String>? channelId,
+      Value<int>? savedAt,
+      Value<String>? body,
+      Value<int>? rowid}) {
+    return SavedCopiesCompanion(
+      messageId: messageId ?? this.messageId,
+      channelId: channelId ?? this.channelId,
+      savedAt: savedAt ?? this.savedAt,
+      body: body ?? this.body,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (messageId.present) {
+      map['message_id'] = Variable<String>(messageId.value);
+    }
+    if (channelId.present) {
+      map['channel_id'] = Variable<String>(channelId.value);
+    }
+    if (savedAt.present) {
+      map['saved_at'] = Variable<int>(savedAt.value);
+    }
+    if (body.present) {
+      map['body'] = Variable<String>(body.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SavedCopiesCompanion(')
+          ..write('messageId: $messageId, ')
+          ..write('channelId: $channelId, ')
+          ..write('savedAt: $savedAt, ')
+          ..write('body: $body, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$SlimmDatabase extends GeneratedDatabase {
   _$SlimmDatabase(QueryExecutor e) : super(e);
   $SlimmDatabaseManager get managers => $SlimmDatabaseManager(this);
@@ -4025,6 +4541,7 @@ abstract class _$SlimmDatabase extends GeneratedDatabase {
   late final $CanvasPersonalLayoutsTable canvasPersonalLayouts =
       $CanvasPersonalLayoutsTable(this);
   late final $StoreOwnersTable storeOwners = $StoreOwnersTable(this);
+  late final $SavedCopiesTable savedCopies = $SavedCopiesTable(this);
   late final Index messagesChannelSeq = Index('messages_channel_seq',
       'CREATE INDEX messages_channel_seq ON messages (channel_id, seq DESC)');
   late final Index messagesAuthor = Index('messages_author',
@@ -4045,6 +4562,7 @@ abstract class _$SlimmDatabase extends GeneratedDatabase {
         pendingAttachments,
         canvasPersonalLayouts,
         storeOwners,
+        savedCopies,
         messagesChannelSeq,
         messagesAuthor,
         messagesPending,
@@ -4082,6 +4600,7 @@ typedef $$ChannelsTableCreateCompanionBuilder = ChannelsCompanion Function({
   Value<String?> roomLobbyId,
   Value<bool?> roomLocked,
   Value<bool?> restricted,
+  Value<DiscordLinkMode?> discordSync,
   Value<int> rowid,
 });
 typedef $$ChannelsTableUpdateCompanionBuilder = ChannelsCompanion Function({
@@ -4114,6 +4633,7 @@ typedef $$ChannelsTableUpdateCompanionBuilder = ChannelsCompanion Function({
   Value<String?> roomLobbyId,
   Value<bool?> roomLocked,
   Value<bool?> restricted,
+  Value<DiscordLinkMode?> discordSync,
   Value<int> rowid,
 });
 
@@ -4218,6 +4738,11 @@ class $$ChannelsTableFilterComposer
 
   ColumnFilters<bool> get restricted => $composableBuilder(
       column: $table.restricted, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<DiscordLinkMode?, DiscordLinkMode, String>
+      get discordSync => $composableBuilder(
+          column: $table.discordSync,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
 }
 
 class $$ChannelsTableOrderingComposer
@@ -4326,6 +4851,9 @@ class $$ChannelsTableOrderingComposer
 
   ColumnOrderings<bool> get restricted => $composableBuilder(
       column: $table.restricted, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get discordSync => $composableBuilder(
+      column: $table.discordSync, builder: (column) => ColumnOrderings(column));
 }
 
 class $$ChannelsTableAnnotationComposer
@@ -4423,6 +4951,10 @@ class $$ChannelsTableAnnotationComposer
 
   GeneratedColumn<bool> get restricted => $composableBuilder(
       column: $table.restricted, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DiscordLinkMode?, String> get discordSync =>
+      $composableBuilder(
+          column: $table.discordSync, builder: (column) => column);
 }
 
 class $$ChannelsTableTableManager extends RootTableManager<
@@ -4477,6 +5009,7 @@ class $$ChannelsTableTableManager extends RootTableManager<
             Value<String?> roomLobbyId = const Value.absent(),
             Value<bool?> roomLocked = const Value.absent(),
             Value<bool?> restricted = const Value.absent(),
+            Value<DiscordLinkMode?> discordSync = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               ChannelsCompanion(
@@ -4509,6 +5042,7 @@ class $$ChannelsTableTableManager extends RootTableManager<
             roomLobbyId: roomLobbyId,
             roomLocked: roomLocked,
             restricted: restricted,
+            discordSync: discordSync,
             rowid: rowid,
           ),
           createCompanionCallback: ({
@@ -4541,6 +5075,7 @@ class $$ChannelsTableTableManager extends RootTableManager<
             Value<String?> roomLobbyId = const Value.absent(),
             Value<bool?> roomLocked = const Value.absent(),
             Value<bool?> restricted = const Value.absent(),
+            Value<DiscordLinkMode?> discordSync = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               ChannelsCompanion.insert(
@@ -4573,6 +5108,7 @@ class $$ChannelsTableTableManager extends RootTableManager<
             roomLobbyId: roomLobbyId,
             roomLocked: roomLocked,
             restricted: restricted,
+            discordSync: discordSync,
             rowid: rowid,
           ),
           withReferenceMapper: (p0) => p0
@@ -4623,6 +5159,10 @@ typedef $$MessagesTableCreateCompanionBuilder = MessagesCompanion Function({
   Value<bool> failed,
   Value<String?> failureReason,
   Value<String?> gist,
+  Value<String?> copiedMentions,
+  Value<String?> forwardedMentions,
+  Value<bool> onDiscord,
+  Value<DiscordReply?> sentToDiscord,
   Value<int> rowid,
 });
 typedef $$MessagesTableUpdateCompanionBuilder = MessagesCompanion Function({
@@ -4650,6 +5190,10 @@ typedef $$MessagesTableUpdateCompanionBuilder = MessagesCompanion Function({
   Value<bool> failed,
   Value<String?> failureReason,
   Value<String?> gist,
+  Value<String?> copiedMentions,
+  Value<String?> forwardedMentions,
+  Value<bool> onDiscord,
+  Value<DiscordReply?> sentToDiscord,
   Value<int> rowid,
 });
 
@@ -4743,6 +5287,22 @@ class $$MessagesTableFilterComposer
 
   ColumnFilters<String> get gist => $composableBuilder(
       column: $table.gist, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get copiedMentions => $composableBuilder(
+      column: $table.copiedMentions,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get forwardedMentions => $composableBuilder(
+      column: $table.forwardedMentions,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get onDiscord => $composableBuilder(
+      column: $table.onDiscord, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<DiscordReply?, DiscordReply, String>
+      get sentToDiscord => $composableBuilder(
+          column: $table.sentToDiscord,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
 }
 
 class $$MessagesTableOrderingComposer
@@ -4837,6 +5397,21 @@ class $$MessagesTableOrderingComposer
 
   ColumnOrderings<String> get gist => $composableBuilder(
       column: $table.gist, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get copiedMentions => $composableBuilder(
+      column: $table.copiedMentions,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get forwardedMentions => $composableBuilder(
+      column: $table.forwardedMentions,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get onDiscord => $composableBuilder(
+      column: $table.onDiscord, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get sentToDiscord => $composableBuilder(
+      column: $table.sentToDiscord,
+      builder: (column) => ColumnOrderings(column));
 }
 
 class $$MessagesTableAnnotationComposer
@@ -4920,6 +5495,19 @@ class $$MessagesTableAnnotationComposer
 
   GeneratedColumn<String> get gist =>
       $composableBuilder(column: $table.gist, builder: (column) => column);
+
+  GeneratedColumn<String> get copiedMentions => $composableBuilder(
+      column: $table.copiedMentions, builder: (column) => column);
+
+  GeneratedColumn<String> get forwardedMentions => $composableBuilder(
+      column: $table.forwardedMentions, builder: (column) => column);
+
+  GeneratedColumn<bool> get onDiscord =>
+      $composableBuilder(column: $table.onDiscord, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DiscordReply?, String> get sentToDiscord =>
+      $composableBuilder(
+          column: $table.sentToDiscord, builder: (column) => column);
 }
 
 class $$MessagesTableTableManager extends RootTableManager<
@@ -4969,6 +5557,10 @@ class $$MessagesTableTableManager extends RootTableManager<
             Value<bool> failed = const Value.absent(),
             Value<String?> failureReason = const Value.absent(),
             Value<String?> gist = const Value.absent(),
+            Value<String?> copiedMentions = const Value.absent(),
+            Value<String?> forwardedMentions = const Value.absent(),
+            Value<bool> onDiscord = const Value.absent(),
+            Value<DiscordReply?> sentToDiscord = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               MessagesCompanion(
@@ -4996,6 +5588,10 @@ class $$MessagesTableTableManager extends RootTableManager<
             failed: failed,
             failureReason: failureReason,
             gist: gist,
+            copiedMentions: copiedMentions,
+            forwardedMentions: forwardedMentions,
+            onDiscord: onDiscord,
+            sentToDiscord: sentToDiscord,
             rowid: rowid,
           ),
           createCompanionCallback: ({
@@ -5023,6 +5619,10 @@ class $$MessagesTableTableManager extends RootTableManager<
             Value<bool> failed = const Value.absent(),
             Value<String?> failureReason = const Value.absent(),
             Value<String?> gist = const Value.absent(),
+            Value<String?> copiedMentions = const Value.absent(),
+            Value<String?> forwardedMentions = const Value.absent(),
+            Value<bool> onDiscord = const Value.absent(),
+            Value<DiscordReply?> sentToDiscord = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               MessagesCompanion.insert(
@@ -5050,6 +5650,10 @@ class $$MessagesTableTableManager extends RootTableManager<
             failed: failed,
             failureReason: failureReason,
             gist: gist,
+            copiedMentions: copiedMentions,
+            forwardedMentions: forwardedMentions,
+            onDiscord: onDiscord,
+            sentToDiscord: sentToDiscord,
             rowid: rowid,
           ),
           withReferenceMapper: (p0) => p0
@@ -5875,6 +6479,168 @@ typedef $$StoreOwnersTableProcessedTableManager = ProcessedTableManager<
     ),
     StoreOwnerRow,
     PrefetchHooks Function()>;
+typedef $$SavedCopiesTableCreateCompanionBuilder = SavedCopiesCompanion
+    Function({
+  required String messageId,
+  required String channelId,
+  required int savedAt,
+  required String body,
+  Value<int> rowid,
+});
+typedef $$SavedCopiesTableUpdateCompanionBuilder = SavedCopiesCompanion
+    Function({
+  Value<String> messageId,
+  Value<String> channelId,
+  Value<int> savedAt,
+  Value<String> body,
+  Value<int> rowid,
+});
+
+class $$SavedCopiesTableFilterComposer
+    extends Composer<_$SlimmDatabase, $SavedCopiesTable> {
+  $$SavedCopiesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get messageId => $composableBuilder(
+      column: $table.messageId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get channelId => $composableBuilder(
+      column: $table.channelId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get savedAt => $composableBuilder(
+      column: $table.savedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get body => $composableBuilder(
+      column: $table.body, builder: (column) => ColumnFilters(column));
+}
+
+class $$SavedCopiesTableOrderingComposer
+    extends Composer<_$SlimmDatabase, $SavedCopiesTable> {
+  $$SavedCopiesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get messageId => $composableBuilder(
+      column: $table.messageId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get channelId => $composableBuilder(
+      column: $table.channelId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get savedAt => $composableBuilder(
+      column: $table.savedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get body => $composableBuilder(
+      column: $table.body, builder: (column) => ColumnOrderings(column));
+}
+
+class $$SavedCopiesTableAnnotationComposer
+    extends Composer<_$SlimmDatabase, $SavedCopiesTable> {
+  $$SavedCopiesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get messageId =>
+      $composableBuilder(column: $table.messageId, builder: (column) => column);
+
+  GeneratedColumn<String> get channelId =>
+      $composableBuilder(column: $table.channelId, builder: (column) => column);
+
+  GeneratedColumn<int> get savedAt =>
+      $composableBuilder(column: $table.savedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get body =>
+      $composableBuilder(column: $table.body, builder: (column) => column);
+}
+
+class $$SavedCopiesTableTableManager extends RootTableManager<
+    _$SlimmDatabase,
+    $SavedCopiesTable,
+    SavedCopyRow,
+    $$SavedCopiesTableFilterComposer,
+    $$SavedCopiesTableOrderingComposer,
+    $$SavedCopiesTableAnnotationComposer,
+    $$SavedCopiesTableCreateCompanionBuilder,
+    $$SavedCopiesTableUpdateCompanionBuilder,
+    (
+      SavedCopyRow,
+      BaseReferences<_$SlimmDatabase, $SavedCopiesTable, SavedCopyRow>
+    ),
+    SavedCopyRow,
+    PrefetchHooks Function()> {
+  $$SavedCopiesTableTableManager(_$SlimmDatabase db, $SavedCopiesTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SavedCopiesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SavedCopiesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SavedCopiesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> messageId = const Value.absent(),
+            Value<String> channelId = const Value.absent(),
+            Value<int> savedAt = const Value.absent(),
+            Value<String> body = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              SavedCopiesCompanion(
+            messageId: messageId,
+            channelId: channelId,
+            savedAt: savedAt,
+            body: body,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String messageId,
+            required String channelId,
+            required int savedAt,
+            required String body,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              SavedCopiesCompanion.insert(
+            messageId: messageId,
+            channelId: channelId,
+            savedAt: savedAt,
+            body: body,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable<$SavedCopiesTable, SavedCopyRow>(table),
+                    BaseReferences<_$SlimmDatabase, $SavedCopiesTable,
+                        SavedCopyRow>(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$SavedCopiesTableProcessedTableManager = ProcessedTableManager<
+    _$SlimmDatabase,
+    $SavedCopiesTable,
+    SavedCopyRow,
+    $$SavedCopiesTableFilterComposer,
+    $$SavedCopiesTableOrderingComposer,
+    $$SavedCopiesTableAnnotationComposer,
+    $$SavedCopiesTableCreateCompanionBuilder,
+    $$SavedCopiesTableUpdateCompanionBuilder,
+    (
+      SavedCopyRow,
+      BaseReferences<_$SlimmDatabase, $SavedCopiesTable, SavedCopyRow>
+    ),
+    SavedCopyRow,
+    PrefetchHooks Function()>;
 
 class $SlimmDatabaseManager {
   final _$SlimmDatabase _db;
@@ -5893,4 +6659,6 @@ class $SlimmDatabaseManager {
       $$CanvasPersonalLayoutsTableTableManager(_db, _db.canvasPersonalLayouts);
   $$StoreOwnersTableTableManager get storeOwners =>
       $$StoreOwnersTableTableManager(_db, _db.storeOwners);
+  $$SavedCopiesTableTableManager get savedCopies =>
+      $$SavedCopiesTableTableManager(_db, _db.savedCopies);
 }

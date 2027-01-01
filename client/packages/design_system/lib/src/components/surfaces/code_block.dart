@@ -68,8 +68,8 @@ Color _roleColor(AppCodeRole role, AppTokens tokens, Color plain) {
 /// hairline, one line per row so a caller can classify by line without
 /// reflowing spans across line breaks.
 ///
-/// The header band shows only when there is a language label or an [action];
-/// a language-less block with no action would otherwise carry an empty band.
+/// The header band shows only when there is a language label. Without one the
+/// [action] stands beside the code, so a one-line code carries no empty band.
 ///
 /// [action] is a generic slot, not a built-in copy button: the source hands
 /// the caller a place to put whatever it wants (typically a copy affordance),
@@ -110,8 +110,7 @@ class AppCodeBlock extends StatefulWidget {
 class _AppCodeBlockState extends State<AppCodeBlock> {
   bool _expanded = false;
 
-  bool get _hasHeader =>
-      (widget.language?.isNotEmpty ?? false) || widget.action != null;
+  bool get _hasHeader => widget.language?.isNotEmpty ?? false;
 
   @override
   Widget build(BuildContext context) {
@@ -136,7 +135,10 @@ class _AppCodeBlockState extends State<AppCodeBlock> {
           if (_hasHeader)
             Container(
               // 6/10 are literal in the source, not on the --space-* grid.
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              padding: EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: widget.action == null ? 6 : 0,
+              ),
               decoration: BoxDecoration(
                 border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
               ),
@@ -157,47 +159,26 @@ class _AppCodeBlockState extends State<AppCodeBlock> {
               ),
             ),
           if (widget.notice != null) widget.notice!,
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            // 10/12 are literal in the source, not on the --space-* grid.
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  for (var i = 0; i < visible.length; i++) ...[
-                    if (i > 0) const TextSpan(text: '\n'),
-                    for (final span in visible[i].spans)
-                      TextSpan(
-                        text: span.text,
-                        style: span.role == AppCodeRole.hidden
-                            ? TextStyle(
-                                color: tokens.dangerText,
-                                fontWeight: FontWeight.w600,
-                                backgroundColor: tokens.dangerBorder.withValues(
-                                  alpha: 0.2,
-                                ),
-                              )
-                            : TextStyle(
-                                color: _roleColor(
-                                  span.role,
-                                  tokens,
-                                  tokens.textPrimary,
-                                ),
-                              ),
-                      ),
-                  ],
-                ],
-              ),
-              softWrap: false,
-              // 13/1.6 are literal in the source; AppText.code (13.5/1.5) is
-              // tuned for inline running text rather than a fenced block.
-              style: const TextStyle(
-                fontFamily: AppFonts.mono,
-                fontSize: 13,
-                height: 1.6,
-              ),
+          if (_hasHeader || widget.action == null)
+            _body(tokens, visible)
+          else
+            Row(
+              crossAxisAlignment: visible.length == 1
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.start,
+              children: [
+                Expanded(child: _body(tokens, visible)),
+                Padding(
+                  padding: EdgeInsets.only(
+                    right: 10,
+                    top: visible.length == 1 || AppTouchTargets.of(context)
+                        ? 0
+                        : AppSpacing.s4,
+                  ),
+                  child: widget.action,
+                ),
+              ],
             ),
-          ),
           if (collapsible)
             _CodeBlockToggle(
               expanded: _expanded,
@@ -208,6 +189,49 @@ class _AppCodeBlockState extends State<AppCodeBlock> {
       ),
     );
   }
+
+  Widget _body(AppTokens tokens, List<AppCodeLine> visible) =>
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        // 10/12 are literal in the source, not on the --space-* grid.
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Text.rich(
+          TextSpan(
+            children: [
+              for (var i = 0; i < visible.length; i++) ...[
+                if (i > 0) const TextSpan(text: '\n'),
+                for (final span in visible[i].spans)
+                  TextSpan(
+                    text: span.text,
+                    style: span.role == AppCodeRole.hidden
+                        ? TextStyle(
+                            color: tokens.dangerText,
+                            fontWeight: FontWeight.w600,
+                            backgroundColor: tokens.dangerBorder.withValues(
+                              alpha: 0.2,
+                            ),
+                          )
+                        : TextStyle(
+                            color: _roleColor(
+                              span.role,
+                              tokens,
+                              tokens.textPrimary,
+                            ),
+                          ),
+                  ),
+              ],
+            ],
+          ),
+          softWrap: false,
+          // 13/1.6 are literal in the source; AppText.code (13.5/1.5) is
+          // tuned for inline running text rather than a fenced block.
+          style: const TextStyle(
+            fontFamily: AppFonts.mono,
+            fontSize: 13,
+            height: 1.6,
+          ),
+        ),
+      );
 }
 
 /// The fold control below a collapsed block: a full-width hairline-topped bar

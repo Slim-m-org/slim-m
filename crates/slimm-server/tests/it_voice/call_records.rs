@@ -79,6 +79,15 @@ pub(super) async fn open_dm(app: &Router, token: &str, target_id: &str) -> Strin
 
 /// The caller joins the call first: a ring only goes out once they are in it.
 pub(super) async fn ring(app: &Router, channel_id: &str, token: &str) -> StatusCode {
+    // As an app does: a press asks for a token before it says it is in the call.
+    app.clone()
+        .oneshot(request(
+            "POST",
+            &format!("/channels/{channel_id}/voice/token"),
+            Some(token),
+        ))
+        .await
+        .unwrap();
     app.clone()
         .oneshot(request(
             "POST",

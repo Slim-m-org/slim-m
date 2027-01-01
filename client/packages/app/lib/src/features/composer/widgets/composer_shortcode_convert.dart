@@ -112,6 +112,7 @@ List<String> spaceShortcodesIn(String text, Set<String> spaceNames) {
           }
         case InlineBold(:final children) ||
             InlineItalic(:final children) ||
+            InlineUnderline(:final children) ||
             InlineStrikethrough(:final children) ||
             InlineSpoiler(:final children):
           visit(children);

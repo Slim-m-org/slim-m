@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The member profile sheet and the Settings banner row, asserted from render
 /// boxes: the name clears the banner, presence shows once, there is no banner
-/// swatch beside the preview, the colour swatches sit below the banner row, and the
+/// swatch beside the preview, the colour row sits below the banner row, and the
 /// Picture title never meets its thumbnail.
 library;
 
@@ -17,6 +17,8 @@ import 'package:slimm_app/src/features/members/widgets/profile_banner.dart';
 import 'package:slimm_app/src/features/members/widgets/user_avatar.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
+
+import '../../support/colour_picking.dart';
 
 const _profile = api.UserProfile(
   id: 'user-claude',
@@ -111,9 +113,7 @@ void main() {
               : 'Change profile banner image',
         ),
       );
-      final colour = tester.getRect(
-        find.bySemanticsLabel('Profile colour: Pink'),
-      );
+      final colour = tester.getRect(colourRow('Profile color'));
       expect(colour.top, greaterThanOrEqualTo(bannerRow.bottom));
       final title = tester.getRect(find.text('Picture'));
       final thumb = tester.getRect(find.byType(UserAvatar).first);

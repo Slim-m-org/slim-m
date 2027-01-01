@@ -146,7 +146,7 @@ impl TtsService {
             .push(line, QUEUE_PER_CALL, QUEUE_PER_USER)
             .ok_or(Refusal::Full)?;
         if start {
-            tokio::spawn(Arc::clone(inner).drain(channel));
+            crate::blocking::detached(Arc::clone(inner).drain(channel));
         }
         Ok(ahead)
     }

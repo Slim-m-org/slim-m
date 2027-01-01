@@ -9,15 +9,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_design_system/design_system.dart';
 
 import '../../../../action_labels.dart';
 import '../../../voice/providers/soundboard_clips.dart';
+import '../../widgets/settings_create_button.dart';
 import 'soundboard_clip_sheet.dart';
 import 'soundboard_intake.dart';
-
-/// The most clips one Space holds, mirrored from the server.
-const maxSoundClips = 48;
 
 /// True while a clip is being made, so a drop behind the sheet opens no second one.
 final soundClipCreatingProvider = StateProvider<bool>((ref) => false);
@@ -54,30 +51,20 @@ Future<void> createSoundClip(
   }
 }
 
-/// The pane's one create button, in its title bar on both layouts.
+/// The pane's one create button, in its title bar on both layouts. It never
+/// counts the clips: those copied from Discord take no place from others, and
+/// the list does not say which they are, so only the server knows when it is full.
 class SoundboardCreateButton extends ConsumerWidget {
   const SoundboardCreateButton({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final count = ref.watch(soundClipsProvider).valueOrNull?.length;
-    final disabled = count == null || count >= maxSoundClips;
-    void create() => unawaited(createSoundClip(context, ref));
-    // Large text on a phone leaves no room for the words beside the title.
-    if (MediaQuery.textScalerOf(context).scale(1) >= 1.5 &&
-        MediaQuery.sizeOf(context).width < kCompactWidth) {
-      return AppIconButton(
-        icon: AppIcons.add,
-        semanticLabel: ActionLabels.createClip,
-        tooltip: ActionLabels.createClip,
-        onPressed: disabled ? null : create,
-      );
-    }
-    return AppButton(
+    final disabled = !ref.watch(soundClipsProvider).hasValue;
+    return SettingsCreateButton(
       label: ActionLabels.createClip,
-      icon: AppIcons.add,
-      disabled: disabled,
-      onPressed: create,
+      onPressed: disabled
+          ? null
+          : () => unawaited(createSoundClip(context, ref)),
     );
   }
 }

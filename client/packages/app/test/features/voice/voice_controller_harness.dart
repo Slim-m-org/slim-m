@@ -132,6 +132,8 @@ http.Client voiceApi({
         'token': 'jwt',
         'expires_at': 0,
         'can_publish': canPublishNow?.call() ?? canPublish,
+        if (request.url.queryParameters['automatic'] == 'true')
+          'comeback_checked': true,
       }),
       200,
       headers: {'content-type': 'application/json'},

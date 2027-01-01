@@ -2,6 +2,7 @@
 /// The one dialog that links Discord, Slack or Steam: a dialog on a wide
 /// window and a sheet on a narrow one. It walks through the browser visit,
 /// takes a code where the page shows one instead, and says how it ended.
+/// A link that comes back goes on in the open dialog, never in a second one.
 library;
 
 import 'dart:async';
@@ -13,7 +14,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../discord_link_callback.dart' show LinkService;
+import '../../../providers/app_lifecycle.dart';
+import '../../../providers/app_lock_controller.dart';
 import '../../../widgets/labeled_field.dart';
+import '../../../widgets/launch_cover.dart';
 import '../providers/link_finish.dart';
 import '../providers/link_service.dart';
 import '../providers/linked_accounts.dart';
@@ -22,7 +26,7 @@ import 'link_service_mark.dart';
 
 const _maxPasteChars = 128;
 
-/// How long "linked" stays up before the dialog closes by itself.
+/// How long "linked" stays in sight before the dialog closes by itself.
 const linkDoneShownFor = Duration(milliseconds: 1500);
 
 /// Whether the app runs in a browser, which decides the button the hand-off
@@ -77,7 +81,6 @@ class _LinkModalState extends ConsumerState<_LinkModal> {
     _open = ref.read(openLinkModalProvider.notifier);
     _status = ref.read(_service.status.notifier);
     final status = ref.read(_service.status);
-    if (status is LinkDone) _closeSoon();
     // A server without an app for it can answer before the first frame.
     if (status is LinkIdle) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -100,7 +103,13 @@ class _LinkModalState extends ConsumerState<_LinkModal> {
     super.dispose();
   }
 
-  void _closeSoon() {
+  /// The countdown runs only while somebody can see the answer.
+  void _closeSoon(bool inSight) {
+    if (!inSight) {
+      _closing?.cancel();
+      _closing = null;
+      return;
+    }
     _closing ??= Timer(linkDoneShownFor, () {
       if (mounted) dismissAppSheet<void>(context);
     });
@@ -144,11 +153,10 @@ class _LinkModalState extends ConsumerState<_LinkModal> {
   @override
   Widget build(BuildContext context) {
     ref.listen(_service.status, (_, next) {
-      if (next is LinkDone) _closeSoon();
       // The server has no app for this service after all.
       if (next is LinkIdle) dismissAppSheet<void>(context);
     });
-    // Linked elsewhere, such as in the tab "Open in browser" made.
+    // Linked elsewhere, such as in the tab "Open in web" made.
     ref.listen(myLinkedAccountsProvider, (_, next) {
       final has = next.valueOrNull?.any((l) => l.provider == _service.name);
       final status = ref.read(_service.status);
@@ -157,6 +165,10 @@ class _LinkModalState extends ConsumerState<_LinkModal> {
       }
     });
     final status = ref.watch(_service.status);
+    final locked = ref.watch(appLockControllerProvider);
+    final visible = ref.watch(appVisibleProvider);
+    final covered = LaunchCovered.of(context);
+    _closeSoon(status is LinkDone && visible && !locked && !covered);
     return Padding(
       key: ValueKey('link-modal-${_service.name}'),
       padding: const EdgeInsets.fromLTRB(
@@ -177,6 +189,8 @@ class _LinkModalState extends ConsumerState<_LinkModal> {
           ...switch (status) {
             LinkDone() => [LinkProgress('${_service.label} is linked.')],
             LinkFinishing() => const [LinkProgress('Finishing...', busy: true)],
+            // A pasted code on its way.
+            _ when _busy => const [LinkProgress('Finishing...', busy: true)],
             _ => _steps(status),
           },
         ],
@@ -191,10 +205,10 @@ class _LinkModalState extends ConsumerState<_LinkModal> {
       LinkExpired() => 'The sign-in page is too old now.',
       _ => null,
     };
-    // The words of the hand-off page's own buttons (link_handoff.rs).
+    // Not the button's own words (open_buttons.rs): the page of an older server has others.
     final handBack = ref.watch(linkOnWebProvider)
-        ? 'Open in browser'
-        : 'Open slim-m';
+        ? 'the web version'
+        : 'the app';
     final codeError = _failure != null && _failure!.aboutCode
         ? _failure!.message
         : null;
@@ -222,7 +236,7 @@ class _LinkModalState extends ConsumerState<_LinkModal> {
             onPressed: _reopen,
           ),
         ),
-        LinkStep(2, 'Press "$handBack" on that page.'),
+        LinkStep(2, 'Press the button there that opens $handBack.'),
       ],
       const SizedBox(height: AppSpacing.s12),
       Divider(height: 1, color: tokens.borderSubtle),
@@ -257,12 +271,18 @@ class _LinkModalState extends ConsumerState<_LinkModal> {
       ],
       const SizedBox(height: AppSpacing.s12),
       AppButton(
-        label: _busy ? 'Linking...' : 'Link',
+        label: 'Link',
         semanticLabel: 'Link with this code',
         variant: AppButtonVariant.primary,
         full: true,
-        disabled: _busy,
         onPressed: () => unawaited(_submit()),
+      ),
+      const SizedBox(height: AppSpacing.s8),
+      AppButton(
+        label: 'Cancel',
+        variant: AppButtonVariant.ghost,
+        full: true,
+        onPressed: () => dismissAppSheet<void>(context),
       ),
     ];
   }

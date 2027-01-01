@@ -3,6 +3,7 @@
 
 Status: accepted
 Date: 2026-11-02
+The two suppressors no longer run stacked: see [0177](0177-one-noise-filter-at-a-time.md).
 Extends [0075](0075-livekit-client-2-13.md) and the capture chain in `docs/voice-input-gate.md`.
 
 ## The ask

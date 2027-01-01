@@ -10,7 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/features/canvas/providers/canvas_pen_style.dart';
-import 'package:slimm_app/src/features/canvas/providers/canvas_recent_colours.dart';
+import 'package:slimm_app/src/providers/recent_colours.dart';
 import 'package:slimm_app/src/features/canvas/widgets/canvas_custom_colours.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/widgets/control_swatch_row.dart';
@@ -53,7 +53,7 @@ Future<ProviderContainer> _pump(
     overrides: [keyStoreProvider.overrideWithValue(InMemoryKeyStore())],
   );
   addTearDown(container.dispose);
-  await container.read(canvasRecentColoursProvider.notifier).restore();
+  await container.read(recentColoursProvider.notifier).restore();
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
@@ -81,19 +81,19 @@ void main() {
       final chosen = <String>[];
       final container = await _pump(tester, chosen);
 
-      await tester.tap(find.bySemanticsLabel('Custom colour'));
+      await tester.tap(find.bySemanticsLabel('Custom color'));
       await tester.pump(const Duration(milliseconds: 600));
       await tester.enterText(
         find.byWidgetPredicate((w) => w is EditableText),
         '#3a7bd5',
       );
-      await tester.tap(find.text('Save'));
+      await tester.tap(find.text('Done'));
       await tester.pump(const Duration(milliseconds: 600));
 
       expect(chosen, ['#3a7bd5']);
-      expect(container.read(canvasRecentColoursProvider), ['#3a7bd5']);
+      expect(container.read(recentColoursProvider), ['#3a7bd5']);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getStringList(canvasRecentColoursKey), ['#3a7bd5']);
+      expect(prefs.getStringList(recentColoursKey), ['#3a7bd5']);
       expect(find.bySemanticsLabel('Custom #3a7bd5'), findsOneWidget);
     },
   );
@@ -102,7 +102,7 @@ void main() {
     final chosen = <String>[];
     await _pump(tester, chosen);
 
-    await tester.tap(find.bySemanticsLabel('Custom colour'));
+    await tester.tap(find.bySemanticsLabel('Custom color'));
     await tester.pump(const Duration(milliseconds: 600));
     await tester.tap(find.text('Cancel'));
     await tester.pump(const Duration(milliseconds: 600));
@@ -118,7 +118,7 @@ void main() {
         tester,
         chosen,
         stored: {
-          canvasRecentColoursKey: ['#112233', '#445566'],
+          recentColoursKey: ['#112233', '#445566'],
         },
         selected: '#445566',
       );
@@ -139,7 +139,7 @@ void main() {
       overrides: [keyStoreProvider.overrideWithValue(InMemoryKeyStore())],
     );
     addTearDown(container.dispose);
-    final recents = container.read(canvasRecentColoursProvider.notifier);
+    final recents = container.read(recentColoursProvider.notifier);
     for (final hex in [
       '#000001',
       '#000002',
@@ -151,7 +151,7 @@ void main() {
     ]) {
       await recents.remember(hex);
     }
-    expect(container.read(canvasRecentColoursProvider), [
+    expect(container.read(recentColoursProvider), [
       '#000003',
       '#000006',
       '#000005',
@@ -162,14 +162,14 @@ void main() {
 
   test('unreadable stored colours are dropped on restore', () async {
     SharedPreferences.setMockInitialValues({
-      canvasRecentColoursKey: ['#abcdef', 'nope', '#12345', '#ABCDEF'],
+      recentColoursKey: ['#abcdef', 'nope', '#12345', '#ABCDEF'],
     });
     final container = ProviderContainer(
       overrides: [keyStoreProvider.overrideWithValue(InMemoryKeyStore())],
     );
     addTearDown(container.dispose);
-    await container.read(canvasRecentColoursProvider.notifier).restore();
-    expect(container.read(canvasRecentColoursProvider), ['#abcdef']);
+    await container.read(recentColoursProvider.notifier).restore();
+    expect(container.read(recentColoursProvider), ['#abcdef']);
   });
 
   testWidgets(
@@ -180,7 +180,7 @@ void main() {
         tester,
         [],
         stored: {
-          canvasRecentColoursKey: ['#112233', '#445566'],
+          recentColoursKey: ['#112233', '#445566'],
         },
       );
 
@@ -191,7 +191,7 @@ void main() {
         'Blue',
         'Custom #112233',
         'Custom #445566',
-        'Custom colour',
+        'Custom color',
       ]);
     },
   );
@@ -203,7 +203,7 @@ void main() {
         tester,
         [],
         stored: {
-          canvasRecentColoursKey: ['#112233', '#445566'],
+          recentColoursKey: ['#112233', '#445566'],
         },
         selected: 'pink',
       );
@@ -215,7 +215,7 @@ void main() {
         'Pink',
         'Custom #112233',
         'Custom #445566',
-        'Custom colour',
+        'Custom color',
       ]);
       final inUse = tester.getSemantics(find.bySemanticsLabel('Pink'));
       // ignore: deprecated_member_use
@@ -230,8 +230,8 @@ void main() {
         tester,
         [],
         stored: {
-          canvasRecentColoursKey: [
-            for (var i = 1; i <= canvasRecentColoursMax; i++) '#00000$i',
+          recentColoursKey: [
+            for (var i = 1; i <= recentColoursMax; i++) '#00000$i',
           ],
         },
         selected: 'purple',
@@ -250,8 +250,8 @@ void main() {
       tester,
       [],
       stored: {
-        canvasRecentColoursKey: [
-          for (var i = 1; i <= canvasRecentColoursMax; i++) '#00000$i',
+        recentColoursKey: [
+          for (var i = 1; i <= recentColoursMax; i++) '#00000$i',
         ],
       },
     );
@@ -259,7 +259,7 @@ void main() {
     final labels = _labels(tester);
     expect(labels.first, 'Coral');
     expect(labels, hasLength(canvasPenColors.length + 1));
-    expect(labels.last, 'Custom colour');
+    expect(labels.last, 'Custom color');
   });
 
   testWidgets('no recents leave the six named colours and the picker', (
@@ -269,7 +269,7 @@ void main() {
 
     expect(_labels(tester), [
       for (final c in canvasPenColors) c.label,
-      'Custom colour',
+      'Custom color',
     ]);
   });
 

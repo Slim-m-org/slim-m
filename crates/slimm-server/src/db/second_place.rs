@@ -233,13 +233,13 @@ pub(crate) fn is_refusal(err: &anyhow::Error) -> bool {
 /// Once the databases are closed and the notes of the sleep are written: whether the second place
 /// has all of it. It goes on being kept there if this gives up waiting.
 pub(crate) async fn fall_asleep() -> bool {
-    let done = tokio::task::spawn_blocking(|| log_copy::vfs::fall_asleep(SLEEP_WAIT));
+    let done = crate::blocking::blocking(|| log_copy::vfs::fall_asleep(SLEEP_WAIT));
     done.await.unwrap_or(false)
 }
 
 /// Before a module's files are deleted: the second place has to forget them first.
 pub async fn gone(database: PathBuf) -> std::io::Result<()> {
-    let gone = tokio::task::spawn_blocking(move || log_copy::vfs::gone(&database));
+    let gone = crate::blocking::blocking(move || log_copy::vfs::gone(&database));
     gone.await.map_err(std::io::Error::other)?
 }
 

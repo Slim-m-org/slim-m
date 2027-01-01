@@ -23,6 +23,9 @@
 /// change for the first caller that ever does, so value equality is kept.
 library;
 
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:slimm_api/api.dart' show CopiedMention, DiscordReply;
+
 /// What a message was forwarded from, as this cache holds it.
 ///
 /// A snapshot the server took when the forward was sent, so unlike
@@ -43,6 +46,7 @@ class ForwardedMessage {
     this.authorAvatarUpdatedAt,
     required this.createdAt,
     required this.content,
+    this.copiedMentions = const [],
     this.removed = false,
   });
 
@@ -62,6 +66,9 @@ class ForwardedMessage {
   /// What the original said at the moment it was forwarded.
   final String content;
 
+  /// Whom [content] means where it names people, for one copied from elsewhere.
+  final List<CopiedMention> copiedMentions;
+
   /// The original was deleted or aged out; the snapshot fields are blank.
   final bool removed;
 
@@ -79,6 +86,7 @@ class ForwardedMessage {
           other.authorAvatarUpdatedAt == authorAvatarUpdatedAt &&
           other.createdAt == createdAt &&
           other.content == content &&
+          listEquals(other.copiedMentions, copiedMentions) &&
           other.removed == removed);
 
   @override
@@ -90,6 +98,7 @@ class ForwardedMessage {
         authorAvatarUpdatedAt,
         createdAt,
         content,
+        Object.hashAll(copiedMentions),
         removed,
       );
 
@@ -113,11 +122,14 @@ class Message {
     this.authorDisplayName,
     required this.seq,
     required this.content,
+    this.copiedMentions = const [],
     required this.createdAt,
     this.editedAt,
     this.replyToId,
     this.forwarded,
     this.linkPreviewsRemoved = false,
+    this.onDiscord = false,
+    this.sentToDiscord,
     required this.pending,
     required this.failed,
     this.failureReason,
@@ -136,6 +148,9 @@ class Message {
   /// last.
   final int seq;
   final String content;
+
+  /// Whom [content] means where it names people, for one copied from elsewhere.
+  final List<CopiedMention> copiedMentions;
   final int createdAt;
   final int? editedAt;
 
@@ -152,6 +167,13 @@ class Message {
 
   /// The cards under [content] were removed; they stay hidden.
   final bool linkPreviewsRemoved;
+
+  /// It came from Discord while the Space keeps up with it, so a reply can go there.
+  final bool onDiscord;
+
+  /// How this reply stands on Discord, waiting from the moment it is written;
+  /// null for everything that was not to go there.
+  final DiscordReply? sentToDiscord;
 
   /// True while the send is in flight. The UI shows these differently and
   /// they are replaced in place by the server's copy on acknowledgement.
@@ -174,11 +196,14 @@ class Message {
           other.authorDisplayName == authorDisplayName &&
           other.seq == seq &&
           other.content == content &&
+          listEquals(other.copiedMentions, copiedMentions) &&
           other.createdAt == createdAt &&
           other.editedAt == editedAt &&
           other.replyToId == replyToId &&
           other.forwarded == forwarded &&
           other.linkPreviewsRemoved == linkPreviewsRemoved &&
+          other.onDiscord == onDiscord &&
+          other.sentToDiscord == sentToDiscord &&
           other.pending == pending &&
           other.failed == failed &&
           other.failureReason == failureReason);
@@ -191,11 +216,14 @@ class Message {
         authorDisplayName,
         seq,
         content,
+        Object.hashAll(copiedMentions),
         createdAt,
         editedAt,
         replyToId,
         forwarded,
         linkPreviewsRemoved,
+        onDiscord,
+        sentToDiscord,
         pending,
         failed,
         failureReason,

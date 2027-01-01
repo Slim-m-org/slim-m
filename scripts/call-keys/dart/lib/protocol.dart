@@ -24,6 +24,11 @@ const _kindKey = 2;
 const cardBytes = 86;
 const keyBoxBytes = 24 + 16 + 134;
 const keyRing = 16;
+const codeWords = 5;
+
+/// Every try of somebody who looks for two calls with the same words costs this much.
+const _codePasses = 16;
+const _wordBits = 11;
 
 class Refused implements Exception {
   const Refused(this.reason);
@@ -274,17 +279,23 @@ class CallKeys {
           outLen: 16,
           password: Int8List.sublistView(digest),
           salt: _hash(labelCodeSalt, const []).sublist(0, 16),
-          opsLimit: 2,
+          opsLimit: _codePasses,
           memLimit: 64 * 1024 * 1024,
           alg: CryptoPwhashAlgorithm.argon2id13,
         )
         .extractBytes();
-    var bits = BigInt.parse(hex(out), radix: 16) >> 40;
-    final code = <String>[];
-    for (var i = 0; i < 8; i++) {
-      code.insert(0, words[(bits & BigInt.from(0x7ff)).toInt()]);
-      bits >>= 11;
-    }
+    final code = [
+      for (var word = 0; word < codeWords; word++)
+        words[_bitsAt(out, word * _wordBits)],
+    ];
     return (digest, code);
   }
+}
+
+int _bitsAt(List<int> bytes, int firstBit) {
+  var value = 0;
+  for (var bit = firstBit; bit < firstBit + _wordBits; bit++) {
+    value = (value << 1) | ((bytes[bit ~/ 8] >> (7 - bit % 8)) & 1);
+  }
+  return value;
 }

@@ -49,6 +49,7 @@ class VoiceFlags {
     this.deafened = false,
     this.error,
     this.retryable = true,
+    this.endedElsewhere = false,
     this.connectedAt,
     this.recap,
     this.justLeftChannelId,
@@ -74,6 +75,7 @@ class VoiceFlags {
     deafened: state.deafened,
     error: state.error,
     retryable: state.retryable,
+    endedElsewhere: state.endedElsewhere,
     connectedAt: state.connectedAt,
     recap: state.recap,
     justLeftChannelId: state.justLeftChannelId,
@@ -137,6 +139,7 @@ class VoiceFlags {
   final bool deafened;
   final String? error;
   final bool retryable;
+  final bool endedElsewhere;
   final DateTime? connectedAt;
   final CallRecap? recap;
   final String? justLeftChannelId;
@@ -163,13 +166,14 @@ class VoiceFlags {
       other.deafened == deafened &&
       other.error == error &&
       other.retryable == retryable &&
+      other.endedElsewhere == endedElsewhere &&
       other.connectedAt == connectedAt &&
       other.recap == recap &&
       other.justLeftChannelId == justLeftChannelId &&
       other.justLeftAt == justLeftAt;
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     channelId,
     state,
     joining,
@@ -187,10 +191,11 @@ class VoiceFlags {
     deafened,
     error,
     retryable,
+    endedElsewhere,
     connectedAt,
     recap,
     Object.hash(justLeftChannelId, justLeftAt),
-  );
+  ]);
 }
 
 /// Whether this device is in a call, or on its way into or back into one.

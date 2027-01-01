@@ -166,8 +166,9 @@ class ListCheck {
   }
 
   /// A message of [card] held [list]. One that comes late or once more, which its [order] shows,
-  /// says nothing.
-  void heard(String card, Uint8List list, int order) {
+  /// says nothing. One that the server kept, not [isLive], is from some time after the last answer,
+  /// which did not hold it.
+  void heard(String card, Uint8List list, int order, {bool isLive = true}) {
     final known = _told[card];
     final told = known ?? _gone[card] ?? _Told();
     if (order <= told.order) return;
@@ -175,7 +176,9 @@ class ListCheck {
     _told[card] = told..order = order;
     final hash = hexOf(list);
     if (hash == told.list) {
-      if (hash != _own) told.againAt = _now;
+      if (hash != _own) {
+        told.againAt = isLive ? _now : max(told.againAt ?? 0, _lastAnswer);
+      }
       return;
     }
     // What agreed last counts, however often they have named other lists since.

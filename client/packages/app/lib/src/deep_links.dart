@@ -8,19 +8,13 @@
 /// own doc explains why it must never skip the checks typing has to clear,
 /// and that holds exactly as much for a tap as for a paste.
 ///
-/// An *invite* that arrives while signed in is deliberately ignored. One
-/// deployment is one community in v1, so "join another server" while signed
-/// in is a server switch - a product decision (sign out first? multiple
-/// accounts?) that a background URL handler has no standing to make. The
-/// signed-out case is the one a shared invite actually serves: the friend
-/// being invited does not have an account yet.
+/// An *invite* is followed whoever is signed in (`openInvite`): the account
+/// that is already in that Space comes up and answers it, and for any other
+/// Space the join flow opens beside the accounts there are.
 ///
-/// A *message* link is the mirror image: it only works while signed in, and
-/// only when it names this very deployment. Signed out there is no transcript
-/// to land in and no account to read it with, and a link to somewhere else is
-/// the same server switch an invite would be. `message_text.dart` already
-/// makes exactly this call for a link tapped inside the app; this is the same
-/// decision for one arriving from outside it.
+/// A *message* link only works while signed in to the Space it names:
+/// elsewhere there is no transcript to land in and no account to read it with.
+/// `message_text.dart` makes the same call for a link tapped inside the app.
 ///
 /// A *Discord link* hand-back (`discord-link?code=&server=`) is neither: the
 /// browser page that finished Discord's approval opens it so the app can
@@ -111,9 +105,21 @@ bool _routeAcrossAccounts(AccountHost host, Uri uri) {
   }
   final invite = parseInviteLink(uri.toString());
   if (invite == null) return false;
+  final onScreen = host.active?.container;
+  if (onScreen != null && _showsFormFor(onScreen, invite)) return true;
   unawaited(openInvite(host, invite, showJoin: showJoinFlow));
   return true;
 }
+
+/// Whether the form that joins with [invite] is up: opening it again would empty what was typed.
+bool _showsFormFor(
+  ProviderContainer container,
+  ({Uri server, String code}) invite,
+) =>
+    container.read(pendingInviteProvider) == invite.code &&
+    originOf(container.read(serverUrlProvider)) == originOf(invite.server) &&
+    container.read(routerProvider).routeInformationProvider.value.uri.path ==
+        Routes.signIn;
 
 /// Listens for tapped links for the whole life of the app.
 ///
@@ -123,10 +129,12 @@ class DeepLinkListener {
   DeepLinkListener._(this._host, this._home);
 
   /// Reads the link stream and host once from [container], then outlives it.
-  /// [forwarded] are the links a later launch handed to this running copy.
+  /// [forwarded] are the links a later launch handed to this running copy,
+  /// which has raised the window for them. [bringForward] runs for the others.
   factory DeepLinkListener.start(
     ProviderContainer container, {
     Stream<Uri> forwarded = const Stream.empty(),
+    Future<void> Function()? bringForward,
   }) {
     final listener = DeepLinkListener._(
       container.read(accountHostProvider),
@@ -135,16 +143,11 @@ class DeepLinkListener {
     WidgetsBinding.instance.addObserver(listener._guard);
     WidgetsBinding.instance.addObserver(listener._browserBack);
     listener._subs = [
-      for (final links in [container.read(deepLinkUrisProvider), forwarded])
-        links.listen(
-          listener._deliver,
-          onError: (Object error, StackTrace stack) => AppLog.warning(
-            LogTag.platform,
-            'The invite link listener failed',
-            error: error,
-            stack: stack,
-          ),
-        ),
+      listener._follow(
+        container.read(deepLinkUrisProvider),
+        bringForward: bringForward,
+      ),
+      listener._follow(forwarded),
     ];
     return listener;
   }
@@ -158,6 +161,22 @@ class DeepLinkListener {
     () => _host?.active?.container ?? _home,
   );
   late final List<StreamSubscription<Uri>> _subs;
+
+  StreamSubscription<Uri> _follow(
+    Stream<Uri> links, {
+    Future<void> Function()? bringForward,
+  }) => links.listen(
+    (uri) {
+      if (bringForward != null) unawaited(bringForward());
+      _deliver(uri);
+    },
+    onError: (Object error, StackTrace stack) => AppLog.warning(
+      LogTag.platform,
+      'The invite link listener failed',
+      error: error,
+      stack: stack,
+    ),
+  );
 
   void dispose() {
     WidgetsBinding.instance.removeObserver(_guard);
@@ -185,7 +204,7 @@ class DeepLinkListener {
       target.read(pendingLinkHandBackProvider).hold(handBack);
       return;
     }
-    unawaited(_finishLink(target, handBack));
+    unawaited(finishLinkHandBack(target.read, handBack));
   }
 
   void _deliverSpace(Uri server) {
@@ -219,21 +238,6 @@ class DeepLinkListener {
     if (host != null && _routeAcrossAccounts(host, uri)) return;
     _followInSession(onScreen, uri);
   }
-}
-
-/// Completes a link to another service in [container], with Settings or the
-/// page that asked showing the outcome.
-Future<void> _finishLink(
-  ProviderContainer container,
-  LinkHandBack handBack,
-) async {
-  final router = container.read(routerProvider);
-  if (!showsWhereAsked(container.read, handBack.service) &&
-      router.routeInformationProvider.value.uri.path !=
-          Routes.personalSettings) {
-    unawaited(router.push<void>(Routes.personalSettingsPane(connectionsPane)));
-  }
-  await finishLinkHandBack(container.read, handBack);
 }
 
 /// Follows a link in one account's own session, when it names that session.

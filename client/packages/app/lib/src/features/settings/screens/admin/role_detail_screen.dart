@@ -15,6 +15,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../../providers/admin_providers.dart';
 import '../../../../routing/routes.dart';
+import '../../../../routing/space_panes.dart';
 import '../settings_screen_scaffold.dart';
 import 'role_detail.dart';
 
@@ -48,7 +49,7 @@ class _RoleDetailScreenState extends ConsumerState<RoleDetailScreen> {
     return SettingsScreenScaffold(
       title: _find(roles.valueOrNull)?.name ?? 'Role',
       backTooltip: 'Back to roles',
-      backFallback: Routes.adminRoles,
+      backFallback: Routes.spaceSettingsPane(SpacePane.roles),
       // Asks the role's PopScope first, so unsaved edits are never dropped unasked.
       onBack: () => unawaited(_back(context)),
       scrollable: false,
@@ -77,5 +78,5 @@ class _RoleDetailScreenState extends ConsumerState<RoleDetailScreen> {
 
 Future<void> _back(BuildContext context) async {
   if (await Navigator.of(context).maybePop() || !context.mounted) return;
-  context.go(Routes.adminRoles);
+  context.go(Routes.spaceSettingsPane(SpacePane.roles));
 }

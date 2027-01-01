@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The Space settings Operations panes, populated, beside the settings nav at
-/// desktop width and as the routed screen at phone width, so they are looked
+/// The Server pages of Space settings, populated, beside the settings nav at
+/// desktop width and alone at phone width, so they are looked
 /// at next to a personal pane.
 library;
 
@@ -10,13 +10,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_app/src/action_labels.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
+import 'package:slimm_app/src/routing/routes.dart';
+import 'package:slimm_app/src/routing/space_panes.dart';
 
+import '../features/settings/smaller_files_harness.dart' show smallerJson;
 import '../ui_snapshot_support.dart';
 import '../support/fake_api.dart';
 
-const _storage = {
+/// A clean-up that ran just now reads the same in every capture.
+final _justNow = DateTime.now().millisecondsSinceEpoch - 60000;
+
+final _storage = {
   'database_bytes': 52428800,
   'database_reclaimable_bytes': 3145728,
   'attachment_bytes': 734003200,
@@ -26,8 +31,41 @@ const _storage = {
     {'channel_id': 'c3', 'name': 'memes', 'attachment_bytes': 104857600},
   ],
   'sweeps': [
-    {'name': 'token', 'last_run_at': 1000, 'last_reclaimed': 3},
-    {'name': 'attachments', 'last_run_at': 1000, 'last_reclaimed': 0},
+    {'name': 'token', 'last_run_at': _justNow, 'last_reclaimed': 3},
+    {'name': 'attachments', 'last_run_at': _justNow, 'last_reclaimed': 0},
+  ],
+  'backup': {'state': 'never', 'stale': false},
+};
+
+const _setup = {
+  'claimed_by_me': true,
+  'completed': true,
+  'capacity': {
+    'cores': 8,
+    'voice_configured': true,
+    'memory_total_bytes': 34359738368,
+    'disk_free_bytes': 214748364800,
+    'disk_total_bytes': 536870912000,
+    'estimate': {
+      'binding': 'connections',
+      'connection_limit': 1024,
+      'members_min': 510,
+      'members_max': 770,
+      'voice_min': 40,
+      'voice_max': 70,
+    },
+  },
+};
+
+const _alerts = {
+  'muted': false,
+  'alerts': [
+    {
+      'kind': 'backup',
+      'subject': '',
+      'detail': 'The nightly backup failed.',
+      'raised_at': 1700000000000,
+    },
   ],
 };
 
@@ -70,6 +108,9 @@ List<Override> _overrides() => [
         'server_max_bytes': 1073741824,
       },
       '/space/storage' => _storage,
+      '/space/storage/smaller' => smallerJson(null),
+      '/space/setup' => _setup,
+      '/space/alerts' => _alerts,
       _ => null,
     };
     if (body == null) return fixtureResponse(request);
@@ -82,58 +123,33 @@ List<Override> _overrides() => [
   serverMetricsProvider.overrideWith((ref) async => _metrics),
 ];
 
-const _panes = <({String id, String label, String route})>[
-  (
-    id: 'retention',
-    label: ActionLabels.retentionAndLimits,
-    route: '/settings/performance',
+final _routes = {
+  'retention': Routes.spaceSettingsPane(SpacePane.files),
+  'analytics': Routes.spaceSettingsPane(SpacePane.analytics),
+  'storage': Routes.spaceSettingsPane(SpacePane.storage),
+  'server-health': Routes.spaceSettingsPane(SpacePane.health),
+  'technical-details': Routes.spaceSettingsPane(
+    SpacePane.health,
+    page: SpaceSubPage.technical,
   ),
-  (id: 'analytics', label: 'Analytics', route: '/settings/analytics'),
-  (id: 'storage', label: 'Storage', route: '/settings/storage'),
-  (
-    id: 'server-metrics',
-    label: 'Server metrics',
-    route: '/settings/server-metrics',
-  ),
-];
+};
 
 void main() {
   setUpAll(loadRealFonts);
 
-  for (final pane in _panes) {
-    testWidgets('space ops ${pane.id} at desktop (dark)', (tester) async {
-      await renderSurface(
-        tester,
-        '/settings/space',
-        'desktop',
-        'dark',
-        'space-ops-${pane.id}-desktop-dark',
-        overrides: _overrides(),
-        settleNestedResolve: true,
-        afterSettle: (t) async {
-          // The nav list outgrew the desktop frame, so a lower row is built lazily.
-          if (find.text(pane.label).evaluate().isEmpty) {
-            await t.drag(find.text('Reports').first, const Offset(0, -600));
-            await t.pump();
-          }
-          await t.tap(find.text(pane.label).first);
-          await t.pump();
-          await t.pump(const Duration(milliseconds: 350));
-        },
-      );
-    });
-
-    testWidgets('space ops ${pane.id} at phone-portrait (dark)', (
-      tester,
-    ) async {
-      await renderSurface(
-        tester,
-        pane.route,
-        'phone-portrait',
-        'dark',
-        'space-ops-${pane.id}-phone-portrait-dark',
-        overrides: _overrides(),
-      );
-    });
+  for (final MapEntry(key: name, value: route) in _routes.entries) {
+    for (final viewport in ['desktop', 'phone-portrait']) {
+      testWidgets('space ops $name at $viewport (dark)', (tester) async {
+        await renderSurface(
+          tester,
+          route,
+          viewport,
+          'dark',
+          'space-ops-$name-$viewport-dark',
+          overrides: _overrides(),
+          settleNestedResolve: true,
+        );
+      });
+    }
   }
 }

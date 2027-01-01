@@ -123,6 +123,35 @@ void main() {
     },
   );
 
+  for (final isDropFirst in [false, true]) {
+    test('a call ended for silence says so, not that it moved, with the drop '
+        '${isDropFirst ? 'first' : 'last'}', () {
+      fakeAsync((async) {
+        final call = inCall(async);
+        void drop() {
+          call.session.dropWith(VoiceDisconnect.removed);
+          async.elapse(voiceRemovalGrace);
+        }
+
+        if (isDropFirst) drop();
+        events.add(
+          const api.VoiceRemoved(
+            channelId: 'channel-1',
+            reason: api.VoiceRemovalReason.afkTimeout,
+          ),
+        );
+        async.flushMicrotasks();
+        if (!isDropFirst) drop();
+
+        expect(
+          call.controller.state.error,
+          'You were disconnected for being silent too long.',
+        );
+        expect(call.controller.state.rejoining, isFalse);
+      });
+    });
+  }
+
   test('a plain removal still says only that the call is over', () {
     fakeAsync((async) {
       final call = inCall(async);

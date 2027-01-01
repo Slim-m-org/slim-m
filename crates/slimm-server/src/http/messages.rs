@@ -269,7 +269,9 @@ async fn edit(
             files.as_ref(),
         )
         .await?;
-    let content = &*validate_content(&req.content, carries_more)?;
+    let (new, old) = (&req.content, &message.content);
+    let plain = state.store.without_copied_emoji(new, old).await?;
+    let content = &*validate_content(plain.as_ref().unwrap_or(new), carries_more)?;
     let draft = Draft {
         point: HookPoint::PreEdit,
         channel_id,
@@ -362,6 +364,7 @@ async fn edit(
     dto.attachments = attachments.into_iter().map(Into::into).collect();
     dto.link_previews_removed = state.store.link_previews_suppressed(message_id).await?;
     dto.webhook_username = state.store.webhook_message_username(message_id).await?;
+    dto.synced_as(state.store.message_on_discord(message_id).await?);
     dto.embeds =
         embeds::after_edit(&state, channel_id, message_id, ctx.user_id, replacement).await?;
     if let Some(new) = relaid {

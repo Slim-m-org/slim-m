@@ -113,7 +113,14 @@ void main() {
               for (var i = 0; i < 4; i++) {
                 await tester.pump(const Duration(milliseconds: 150));
               }
-              expect(find.text('Volume for you'), findsOneWidget);
+              expect(find.text('Voice volume'), findsOneWidget);
+              if (phone) return;
+              final voice = tester.getRect(find.text('Voice volume'));
+              final stream = tester.getRect(find.text('Stream volume'));
+              final mute = tester.getRect(find.text('Mute for me'));
+              expect(stream.top, greaterThan(voice.bottom));
+              expect(mute.top, greaterThan(stream.bottom));
+              expect(stream.left, voice.left);
             },
           );
         });

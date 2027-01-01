@@ -13,7 +13,9 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/widgets/name_ground.dart';
 import '../../channels/providers/linkable_channels.dart';
+import '../../discord_sync/widgets/discord_reply_mark.dart';
 import '../providers/author_is_bot.dart';
 import '../providers/message_editing.dart' show messageEditProgressProvider;
 import '../providers/message_extras.dart' show MessageExtras;
@@ -30,6 +32,7 @@ import 'message_context_menu.dart';
 import 'message_edit_field.dart';
 import 'message_layout.dart';
 import 'message_row_callbacks.dart';
+import 'message_gifs.dart';
 import 'message_hover_toolbar.dart';
 import 'card_spacing.dart';
 import 'invite_embed.dart';
@@ -62,7 +65,11 @@ class MessageRowColumn extends ConsumerWidget {
     required this.extras,
     this.viewerIsCaller = false,
     this.hoverTime,
+    this.ground = NameGround.message,
   });
+
+  /// The row's own, for the name in its header.
+  final NameGround ground;
 
   final Message message;
   final bool grouped;
@@ -106,6 +113,7 @@ class MessageRowColumn extends ConsumerWidget {
     final chipsAfter =
         (!_unsent && extras.reactions.isNotEmpty) ||
         (extras.threadReplyCount ?? 0) > 0 ||
+        message.sentToDiscord != null ||
         message.failed;
     if (editing || chipsAfter) return false;
     if (extras.layout.isNotEmpty) return extras.layout.last is! api.LayoutText;
@@ -149,6 +157,7 @@ class MessageRowColumn extends ConsumerWidget {
         message: message,
         posted: extras.posted,
         editing: editing,
+        ground: ground,
         // Compact has no hover to reserve for, and no room to spare.
         nameReserve: MessageHoverToolbar.clearance(compact: compact).right,
       )
@@ -209,7 +218,7 @@ class MessageRowColumn extends ConsumerWidget {
         child: _editField(ref),
       )
     // An attachment-only message has no body; an empty one still adds a blank line above the image. A forward's own note is often empty too.
-    else if (message.content.isNotEmpty)
+    else if (!_saysNothing)
       ToolbarClearance(
         // A headerless row's first line is what the toolbar would sit on, unless that leaves the text a sliver.
         clearance: grouped
@@ -219,8 +228,16 @@ class MessageRowColumn extends ConsumerWidget {
         child: MessageBody(
           maskedLinks:
               extras.webhookUsername != null ||
-              ref.watch(writesMaskedLinksProvider(message.authorId)),
+              ref.watch(
+                writesMaskedLinksProvider((
+                  authorId: message.authorId,
+                  at: message.pending
+                      ? null
+                      : message.editedAt ?? message.createdAt,
+                )),
+              ),
           content: message.content,
+          copiedMentions: message.copiedMentions,
           messageId: message.id,
           knownUsernames: knownUsernames,
           knownRoleNames: knownRoleNames,
@@ -232,7 +249,7 @@ class MessageRowColumn extends ConsumerWidget {
       ),
     if (_showsPreviews)
       LinkPreviewList(
-        urls: cachedLinkPreviewUrls(message.content),
+        urls: _previewed(cachedLinkPreviewUrls(message.content)),
         message: message,
       ),
     if (_showsPreviews)
@@ -240,6 +257,21 @@ class MessageRowColumn extends ConsumerWidget {
     if (!editing && extras.embeds.isNotEmpty)
       EmbedList(embeds: extras.embeds, names: _names),
   ];
+
+  /// No words, or only the links to gifs that are shown themselves.
+  bool get _saysNothing =>
+      message.content.isEmpty ||
+      (message.forwarded == null &&
+          isOnlyGifLinks(message.content, extras.attachments));
+
+  List<String> _previewed(List<String> urls) {
+    final shown = gifLinks(extras.attachments);
+    if (shown.isEmpty) return urls;
+    return [
+      for (final url in urls)
+        if (!shown.contains(url)) url,
+    ];
+  }
 
   bool get _showsPreviews =>
       !editing &&
@@ -263,7 +295,7 @@ class MessageRowColumn extends ConsumerWidget {
   List<Widget> _cards(WidgetRef ref, Widget? edited) => [
     BotUiFailureLine(messageId: message.id),
     if (message.forwarded case final forwarded?) _forwardedCard(ref, forwarded),
-    if (edited != null && (message.content.isEmpty || _laidOut))
+    if (edited != null && (_saysNothing || _laidOut))
       Padding(padding: const EdgeInsets.only(top: 2), child: edited),
     if (extras.poll != null)
       Padding(
@@ -302,12 +334,16 @@ class MessageRowColumn extends ConsumerWidget {
       child: ForwardedMessageCard(
         forwarded: forwarded,
         posted: extras.forwardedAs,
-        body: note.isEmpty
+        body: note.isEmpty || isOnlyGifLinks(note, extras.attachments)
             ? null
             : MessageBody(
                 content: note,
+                copiedMentions: forwarded.copiedMentions,
                 maskedLinks: ref.watch(
-                  writesMaskedLinksProvider(forwarded.authorId),
+                  writesMaskedLinksProvider((
+                    authorId: forwarded.authorId,
+                    at: forwarded.createdAt,
+                  )),
                 ),
                 knownUsernames: knownUsernames,
                 knownRoleNames: knownRoleNames,
@@ -352,6 +388,8 @@ class MessageRowColumn extends ConsumerWidget {
         unread: (extras.threadUnreadCount ?? 0) > 0,
         onTap: actions.canOpenThread ? actions.onOpenThread : null,
       ),
+    if (message.sentToDiscord case final state?)
+      DiscordReplyMark(message: message, state: state),
     if (_unsent)
       FailedRow(
         // Keyed so what it saw survives the siblings around it changing.

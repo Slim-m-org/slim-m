@@ -15,7 +15,6 @@ const _label = 'Pause new members';
 class JoinPauseRow extends StatelessWidget {
   const JoinPauseRow({super.key});
 
-  /// A failed load is said by the rules card, which reads the same answer.
   @override
   Widget build(BuildContext context) =>
       OptimisticSettingRow<api.JoinGate, bool>(
@@ -32,6 +31,7 @@ class JoinPauseRow extends StatelessWidget {
               ),
             ),
         whatFailed: 'pause new members',
+        loadError: 'Could not load whether joining is paused.',
         row: (value, onChanged) => SettingsToggleRow(
           label: _label,
           description: 'Nobody new can join, even with an invite.',

@@ -40,7 +40,7 @@ Future<MoveWorld> _pump(
             const MoveServerNewsHost(child: Scaffold(body: Text('shell'))),
       ),
       GoRoute(
-        path: Routes.adminMoveServer,
+        path: Routes.spaceSettings,
         builder: (_, _) => const Text('the page of the copy'),
       ),
     ],

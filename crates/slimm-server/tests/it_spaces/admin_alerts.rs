@@ -21,24 +21,24 @@ use support::ws::{Client, connect, serve, user_ticket};
 
 const HOUR_MS: i64 = 3_600_000;
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_millis() as i64
 }
 
-async fn seeded(prefix: &str) -> (Store, support::TestDbGuard) {
+pub(crate) async fn seeded(prefix: &str) -> (Store, support::TestDbGuard) {
     support::new_store(prefix).await
 }
 
-async fn admin_and_member(store: &Store) -> (String, String) {
+pub(crate) async fn admin_and_member(store: &Store) -> (String, String) {
     let admin = support::app::register_account(store, "root").await;
     let member = support::app::register_account(store, "nia").await;
     (admin.token, member.token)
 }
 
-async fn list(router: &axum::Router, token: &str) -> Value {
+pub(crate) async fn list(router: &axum::Router, token: &str) -> Value {
     let (status, body) = call(router, "GET", "/space/alerts", Some(token), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     body
@@ -281,13 +281,13 @@ async fn the_live_notice_reaches_an_unmuted_admin_and_nobody_else() {
     );
 }
 
-struct StatusDir(
+pub(crate) struct StatusDir(
     std::path::PathBuf,
     #[allow(dead_code)] support::TestDirGuard,
 );
 
 impl StatusDir {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let (path, guard) = support::TestDirGuard::new("slimm-alerts-status");
         std::fs::create_dir_all(&path).unwrap();
         Self(path, guard)
@@ -302,7 +302,11 @@ impl StatusDir {
     }
 }
 
-async fn monitor_for(state: &http::AppState, dir: &StatusDir, min_disk_mb: u64) -> Monitor {
+pub(crate) async fn monitor_for(
+    state: &http::AppState,
+    dir: &StatusDir,
+    min_disk_mb: u64,
+) -> Monitor {
     Monitor::new(
         state,
         MonitorSettings {
@@ -314,7 +318,7 @@ async fn monitor_for(state: &http::AppState, dir: &StatusDir, min_disk_mb: u64) 
     )
 }
 
-fn open_kinds(body: &Value) -> Vec<String> {
+pub(crate) fn open_kinds(body: &Value) -> Vec<String> {
     body["alerts"]
         .as_array()
         .unwrap()
@@ -385,30 +389,6 @@ async fn the_monitor_alerts_on_low_disk_and_recovers() {
     let mut fine = monitor_for(&state, &dir, 1).await;
     fine.tick(now, Duration::from_secs(60)).await;
     assert!(open_kinds(&list(&router, &admin).await).is_empty());
-}
-
-#[tokio::test]
-async fn a_sweep_that_stopped_recording_is_an_alert_once_it_has_had_its_turns() {
-    let (store, _guard) = seeded("slimm-alerts-monitor-sweeps").await;
-    let (admin, _) = admin_and_member(&store).await;
-    let state = support::app::state(store.clone());
-    let router = http::router(state.clone());
-    let dir = StatusDir::new();
-    let now = now_ms();
-    let mut monitor = monitor_for(&state, &dir, 0).await;
-
-    monitor.tick(now, Duration::from_secs(3600)).await;
-    assert!(
-        open_kinds(&list(&router, &admin).await).is_empty(),
-        "a young process blames nobody"
-    );
-
-    monitor.tick(now, Duration::from_secs(72 * 3600)).await;
-    assert!(open_kinds(&list(&router, &admin).await).contains(&"sweep_failing:token".to_owned()));
-
-    store.record_sweep_run("token", 0).await.unwrap();
-    monitor.tick(now, Duration::from_secs(72 * 3600)).await;
-    assert!(!open_kinds(&list(&router, &admin).await).contains(&"sweep_failing:token".to_owned()));
 }
 
 #[tokio::test]

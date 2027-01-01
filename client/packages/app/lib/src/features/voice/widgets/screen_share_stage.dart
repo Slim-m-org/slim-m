@@ -14,6 +14,7 @@ import 'package:slimm_rtc/rtc.dart' show ShareSurface;
 
 import '../providers/call_mini_player.dart';
 import '../providers/call_share_memory.dart';
+import '../providers/own_share_preview.dart';
 import '../../../widgets/double_click_detector.dart';
 import '../../messages/widgets/media_label.dart';
 import '../providers/popout_window.dart';
@@ -22,6 +23,7 @@ import 'call_participant_tiles.dart' show kParticipantMenuWidth;
 import 'share_paused_notice.dart';
 import 'share_stage_controls.dart';
 import 'share_stage_header.dart';
+import 'stage_cover.dart';
 import 'stream_control_strip.dart';
 import 'stream_controls_reveal.dart';
 import '../../../widgets/context_menu_region.dart';
@@ -157,8 +159,13 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
 
   void _doubleClick() {
     if (_zoom.zoomed) return _zoom.reset();
-    widget.onExpand?.call();
+    _onExpand?.call();
   }
+
+  /// What may be drawn here; always clear for somebody else's share.
+  OwnSharePreview _own = OwnSharePreview.clear;
+
+  VoidCallback? get _onExpand => _own.draws ? widget.onExpand : null;
 
   Widget _preview(String sharerId) => Positioned.fill(
     child: LayoutBuilder(
@@ -210,7 +217,9 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
                   border: Border.all(color: tokens.borderSubtle),
                   borderRadius: BorderRadius.circular(AppRadii.card),
                 ),
-                child: ShareZoomView(zoom: _zoom, child: widget.child),
+                child: _own.draws
+                    ? ShareZoomView(zoom: _zoom, child: widget.child)
+                    : _panel(tokens),
               ),
             ),
             if (widget.voiceRing case final ring?) Positioned.fill(child: ring),
@@ -237,11 +246,12 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
     required bool revealed,
     required bool shown,
     required ValueChanged<bool> hold,
+    required bool hasMenu,
   }) => Positioned.fill(
     child: Padding(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.s8,
-        AppSpacing.s8,
+        AppSpacing.s8 + StageCover.of(context),
         AppSpacing.s8,
         widget.annotateSharerId == null ? AppSpacing.s8 : _penBarRoom,
       ),
@@ -257,10 +267,10 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
             : null,
         controls: StreamControlStrip(
           hugs: true,
-          shown: shown,
-          menuGroup: _menuGroup,
-          onMore: _toggleMenu,
-          onFullscreen: widget.onExpand,
+          shown: shown && (hasMenu || _onExpand != null),
+          menuGroup: hasMenu ? _menuGroup : null,
+          onMore: hasMenu ? _toggleMenu : null,
+          onFullscreen: _onExpand,
           volume: widget.stripVolume?.call(hold),
           quality: widget.stripQuality?.call(hold),
         ),
@@ -290,6 +300,23 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
   /// The narrowest stage that also fits the caption beside that button, which says the same.
   static const double _captionBesideStopFrom = 400;
 
+  /// A narrow stage keeps its lower edge free for Stop sharing, clear of the panel's own button.
+  Widget _panel(AppTokens tokens) => LayoutBuilder(
+    builder: (context, box) {
+      final beside =
+          widget.onStopSharing != null &&
+          box.maxWidth >= _labelledStopFrom &&
+          box.maxWidth < _captionBesideStopFrom;
+      return ColoredBox(
+        color: tokens.surfaceRaised,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: beside ? AppSizes.rowTouch : 0),
+          child: widget.child,
+        ),
+      );
+    },
+  );
+
   Widget _footer(bool revealed) => LayoutBuilder(
     builder: (context, box) => _footerRow(
       revealed,
@@ -300,6 +327,7 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
       caption:
           widget.showCaption &&
           widget.isLocal &&
+          _own.draws &&
           (widget.onStopSharing == null ||
               box.maxWidth >= _captionBesideStopFrom),
     ),
@@ -340,7 +368,19 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final popOutId = widget.popOutIdentity;
-    final canPopOut = popOutId != null && ref.watch(popOutSupportedProvider);
+    _own = widget.isLocal
+        ? ref.watch(ownSharePreviewProvider)
+        : OwnSharePreview.clear;
+    // Nobody can name the monitor a pop-out stands on, so it never shows our own screen.
+    final ownScreen =
+        widget.isLocal &&
+        ref.watch(ownShareSurfaceProvider) == ShareSurface.screen;
+    final canPopOut =
+        popOutId != null &&
+        _own.draws &&
+        !ownScreen &&
+        ref.watch(popOutSupportedProvider);
+    final hasMenu = _own.draws || widget.onFocus != null;
     return StreamControlsReveal(
       builder: (context, shown, hold) => ContextMenuRegion(
         key: _menu,
@@ -365,7 +405,10 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
               onFocus: widget.onFocus,
               focused: widget.focused,
               onStopWatching: widget.onStopWatching,
-              onFullscreen: widget.onExpand,
+              onHidePreview: _own == OwnSharePreview.anyway
+                  ? ref.read(ownShareAnywayProvider.notifier).hide
+                  : null,
+              onFullscreen: _onExpand,
             ),
           ),
         ],
@@ -374,7 +417,12 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
             fit: StackFit.expand,
             children: [
               _video(context, tokens, revealed),
-              _header(revealed: revealed, shown: shown, hold: hold),
+              _header(
+                revealed: revealed,
+                shown: shown,
+                hold: hold,
+                hasMenu: hasMenu,
+              ),
             ],
           ),
         ),

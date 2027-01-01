@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use slimm_discord::emoji::{Emoji, PartialEmoji};
 use slimm_discord::ids::Snowflake;
+use slimm_discord::text::NamedEmoji;
 use slimm_discord::user::User;
 use uuid::Uuid;
 
@@ -134,8 +135,34 @@ impl View {
                 shown_name(emoji),
                 emoji.animated,
             )),
-            None => Ok(PartialEmoji::unicode(name.unwrap_or(key))),
+            None => {
+                let name = name.unwrap_or(key);
+                let copied = self.emoji_from_elsewhere([name]).await?.into_iter().next();
+                Ok(match copied {
+                    Some((_, emoji)) => PartialEmoji::custom(emoji.id, &emoji.name, emoji.animated),
+                    None => PartialEmoji::unicode(name),
+                })
+            }
         }
+    }
+
+    /// Those of `names` that came with copied messages, as Discord knows them.
+    pub(crate) async fn emoji_from_elsewhere<'a>(
+        &self,
+        names: impl IntoIterator<Item = &'a str>,
+    ) -> anyhow::Result<Vec<(String, NamedEmoji)>> {
+        let names: Vec<&str> = names.into_iter().collect();
+        let found = self.store().copied_emoji_named(&names).await?.into_iter();
+        Ok(found
+            .map(|emoji| {
+                let known = NamedEmoji {
+                    id: Snowflake(emoji.snowflake as u64),
+                    name: emoji.sent_name,
+                    animated: emoji.animated,
+                };
+                (emoji.name, known)
+            })
+            .collect())
     }
 }
 

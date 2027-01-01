@@ -59,7 +59,7 @@ async fn a_timed_out_member_cannot_change_their_profile_or_pictures() {
         let (status, refused) = t.call("PATCH", "/me", &token, Some(body.clone())).await;
         assert_timed_out(status, &refused, &body.to_string());
     }
-    for uri in ["/me/avatar", "/me/banner"] {
+    for uri in ["/me/avatar", "/me/banner", "/me/call-tile-picture"] {
         let (status, refused) = upload(&t, uri, &token).await;
         assert_timed_out(status, &refused, uri);
     }

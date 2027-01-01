@@ -150,14 +150,14 @@ Future<List<Map<String, dynamic>>> _pump(
         child: MaterialApp.router(
           theme: buildTheme(Brightness.dark, AppTokens.dark),
           routerConfig: GoRouter(
-            initialLocation: '${Routes.adminDock}/ladder',
+            initialLocation: Routes.adminDockModule('ladder'),
             routes: [
               GoRoute(
-                path: Routes.adminDock,
+                path: Routes.spaceSettings,
                 builder: (context, state) => const SizedBox.shrink(),
               ),
               GoRoute(
-                path: '${Routes.adminDock}/:moduleId',
+                path: Routes.adminDockModulePattern,
                 builder: (context, state) => DockModuleScreen(
                   moduleId: state.pathParameters['moduleId']!,
                 ),

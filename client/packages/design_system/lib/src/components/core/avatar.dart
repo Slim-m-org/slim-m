@@ -97,6 +97,7 @@ const double _tintInkRatio = 5.5;
 /// The picture draws at [FilterQuality.medium]: an avatar is nearly always
 /// minified at paint time (decoded at 3x, painted at 1x), the regime medium's
 /// mipmap exists for, and [FilterQuality.low] made avatars read as soft.
+/// [AppShapedImage] then swaps in a copy made at the painted size.
 /// The box around an avatar of [shape] standing [inset] clear of it on every
 /// side, for a ring, a cut-out or a backing: it keeps the corners parallel.
 BoxDecoration appAvatarFrame(
@@ -279,6 +280,7 @@ class AppAvatar extends StatelessWidget {
     if (dot) {
       content = AppAvatarMarkSlot(
         geometry: geometry,
+        hint: marked ? null : presence?.hint,
         mark: switch (badge) {
           final badge? =>
             AppAvatarBadgeMark(badge: badge, size: geometry.markDiameter),

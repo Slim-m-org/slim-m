@@ -6,6 +6,8 @@ library;
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../widgets/settings_filter_field.dart';
+
 /// The screen's own 16 on a phone, a pane's 24 beside a list.
 double roleTabInset(BuildContext context) =>
     MediaQuery.sizeOf(context).width < kCompactWidth
@@ -34,7 +36,7 @@ EdgeInsets roleTabFooterPadding(BuildContext context) {
   );
 }
 
-/// The search field on top of a role's tab, quiet beside the cards under it.
+/// The search field on top of a role's tab.
 class RoleTabSearch extends StatelessWidget {
   const RoleTabSearch({
     super.key,
@@ -54,16 +56,9 @@ class RoleTabSearch extends StatelessWidget {
     final side = roleTabInset(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(side, AppSpacing.s16, side, 0),
-      child: AppInput(
+      child: SettingsFilterField(
         controller: controller,
-        placeholder: label,
-        semanticLabel: label,
-        quiet: true,
-        icon: Icon(
-          AppIcons.search,
-          size: AppSizes.icon16,
-          color: Theme.of(context).extension<AppTokens>()!.textSecondary,
-        ),
+        label: label,
         onChanged: onChanged,
         onSubmitted: onSubmitted,
       ),

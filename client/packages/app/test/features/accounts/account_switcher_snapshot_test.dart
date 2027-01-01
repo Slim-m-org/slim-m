@@ -40,7 +40,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byKey(AccountUnreadBadge.countKey), findsNWidgets(2));
-        expect(find.text('Add a server'), findsOneWidget);
+        expect(find.text('Add a Space'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await writeSnapshot(tester, 'account_switcher_${name}_$theme');
       });

@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from urllib.parse import quote
 
 import start_pages
 import start_slack
@@ -234,7 +235,8 @@ require(process.argv[1]);
 const out = JSON.parse(process.argv[2]).map((text) => {
   at.invite.value = text;
   at.paste.submit({ preventDefault() {} });
-  return at.found.hidden ? at.wrong.textContent : at.choices.children.map((link) => link.href);
+  const said = (one) => (typeof one === "string" ? one : [one.textContent, one.href]);
+  return at.found.hidden ? at.wrong.textContent : at[process.argv[3]].children.map(said);
 });
 console.log(JSON.stringify(out));
 """
@@ -242,22 +244,35 @@ console.log(JSON.stringify(out));
 
 @unittest.skipUnless(shutil.which("node"), "needs node")
 class PastedInvites(unittest.TestCase):
-    def read(self, *pasted: str) -> list:
-        run = subprocess.run(["node", "-e", FAKE_PAGE, SITE / "home/start.js", json.dumps(pasted)],
+    def read(self, *pasted: str, hint: bool = False) -> list:
+        run = subprocess.run(["node", "-e", FAKE_PAGE, SITE / "home/start.js", json.dumps(pasted), "found-note" if hint else "choices"],
                              capture_output=True, text=True, check=True)
         return json.loads(run.stdout)
 
-    def test_an_invite_opens_its_own_page_or_the_app(self) -> None:
-        both = ["https://chat.example/invite/abc234", "slimm://join?server=https%3A%2F%2Fchat.example&code=abc234"]
+    def test_an_invite_opens_in_the_app_or_in_the_web(self) -> None:
+        both = [["Open in app", "slimm://join?server=https%3A%2F%2Fchat.example&code=abc234"],
+                ["Open in web", "https://chat.example/invite/abc234#web"]]
         for given in self.read("https://chat.example/invite/abc234", "  chat.example/invite/abc234/ ",
                                "https://chat.example/invite/abc234?utm=1#x",
                                "slimm://join?server=https%3A%2F%2Fchat.example&code=abc234",
                                "https://chat.example/app/#/join?server=https%3A%2F%2Fchat.example&code=abc234"):
             self.assertEqual(given, both)
 
-    def test_an_address_opens_the_web_app(self) -> None:
-        self.assertEqual(self.read("chat.example", "https://chat.example:8443/app/", "localhost:8080"),
-                         [["https://chat.example/app/"], ["https://chat.example:8443/app/"], ["http://localhost:8080/app/"]])
+    def test_an_address_opens_in_the_app_or_in_the_web(self) -> None:
+        for given, server in zip(self.read("chat.example", "https://chat.example:8443/app/", "localhost:8080"),
+                                 ("https://chat.example", "https://chat.example:8443", "http://localhost:8080"), strict=True):
+            self.assertEqual(given, [["Open in app", f"slimm://join?server={quote(server, safe='')}"], ["Open in web", f"{server}/#web"]])
+
+    def test_an_address_says_what_to_do_in_an_app_that_does_not_take_it(self) -> None:
+        page = pages(OFF)["/start/join/"]
+        self.assertRegex(page, r'id="found-bare">[^<]*choose "Connect to a Space"[^<]*</p>')
+
+    def test_the_question_leads_to_the_app_for_every_system_and_to_the_web(self) -> None:
+        page = pages(OFF)["/start/join/"]
+        self.assertRegex(page, r'<div class="nothing" role="status"><p id="found-note"></p></div>')
+        self.assertIn("/home/open-app.js", page)
+        self.assertEqual(self.read("https://chat.example/invite/abc234", hint=True), [
+            ["Nothing opened? ", ["Get the app", "/start/app/"], " or ", ["Open in web", "https://chat.example/invite/abc234#web"]]])
 
     def test_an_invite_without_its_code_is_not_taken_for_an_address(self) -> None:
         for text in self.read("https://slim-m.space/invite/", "slim-m.space/invite", "https://chat.example/invite/?utm=1"):

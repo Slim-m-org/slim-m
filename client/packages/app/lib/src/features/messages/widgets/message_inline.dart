@@ -17,6 +17,7 @@ library;
 import 'dart:math' as math;
 
 import '../../../invite_link.dart';
+import 'copied_mentions.dart' show personTokenAt, withoutTokens;
 import 'message_fences.dart';
 import 'message_inline_nodes.dart';
 import 'message_masked_link.dart';
@@ -34,8 +35,9 @@ final RegExp _mentionPattern = RegExp(r'@[A-Za-z0-9_][A-Za-z0-9_.-]*');
 
 /// A bare URL: http or https only, up to the next whitespace. Trailing
 /// sentence punctuation is trimmed afterward by [_trimUrlEnd] rather than
-/// excluded here, since a `)` or `.` can be genuinely part of a URL.
-final RegExp _urlPattern = RegExp(r'https?://[^\s]+');
+/// excluded here, since a `)` or `.` can be genuinely part of a URL. A person's
+/// token never is.
+final RegExp _urlPattern = RegExp('https?://[^\\s\u{FDD0}]+');
 final RegExp _bracketedUrlPattern = RegExp(r'<(https?://[^\s<>]+)>');
 
 /// A message link, matched narrowly: this exact scheme and host, nothing else.
@@ -45,8 +47,12 @@ final RegExp _bracketedUrlPattern = RegExp(r'<(https?://[^\s<>]+)>');
 /// acting on from a message is a link to a message. An invite arriving in a
 /// message body is deliberately not tappable - `deep_links.dart` explains why a
 /// pasted invite must still go through the join flow's own checks.
-final RegExp _messageLinkPattern = RegExp(r'slimm://message\?[^\s]+');
+final RegExp _messageLinkPattern = RegExp('slimm://message\\?[^\\s\u{FDD0}]+');
 final RegExp _channelMentionPattern = RegExp(r'<#([0-9A-Fa-f-]{32,36})>');
+
+/// A person, role or channel by Discord's own number, in a text copied from
+/// there: nobody who was copied has it.
+final RegExp _discordNumberPattern = RegExp(r'<(@!?|@&|#)([0-9]{15,20})>');
 final RegExp _emojiPattern = RegExp(r':[A-Za-z0-9_]{1,32}:');
 final RegExp _digitsOnly = RegExp(r'^[0-9]+$');
 final RegExp _wordChar = RegExp(r'[A-Za-z0-9_]');
@@ -170,7 +176,11 @@ int _codeSpanEnd(String s, int start) {
 /// Scans forward from [from] for the literal [closer], skipping over any
 /// inline code span whole so a fence character inside code is never mistaken
 /// for a markdown delimiter.
-int _findCloser(String s, int from, String closer) {
+///
+/// With [lastOfRun] a longer run closes with its end, as `**` and `__` do.
+/// `||` and `~~` close at the first pair, or two spoilers side by side would
+/// show the hidden text (`push/spoiler_mask.rs` reads it the same way).
+int _findCloser(String s, int from, String closer, {bool lastOfRun = false}) {
   var j = from;
   while (j <= s.length - closer.length) {
     if (_isEscapeAt(s, j)) {
@@ -182,7 +192,10 @@ int _findCloser(String s, int from, String closer) {
       j = end == -1 ? j + 1 : end + 1;
       continue;
     }
-    if (s.substring(j, j + closer.length) == closer) return j;
+    if (s.startsWith(closer, j) &&
+        !(lastOfRun && s.startsWith(closer, j + 1))) {
+      return j;
+    }
     j++;
   }
   return -1;
@@ -298,6 +311,7 @@ _Token? _tokenAt(String s, int i, _Parse parse) => switch (s[i]) {
   ':' => _emojiToken(s, i),
   's' => _messageLinkToken(s, i),
   'h' => _linkToken(s, i),
+  '\u{FDD0}' => _personToken(s, i),
   _ => null,
 };
 
@@ -306,7 +320,10 @@ bool _doubledAt(String s, int i) => i + 1 < s.length && s[i + 1] == s[i];
 _Token? _codeSpanToken(String s, int i) {
   final end = _codeSpanEnd(s, i);
   if (end == -1) return null;
-  return (node: InlineCode(s.substring(i + 1, end)), end: end + 1);
+  return (
+    node: InlineCode(withoutTokens(s.substring(i + 1, end))),
+    end: end + 1,
+  );
 }
 
 _Token? _doubledToken(
@@ -317,7 +334,7 @@ _Token? _doubledToken(
   _Parse parse,
 ) {
   if (!_doubledAt(s, i)) return null;
-  final close = _findCloser(s, i + 2, delimiter);
+  final close = _findCloser(s, i + 2, delimiter, lastOfRun: delimiter == '**');
   if (close == -1) return null;
   return (node: make(parse(s.substring(i + 2, close))), end: close + 2);
 }
@@ -333,6 +350,13 @@ _Token? _starToken(String s, int i, _Parse parse) {
 
 _Token? _underscoreToken(String s, int i, _Parse parse) {
   if (_isWordAt(s, i - 1) || _isBoundary(s, i + 1)) return null;
+  if (_doubledAt(s, i)) {
+    final close = _findCloser(s, i + 2, '__', lastOfRun: true);
+    if (close > i + 2 && !_isWordAt(s, close + 2)) {
+      final inner = parse(s.substring(i + 2, close));
+      return (node: InlineUnderline(inner), end: close + 2);
+    }
+  }
   final close = _findItalicUnderscoreCloser(s, i + 1);
   if (close == -1) return null;
   return (node: InlineItalic(parse(s.substring(i + 1, close))), end: close + 1);
@@ -347,6 +371,12 @@ _Token? _atToken(String s, int i) {
   return (node: InlineMention(s.substring(i, end)), end: end);
 }
 
+_Token? _personToken(String s, int i) {
+  final person = personTokenAt(s, i);
+  if (person == null) return null;
+  return (node: InlinePerson(person.userId, person.name), end: person.end);
+}
+
 _Token? _roleMentionToken(String s, int i) {
   if (i + 1 >= s.length || s[i + 1] != '[') return null;
   final end = _roleMentionEnd(s, i);
@@ -358,14 +388,30 @@ _Token? _roleMentionToken(String s, int i) {
 
 _Token? _channelToken(String s, int i) {
   final m = _channelMentionPattern.matchAsPrefix(s, i);
-  if (m == null) return timeTokenAt(s, i) ?? _bracketedLinkToken(s, i);
+  if (m == null) {
+    return timeTokenAt(s, i) ??
+        _discordNumberToken(s, i) ??
+        _bracketedLinkToken(s, i);
+  }
   return (node: InlineChannelMention(m.group(1)!.toLowerCase()), end: m.end);
+}
+
+_Token? _discordNumberToken(String s, int i) {
+  final m = _discordNumberPattern.matchAsPrefix(s, i);
+  if (m == null) return null;
+  final node = switch (m.group(1)) {
+    '#' => InlineChannelMention(m.group(2)!),
+    '@&' => const InlineText('@unknown-role'),
+    _ => const InlineText('@unknown-user'),
+  };
+  return (node: node, end: m.end);
 }
 
 _Token? _bracketedLinkToken(String s, int i) {
   final m = _bracketedUrlPattern.matchAsPrefix(s, i);
   if (m == null) return null;
-  return (node: InlineLink(m.group(1)!, noPreview: true), end: m.end);
+  final url = withoutTokens(m.group(1)!);
+  return (node: InlineLink(url, noPreview: true), end: m.end);
 }
 
 _Token? _emojiToken(String s, int i) {
@@ -429,6 +475,7 @@ List<String> extractLinkPreviewUrls(
       final inner = switch (node) {
         InlineBold(:final children) ||
         InlineItalic(:final children) ||
+        InlineUnderline(:final children) ||
         InlineStrikethrough(:final children) => children,
         _ => null,
       };

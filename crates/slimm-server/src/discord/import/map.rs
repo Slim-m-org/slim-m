@@ -11,12 +11,13 @@ use slimm_discord::inbound_cards::Card;
 use slimm_discord::text::{DiscordToken, scan_discord};
 
 use super::book::Book;
+use super::{gifs, links};
 use crate::components::{Button, ButtonStyle, ComponentRow, MAX_ROWS};
 use crate::http::reaction_key;
-use crate::media::sanitize_display_filename;
+use crate::media::{percent_decoded, sanitize_display_filename};
 use crate::store::discord_import::{
-    CARD_TEXTS, FORWARDED_TEXT, Origin, PersonRow, PlacedMessage, TEXT, WantedFile, WantedForward,
-    imported_name, written_at,
+    CARD_TEXTS, FORWARDED_TEXT, Nameless, Origin, PersonRow, PlacedMessage, TEXT, WantedFile,
+    WantedForward, imported_name, written_at,
 };
 
 const WAVEFORM_POINTS: usize = 64;
@@ -61,13 +62,22 @@ pub(super) fn map(value: &Value, book: &Book) -> Option<Mapped> {
         &mut files,
         &mut keep,
     );
-    let mut reactions = Vec::new();
+    let (mut reactions, mut nameless) = (Vec::new(), Vec::new());
     for reaction in &message.reactions {
-        match reaction_of(reaction, book) {
-            Some(key) => reactions.push((key, reaction.count)),
-            None => {
-                keep.insert("reactions".to_owned(), value["reactions"].clone());
-            }
+        let is_own = reaction.emoji.is_none_or(|id| book.emoji.contains_key(&id));
+        let key = reaction_of(reaction, book);
+        // What an emoji of another server needs beside it is kept as long as it is.
+        if key.is_none() || !is_own {
+            keep.insert("reactions".to_owned(), value["reactions"].clone());
+        }
+        match (key, reaction.emoji) {
+            (Some(key), _) => reactions.push((key, reaction.count)),
+            (None, Some(emoji)) => nameless.push(Nameless {
+                before: reactions.len(),
+                emoji,
+                count: reaction.count,
+            }),
+            (None, None) => {}
         }
     }
     let forward = message.forward.map(|f| {
@@ -82,6 +92,18 @@ pub(super) fn map(value: &Value, book: &Book) -> Option<Mapped> {
             written_ms: f.written_ms,
         }
     });
+    let snapshot = &value["message_snapshots"][0]["message"];
+    for (text, said) in [
+        (Some(&content), value),
+        (forward.as_ref().map(|f| &f.content), snapshot),
+    ] {
+        let text = text.map_or("", |t| t);
+        let embeds = inbound::list(&said["embeds"]);
+        if !previews_off {
+            files.extend(gifs::wanted(message.id, text, embeds));
+        }
+        files.extend(links::wanted(&book.stores, text, embeds, &files));
+    }
     let author = message.author;
     let hook = author.as_ref().filter(|p| p.webhook);
     let placed = PlacedMessage {
@@ -102,6 +124,7 @@ pub(super) fn map(value: &Value, book: &Book) -> Option<Mapped> {
         cards,
         components: rows(&message.links),
         reactions,
+        nameless,
         poll: message.poll,
         forward,
         without_previews: previews_off,
@@ -157,6 +180,8 @@ fn wanted(file: File) -> WantedFile {
         size: i64::try_from(file.size).unwrap_or(i64::MAX),
         spoiler: file.spoiler,
         voice: file.voice.map(|v| (v.duration_ms, squeeze(&v.waveform))),
+        gif: None,
+        is_link: false,
     }
 }
 
@@ -247,16 +272,26 @@ pub(super) fn uploaded(address: &str) -> Option<WantedFile> {
     Some(WantedFile {
         snowflake: id,
         address: address.to_owned(),
-        filename: sanitize_display_filename(parts.next().unwrap_or("image")),
+        filename: sanitize_display_filename(&percent_decoded(
+            parts.next().unwrap_or("image").as_bytes(),
+        )),
         size: 0,
         spoiler: false,
         voice: None,
+        gif: None,
+        is_link: false,
     })
 }
 
-fn reaction_of(reaction: &inbound::Reaction, book: &Book) -> Option<String> {
+pub(super) fn reaction_of(reaction: &inbound::Reaction, book: &Book) -> Option<String> {
     match reaction.emoji {
-        Some(id) => book.emoji.get(&id).map(|known| known.id.to_string()),
+        Some(id) => match book.emoji.get(&id) {
+            Some(known) => Some(known.id.to_string()),
+            None => {
+                let known = book.emoji_elsewhere.get(&id)?;
+                Some(format!(":{}:", known.name))
+            }
+        },
         None => reaction_key(&reaction.name),
     }
 }

@@ -20,6 +20,9 @@ pub const MAX_CLIP_BYTES: u64 = 512 * 1024;
 /// Longest clip, in milliseconds.
 pub const MAX_CLIP_MS: i64 = 5_000;
 
+/// The same for one copied from Discord, which allows 5.2 s and an encoder that fills it up.
+pub(crate) const MAX_COPIED_CLIP_MS: i64 = 5_500;
+
 /// Longest clip name, in characters.
 pub const MAX_NAME_CHARS: usize = 32;
 

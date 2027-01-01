@@ -29,6 +29,7 @@ async fn reader(base: &str) -> Arc<Reader> {
     let config = Config {
         api: format!("{base}/api/v10"),
         cdn: format!("{base}/cdn"),
+        media: format!("{base}/media"),
         file_origins: vec![base.to_owned()],
         per_second: 5000,
         only_guild: None,

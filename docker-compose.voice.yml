@@ -45,6 +45,8 @@ services:
       SLIMM_LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?LIVEKIT_API_KEY must be set in .env, see deploy/README.md}
       SLIMM_LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?LIVEKIT_API_SECRET must be set in .env to a random value of at least 32 characters}
       SLIMM_LIVEKIT_SERVICE_URL: http://livekit-api:7880
+      # Leave it off for now, only the Linux and Android apps can take part; docs/OPERATING.md.
+      SLIMM_ENCRYPTED_CALLS: ${SLIMM_ENCRYPTED_CALLS:-off}
 
   caddy:
     # Caddy fronts LiveKit's WSS signaling, so it needs the domain and the

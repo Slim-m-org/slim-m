@@ -259,6 +259,7 @@ class AppMenuItem extends StatefulWidget {
   const AppMenuItem({
     super.key,
     required this.label,
+    this.detail,
     this.leading,
     this.leadingWidget,
     this.trailing,
@@ -276,6 +277,9 @@ class AppMenuItem extends StatefulWidget {
   });
 
   final String label;
+
+  /// What [label] stands for, under it, where the name alone does not say.
+  final String? detail;
   final IconData? leading;
 
   /// A leading widget that is not an icon, such as a colour swatch. Wins over [leading].
@@ -316,6 +320,31 @@ class AppMenuItem extends StatefulWidget {
   State<AppMenuItem> createState() => _AppMenuItemState();
 }
 
+/// [AppMenuItem.detail] under its name, for a menu row built another way too.
+class AppNameAndDetail extends StatelessWidget {
+  const AppNameAndDetail({super.key, required this.name, required this.detail});
+
+  final Widget name;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          name,
+          Text(
+            detail,
+            style: AppText.caption.copyWith(
+              color: Theme.of(context).extension<AppTokens>()!.textSecondary,
+              // Material's own menu style would make it bold.
+              fontWeight: AppWeights.regular,
+            ),
+          ),
+        ],
+      );
+}
+
 class _AppMenuItemState extends State<AppMenuItem> with PressTracking {
   bool _hovered = false;
   bool _focused = false;
@@ -333,6 +362,7 @@ class _AppMenuItemState extends State<AppMenuItem> with PressTracking {
     return Semantics(
       label: widget.semanticLabel ??
           defaultChoiceSemantics(widget.label, isDefault: widget.isDefault),
+      hint: widget.detail,
       button: true,
       selected: widget.selected,
       enabled: active,
@@ -401,7 +431,14 @@ class _AppMenuItemState extends State<AppMenuItem> with PressTracking {
         : ink;
     final trailing = _trailingIcon(tokens);
     final height = touch ? AppSizes.rowTouchMenu : AppSizes.controlMd;
-    final grows = widget.wraps || widget.isDefault;
+    final detail = widget.detail;
+    final grows = widget.wraps || widget.isDefault || detail != null;
+    final name = Text(
+      widget.label,
+      maxLines: widget.wraps && !widget.isDefault ? 2 : null,
+      overflow: widget.isDefault ? null : TextOverflow.ellipsis,
+      style: (touch ? AppText.body : AppText.ui).copyWith(color: ink),
+    );
 
     // The tint rides AppListRow's fast hover clock; density is still layout.
     return AnimatedContainer(
@@ -409,7 +446,10 @@ class _AppMenuItemState extends State<AppMenuItem> with PressTracking {
       curve: AppMotion.entrance,
       height: grows ? null : height,
       constraints: grows ? BoxConstraints(minHeight: height) : null,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      padding: EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: detail == null ? 0 : AppSpacing.s8,
+      ),
       decoration: BoxDecoration(
         color: _fill(tokens),
         borderRadius: BorderRadius.circular(AppRadii.control),
@@ -433,13 +473,9 @@ class _AppMenuItemState extends State<AppMenuItem> with PressTracking {
             child: ExcludeSemantics(
               child: AppDefaultMarked(
                 isDefault: widget.isDefault,
-                name: Text(
-                  widget.label,
-                  maxLines: widget.wraps && !widget.isDefault ? 2 : null,
-                  overflow: widget.isDefault ? null : TextOverflow.ellipsis,
-                  style:
-                      (touch ? AppText.body : AppText.ui).copyWith(color: ink),
-                ),
+                name: detail == null
+                    ? name
+                    : AppNameAndDetail(name: name, detail: detail),
               ),
             ),
           ),

@@ -88,6 +88,12 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // A parent read that failed while the server was away comes back later, with the row still unwritten.
+    ref.listen(threadParentProvider(widget.channelId), (previous, next) {
+      if ((previous?.hasError ?? false) && next.hasValue) {
+        unawaited(_ensureThreadChannelRow());
+      }
+    });
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final parent = ref
         .watch(threadParentProvider(widget.channelId))

@@ -15,7 +15,7 @@ Today a bot that refuses a command has to refuse it in public.
 ## What it is
 
 `POST /channels/{channelId}/ephemeral-messages`, bot-only, body `{ in_reply_to_id, content }`.
-The server publishes one `Event::EphemeralMessage` and stores nothing.
+The server publishes one `BotReply::EphemeralMessage` and stores nothing.
 Delivery is the live frame `message.ephemeral`, to the recipient's own sockets only.
 
 ## Decisions

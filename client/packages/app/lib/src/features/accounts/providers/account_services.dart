@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
+import '../../../desktop/providers/call_audio_priority.dart';
 import '../../../desktop/providers/desktop_call_notifier.dart';
 import '../../../desktop/providers/desktop_spoken_confirm_notifier.dart';
 import '../../../diagnostics/debug_log_detail.dart';
@@ -19,6 +20,7 @@ import '../../../push/providers/push_controller.dart';
 import '../../messages/providers/retention_sweep.dart';
 import 'account_providers.dart';
 import 'account_runtime.dart';
+import 'account_screens.dart';
 import 'account_slot.dart';
 import 'person_departure.dart';
 import '../../../providers/sync_controller.dart';
@@ -31,6 +33,8 @@ import '../../auth/providers/session_ended.dart';
 import '../../channels/providers/channel_notification_overrides_controller.dart';
 import '../../members/providers/activity_publisher.dart';
 import '../../members/providers/presence_activity_reporter.dart';
+import '../../members/providers/profile_copy_controller.dart'
+    show heldPicturesProvider;
 import '../../screen_overlay/providers/screen_overlay_controller.dart';
 import '../../voice/providers/call_restore.dart';
 import '../../voice/providers/soundboard_player.dart';
@@ -40,6 +44,7 @@ import '../../voice/providers/voice_server_presence.dart';
 import '../../voice/providers/voice_notice_controller.dart';
 import '../../voice/providers/voice_notification_controller.dart';
 import '../../members/providers/blocks_controller.dart';
+import '../../space_list/providers/space_list_providers.dart';
 import '../../settings/providers/notification_schedule_controller.dart';
 import '../../settings/providers/notification_schedule_zone_sync.dart';
 import '../../settings/providers/notification_sound_controller.dart';
@@ -47,6 +52,7 @@ import '../../voice/providers/hold_music_controller.dart';
 import '../../voice/providers/hold_music_sync.dart';
 import '../../voice/providers/voice_controller.dart';
 import '../../../providers/admin_providers.dart';
+import '../../messages/providers/saved_messages_controller.dart';
 
 /// Brings up sync, push, notifications and the session-lifetime watchers the
 /// home shell holds while it is mounted, so an account out of view keeps
@@ -57,10 +63,13 @@ void startAccountServices(ProviderContainer container) {
   container.read(pushControllerProvider);
   container.read(directRouteProvider);
   container.read(viewingReporterProvider);
+  container.read(accountScreensProvider);
   container.read(desktopMessageNotifierProvider);
   container.read(desktopCallNotifierProvider);
+  container.read(callAudioPriorityProvider);
   container.read(desktopSpokenConfirmNotifierProvider);
   container.listen(blocksProvider, (_, _) {});
+  container.listen(savedCopyKeeperProvider, (_, _) {});
   container.listen(channelNotificationOverridesProvider, (_, _) {});
   container.listen(roleChangeWatcherProvider, (_, _) {});
   container.listen(timeoutExpiryWatcherProvider, (_, _) {});
@@ -85,6 +94,8 @@ void startAccountServices(ProviderContainer container) {
   container.listen(sessionEndedProvider, (_, _) {});
   container.listen(personDepartureProvider, (_, _) {});
   container.listen(rememberUsernameProvider, (_, _) {});
+  container.listen(spaceListWatchProvider, (_, _) {});
+  container.listen(heldPicturesProvider, (_, _) {});
   // Only a browser signs out in a way it cannot finish alone.
   if (container.read(webPageProvider) != null) {
     container.read(pendingSignOutsProvider).start();

@@ -169,6 +169,9 @@ pub(super) enum ServerFrame {
         activities: crate::presence_activity::WireActivities,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         devices: Vec<&'static str>,
+        /// Online, with another Space on their screen; never which.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        elsewhere: bool,
     },
     #[serde(rename = "member.timeout")]
     MemberTimeoutChanged {
@@ -451,6 +454,9 @@ pub(super) enum ServerFrame {
     /// Delivered only to unmuted holders of `MANAGE_SERVER`.
     #[serde(rename = "admin_alerts.changed")]
     AdminAlertsChanged,
+    /// See [`crate::hub::Event::ImportChanged`]. Delivered only to the owner of the Space.
+    #[serde(rename = "discord_import.changed")]
+    ImportChanged,
     /// The account's read marker in a channel moved on some device; see
     /// [`crate::hub::Event::ReadStateChanged`]. Delivered only to that
     /// account's own connections.
@@ -476,12 +482,16 @@ pub(super) enum ServerFrame {
     /// [`crate::hub::Event::BlocksChanged`]. Names nobody: read `/blocks` back.
     #[serde(rename = "blocks.changed")]
     BlocksChanged {},
+    /// The host asks the owner something, or has its answer; see
+    /// [`crate::hub::Event::HostChanged`]. Read `/host` back.
+    #[serde(rename = "host.changed")]
+    HostChanged {},
     /// The account's notification schedule or default changed on some device; see
     /// [`crate::hub::Event::AccountNotificationsChanged`].
     #[serde(rename = "account_notifications.changed")]
     AccountNotificationsChanged { scope: &'static str },
     /// A bot's private answer to this account; see
-    /// [`crate::hub::Event::EphemeralMessage`]. Carries no `seq`.
+    /// [`crate::hub::BotReply::EphemeralMessage`]. Carries no `seq`.
     #[serde(rename = "message.ephemeral")]
     MessageEphemeral {
         channel_id: String,
@@ -497,6 +507,10 @@ pub(super) enum ServerFrame {
         client_kind: Option<String>,
         signed_in_at: i64,
     },
+    /// This account's sealed list of Spaces changed on another device; see
+    /// [`crate::hub::Event::SpaceListChanged`]. Says nothing else: read `/me/space-list` back.
+    #[serde(rename = "space_list.changed")]
+    SpaceListChanged {},
     /// A moderator moved this account to another call; see
     /// [`crate::hub::Event::VoiceMoved`]. Delivered only to that account.
     #[serde(rename = "voice.moved")]

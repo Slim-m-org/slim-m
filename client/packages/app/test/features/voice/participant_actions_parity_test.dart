@@ -140,7 +140,7 @@ Widget _menu(ProviderContainer container) => reducedMotionApp(
 );
 
 const _labels = <ParticipantAction, Map<ParticipantSurface, String>>{
-  ParticipantAction.volume: {ParticipantSurface.card: 'Volume for you'},
+  ParticipantAction.volume: {ParticipantSurface.card: 'Voice volume'},
   ParticipantAction.muteForMe: {
     ParticipantSurface.card: 'Mute for me',
     ParticipantSurface.menu: 'Mute for me',

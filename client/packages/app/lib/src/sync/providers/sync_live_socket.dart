@@ -42,6 +42,7 @@ class SyncLiveSocket {
     SlimmApi api, {
     required bool Function() isCurrent,
     required bool? Function() active,
+    required bool Function() elsewhere,
     required Future<void> Function(ServerEvent event) apply,
     required void Function() onDropped,
   }) async {
@@ -54,6 +55,7 @@ class SyncLiveSocket {
       ticket: ticket.ticket,
       open: api.openWebSocket,
       active: active(),
+      elsewhere: elsewhere(),
     );
     if (!isCurrent()) {
       await connection.close();

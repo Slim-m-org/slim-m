@@ -1,22 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// When a phone's startup splash (`StartupApp`, the same one desktop shows) stays
-/// up past bootstrap, so a cold launch never lands on an empty, disconnected
-/// home while the session's first catch-up is still running.
+/// up past bootstrap: only while there is nothing stored to show, so a cold launch
+/// never lands on an empty, disconnected home while the first catch-up runs.
 ///
-/// `SlimMApp` reads this. The splash clears the moment the first catch-up lands
-/// ([initialSyncCompleteProvider], which stays true for the rest of the
-/// session) - so a later reconnect shows the rail's connection indicator,
-/// never this. If that first attempt fails instead, the splash steps aside
-/// for whatever the local store already holds and its offline indicator,
-/// rather than trapping a phone with no signal on a splash that never
-/// clears. [hasFailedSinceLiveProvider] is what tells a real failure from the
-/// harmless `offline` the controller rests in for an instant before its
-/// first connect - and, being a latch rather than a read of the current
-/// status, it also keeps the splash from coming back on every retry that
-/// follows: with the server unreachable, [SyncController] cycles
-/// `connecting -> offline` on a growing backoff, and a plain
-/// `status == offline` check would have flipped the splash on and off with
-/// it (the bug this file used to have).
+/// `SlimMApp` reads this. Anything stored for the account clears the splash at
+/// once. With nothing stored it clears when the first catch-up lands
+/// ([initialSyncCompleteProvider]), or when that first attempt fails.
+/// [hasFailedSinceLiveProvider] is what tells a real failure from the harmless
+/// `offline` the controller rests in before its first connect - and, being a
+/// latch rather than a read of the current status, it also keeps the splash from
+/// coming back on every retry that follows.
 library;
 
 import 'dart:async';
@@ -30,6 +23,8 @@ import '../desktop/startup_screen.dart';
 /// table is tested directly, without a real mobile host or a live socket.
 ///
 /// - Desktop is never held here: its splash ends with bootstrap.
+/// - Anything stored for this account shows at once ([hasStored]): the rail's
+///   connection indicator says the rest, and catch-up updates it in place.
 /// - Once the first catch-up lands ([synced]) the home shows for good.
 /// - Before that, the splash holds through the resting `offline` and the
 ///   first `connecting` attempt, and steps aside the moment
@@ -40,8 +35,9 @@ bool shouldShowBootSplash({
   required bool isMobile,
   required bool synced,
   required bool hasFailedSinceLive,
+  bool hasStored = false,
 }) {
-  if (!isMobile || synced) return false;
+  if (!isMobile || synced || hasStored) return false;
   return !hasFailedSinceLive;
 }
 

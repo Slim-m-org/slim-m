@@ -57,12 +57,14 @@ struct Ledger {
     lookup: Box<Lookup>,
 }
 
+type StoredSmall = dyn Fn(Vec<u8>) -> BoxFuture<'static, anyhow::Result<bool>> + Send + Sync;
+
 /// Hears of files that came and went.
 type Second = Option<SecondFiles>;
 
 /// The store's record of sealed blobs, or nothing for a handle with no store behind it.
 #[derive(Clone, Default)]
-pub struct BlobLedger(Option<Arc<Ledger>>, Second);
+pub struct BlobLedger(Option<Arc<Ledger>>, Second, Option<Arc<StoredSmall>>);
 
 impl fmt::Debug for BlobLedger {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -87,7 +89,29 @@ impl BlobLedger {
             record: Box::new(record),
             lookup: Box::new(lookup),
         };
-        Self(Some(Arc::new(ledger)), None)
+        Self(Some(Arc::new(ledger)), None, None)
+    }
+
+    /// The same ledger, which also answers whether an attachment's smaller file took its place.
+    pub fn with_stored_small(
+        mut self,
+        stored_small: impl Fn(Vec<u8>) -> BoxFuture<'static, anyhow::Result<bool>>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        self.2 = Some(Arc::new(stored_small));
+        self
+    }
+
+    /// Whether the smaller file of attachment `sha256_hex` is the one to read.
+    pub(super) async fn is_stored_small(&self, sha256_hex: &str) -> io::Result<bool> {
+        match (&self.2, super::from_hex(sha256_hex)) {
+            (Some(stored_small), Some(sha256)) => {
+                stored_small(sha256).await.map_err(io::Error::other)
+            }
+            _ => Ok(false),
+        }
     }
 
     /// The same ledger, whose files have a second place.
