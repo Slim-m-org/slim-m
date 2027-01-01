@@ -6,6 +6,8 @@ library;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/widgets.dart' show Matrix4, MatrixUtils;
+
 class EngineSemanticsTree {
   final children = <int, List<int>>{};
   final labels = <int, String>{};
@@ -118,6 +120,41 @@ class EngineSemanticsTree {
     for (final id in update.keys) {
       yield* walk(id);
     }
+  }
+
+  /// Where a screen reader is told [id] is: `AXTree::RelativeToTreeBounds`,
+  /// for which every node with children cuts off what is below it.
+  ui.Rect boundsOf(int id) {
+    var box = sent[id]![#rect] as ui.Rect;
+    int? at = id;
+    while (at != null) {
+      box = MatrixUtils.transformRect(
+        Matrix4.fromFloat64List(sent[at]![#transform] as Float64List),
+        box,
+      );
+      at = _parents[at];
+      if (at == null) break;
+      final container = sent[at]![#rect] as ui.Rect;
+      box = _clip(box.shift(container.topLeft), container);
+    }
+    return box;
+  }
+
+  ui.Rect _clip(ui.Rect box, ui.Rect container) {
+    final inside = box.intersect(container);
+    if (inside.width > 0 && inside.height > 0) return inside;
+    var ui.Rect(:left, :top, :width, :height) = box;
+    if (left >= container.width) {
+      (left, width) = (container.right - 1, 1);
+    } else if (box.right <= 0) {
+      (left, width) = (container.left, 1);
+    }
+    if (top >= container.height) {
+      (top, height) = (container.bottom - 1, 1);
+    } else if (box.bottom <= 0) {
+      (top, height) = (container.top, 1);
+    }
+    return ui.Rect.fromLTWH(left, top, width, height);
   }
 
   void _destroy(int id) {
