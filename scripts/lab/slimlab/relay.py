@@ -196,6 +196,7 @@ class Way:
         self.down = [(old.encode(), new.encode()) for old, new in told]
         self.up = [(new, old) for old, new in self.down]
         self.instead = {}  # What this friend gets for a path in place of the server's answer: kind and bytes.
+        self.served = {}  # When each of those was first asked for.
         self.passing = asyncio.Event()
         self.passing.set()
 
@@ -286,6 +287,7 @@ class Way:
                 continue
             if path.decode() in self.instead:
                 kind, body = self.instead[path.decode()]
+                self.served.setdefault(path.decode(), time.time())
                 await self._answer(writer, "200 OK", kind, body)
                 continue
             # Unpacked answers let the addresses be written over; one connection for each request keeps the sorting simple.
