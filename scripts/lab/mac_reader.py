@@ -3,8 +3,8 @@
 """Does the app live while a screen reader reads it without a pause? The workflow plays it with `only=reader` and `only=reader-new`.
 
     mac_reader.py BUILT OUT [--minutes 8]
-A program of its own reads the whole tree over and over. Meanwhile pictures come, get opened and go, menus and the settings open and close.
-It counts crashes, updates of the tree that the engine refused, and things that were on the screen but not in the tree.
+A program of its own reads the whole tree over and over. Meanwhile the two write and react, one answers with a picture as the other sends one,
+and pictures, menus and the settings open and close. It counts crashes, refused updates of the tree, and what was on the screen but not in the tree.
 """
 import argparse
 import json
@@ -21,7 +21,7 @@ from slimlab.friend import HELPERS, Friend, FriendError
 from slimlab.native import Space
 from slimlab.recorder import Recorder
 
-LEAST, MOST = 3, 12
+LEAST, MOST = 3, 10
 PASSWORD = "lab-pass-dee-1"
 FEW = 20  # Fewer readings than this a minute prove nothing.
 
@@ -82,17 +82,30 @@ def in_tree(friend, name, role=None):
     friend.find(name=name, role=role, by="tree", timeout=8)
 
 
-def rounds(cas, dee, messages):
-    """Endless: (what, act). Each act leaves the app as it found it."""
+def message_menu(cas, text, seen):
+    """Right-click on words, not on a picture, which has a menu of its own. Replies by the picture when the tree lacks the menu."""
+    cas.tap(name=text, button=3)
+    try:
+        item = cas.find(name="Thumbs up", role="button", by="tree", timeout=8)
+        seen["in the tree"] += 1
+        seen["of those squashed"] += item["h"] < 20  # Its buttons are 30 high.
+    except FriendError:
+        seen["not in the tree"] += 1
+    cas.tap(name="Reply", exact=True, by="picture")
+
+
+def rounds(cas, dee, messages, seen):
+    """Endless: (what, act). In the order in which the app broke before: words, a reaction, a reply, then one picture each way."""
     number = 0
     while True:
         number += 1
-        theirs, own = f"lemon picture {number}", f"maple picture {number}"
+        theirs, own, words, answer = (f"{kind} {number}" for kind in ("lemon picture", "maple picture", "cedar words", "birch words"))
 
-        def menu(text=theirs):
-            cas.tap(name=text, button=3)
-            in_tree(cas, "Thumbs up", "button")
-            cas.key(key="Escape")
+        def talk(words=words, answer=answer):
+            acts.write(cas, "general", words)
+            in_tree(dee, words)
+            acts.write(dee, "general", answer)
+            in_tree(cas, answer)
 
         def settings():
             cas.tap(name="Personal settings", role="button")
@@ -115,17 +128,19 @@ def rounds(cas, dee, messages):
             messages.delete(text)
             cas.gone(name=text, timeout=10)
 
+        yield "words go both ways", talk
+        yield "the other one reacts", lambda words=words: acts.react(dee, words, "Celebrate")
+        yield "a reply is begun from the menu", lambda text=answer: message_menu(cas, text, seen)
+        yield "a picture is sent", lambda text=own, code=500 + number: (acts.send_picture(cas, "general", code, text), in_tree(dee, text))
         yield "a picture comes", lambda text=theirs, code=number: (acts.send_picture(dee, "general", code, text), in_tree(cas, text))
         yield "the picture is opened", viewer
-        yield "a menu opens", menu
-        yield "a picture is sent", lambda text=own, code=500 + number: (acts.send_picture(cas, "general", code, text), in_tree(cas, text))
         yield "hints show", hints
         yield "the settings open", settings
         yield "a picture goes", goes
 
 
 def watch(cas, dee, messages, folder, minutes, clock=time.monotonic, reader=Reader):
-    told = {"crashes": [], "refused": {}, "acts": {}, "reads": 0}
+    told = {"crashes": [], "refused": {}, "acts": {}, "reads": 0, "menu": {"in the tree": 0, "not in the tree": 0, "of those squashed": 0}}
 
     def heard():
         for words, count in cas.ask("refused", quiet=True).items():
@@ -134,19 +149,21 @@ def watch(cas, dee, messages, folder, minutes, clock=time.monotonic, reader=Read
     begin, life = clock(), 1
     reading = reader(cas.ask("pid"), folder, life)
     try:
-        for what, act in rounds(cas, dee, messages):
+        for what, act in rounds(cas, dee, messages, told["menu"]):
             if clock() > begin + minutes * 60:
                 break
             tries = told["acts"].setdefault(what, {"went well": 0, "not": 0, "last": ""})
+            failed = False
             try:
                 act()
                 tries["went well"] += 1
             except FriendError as error:
+                failed = True
                 tries["not"] += 1
                 tries["last"] = str(error)[:300]
             heard()
             if cas.ask("alive", quiet=True):
-                if tries["last"]:
+                if failed:  # Only then: an Escape after a good reply would end it.
                     cas.key(key="Escape")
                 continue
             told["crashes"].append({"minute": round((clock() - begin) / 60, 2), "while": what})
@@ -177,6 +194,7 @@ def verdict(told):
              f"| {minutes} | {told['reads']} | {len(told['crashes'])} | {refused} | {'held' if held and enough else 'BROKE' if not held else 'too little was tried'} |", "",
              "| act | went well | not | the last time it did not |", "| --- | --- | --- | --- |",
              *(f"| {what} | {a['went well']} | {a['not']} | {a['last'].replace('|', '/')[:160]} |" for what, a in told["acts"].items()), "",
+             "The message menu: " + ", ".join(f"{count} {what}" for what, count in told["menu"].items()) + ".", "",
              *(f"- {count} x {words}" for words, count in sorted(told["refused"].items(), key=lambda pair: -pair[1])[:10])]
     return "\n".join(lines), held and enough
 

@@ -40,7 +40,8 @@ A try takes at least 20 s because of the server's limit on uploads, so up to 60 
 `only=first-click` clicks once while another window is the active one, and the same with the window under test active as the control.
 It does so in three small native windows (one whose view accepts the first mouse, one whose view refuses it, one that accepts it under a plain view), on three buttons of the app, and on "Stop sharing" with the shared window in front.
 Read the table, then `results.json`: "only on a second" means that the first click was swallowed, "not set up" that the window could not be made inactive.
-`only=reader` reads the whole tree without a pause for `rounds` minutes while pictures come, get opened and go and menus open and close.
+`only=reader` reads the whole tree without a pause for `rounds` minutes (3 to 10) while the two write and react, one begins a reply from a message's menu, sends a picture in it and gets one back, and pictures and the settings open and close.
+A menu that is on the screen but not in the tree is counted on its own and does not stop the run.
 It counts crashes, updates of the tree that the engine refused (the cause, present from the first minute even when nothing crashes), and acts after which something was missing from the tree; any crash or refusal turns the run red.
 It takes the app out of `built_run`; `only=reader-new` builds the app from the branch and takes only the rest from there, so the two compare before and after.
 

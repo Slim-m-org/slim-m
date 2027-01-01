@@ -54,6 +54,26 @@ class Settled(unittest.TestCase):
                 mac_reader.settle(App())
 
 
+class Menu(unittest.TestCase):
+    def counted(self, **find):
+        cas, seen = mock.Mock(), {"in the tree": 0, "not in the tree": 0, "of those squashed": 0}
+        cas.find.configure_mock(**find)
+        mac_reader.message_menu(cas, "birch words 1", seen)
+        self.assertEqual(cas.tap.call_args, mock.call(name="Reply", exact=True, by="picture"))
+        return list(seen.values())
+
+    def test_a_menu_that_the_tree_lacks_is_counted_and_the_reply_still_begins(self):
+        self.assertEqual(self.counted(side_effect=mac_reader.FriendError("not seen")), [0, 1, 0])
+        self.assertEqual(self.counted(return_value={"h": 30}), [1, 0, 0])
+        self.assertEqual(self.counted(return_value={"h": 1}), [1, 0, 1])
+
+
+class Played(unittest.TestCase):
+    def test_a_round_ends_in_a_reply_and_one_picture_each_way_and_right_clicks_only_words(self):
+        whats = [what for what, _ in itertools.islice(mac_reader.rounds(None, None, None, None), 9)]
+        self.assertEqual(whats[:5], ["words go both ways", "the other one reacts", "a reply is begun from the menu", "a picture is sent", "a picture comes"])
+
+
 class Watched(unittest.TestCase):
     def test_an_app_that_lives_held(self):
         text, held = mac_reader.verdict(watched(App()))
@@ -64,6 +84,17 @@ class Watched(unittest.TestCase):
         told = watched(app)
         self.assertEqual((len(told["crashes"]), app.starts, told["reads"]), (2, 2, 1500))
         self.assertFalse(mac_reader.verdict(told)[1])
+
+    def test_escape_follows_only_the_try_that_failed(self):
+        app, outcomes = App(), iter([mac_reader.FriendError("once")])
+        app.key = mock.Mock()
+
+        def act():
+            if error := next(outcomes, None):
+                raise error
+
+        watched(app, act)
+        app.key.assert_called_once()
 
     def test_a_refused_update_is_enough_to_fail(self):
         told = watched(App(refused={"Nodes left pending by the update: 9": 1}))

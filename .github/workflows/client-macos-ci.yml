@@ -18,7 +18,7 @@ on:
         required: false
         default: '1'
       only:
-        description: keys plays just the key and menu sequences, signup just the sign-up fields, both with the app of built_run; paste tries the browser's message box after a picture, rounds times, with no Mac app; first-click clicks once into the Mac app while another window is the active one, rounds times each kind (at least 5); reader reads the Mac app's whole tree without a pause for rounds minutes (3 to 12) while pictures and menus come and go, reader-new does so with the app built anew from this branch.
+        description: keys plays just the key and menu sequences, signup just the sign-up fields, both with the app of built_run; paste tries the browser's message box after a picture, rounds times, with no Mac app; first-click clicks once into the Mac app while another window is the active one, rounds times each kind (at least 5); reader reads the Mac app's whole tree without a pause for rounds minutes (3 to 10) while words, reactions, replies and pictures go both ways, reader-new does so with the app built anew from this branch.
         required: false
         default: ''
       built_run:
