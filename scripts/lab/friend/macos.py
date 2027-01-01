@@ -27,6 +27,7 @@ NAME, IDENTITY = "slimm_app", "top.npcserver.slimm"
 KEPT = Path.home() / "Library/Containers" / IDENTITY / "Data"
 HOLDS = ("Library/Application Support", "Library/Caches", "Library/HTTPStorages", "Library/Preferences", "Library/Saved Application State", "Documents", "tmp")
 WIDE = 500  # The start picture is narrower than this, the app never is.
+NO_UPDATES = "SLIMM_NO_UPDATE_CHECK=1"  # The app would else fetch a newer one behind its start picture, and stay there.
 
 
 def forget():
@@ -58,7 +59,7 @@ class Driver(Common):
             self.do_stop(hard=True)  # Left over from a helper that was ended.
         if fresh:
             forget()
-        run("open", "-F", "-a", self.path, "--env", f"LAB_NUMBER={self.number}", "--stdout", self.log, "--stderr", self.log)
+        run("open", "-F", "-a", self.path, "--env", f"LAB_NUMBER={self.number}", "--env", NO_UPDATES, "--stdout", self.log, "--stderr", self.log)
         self._until(self._find, 60, "the app does not start")
         self.app = mac_api.app(self.pid)
         shown = self._settled()

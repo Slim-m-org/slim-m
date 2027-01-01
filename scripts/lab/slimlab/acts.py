@@ -170,8 +170,13 @@ def share_screen(friend, wanted=()):
 
 def stop_sharing(friend):
     to_call(friend)
-    friend.tap(name="Stop sharing", role="button")
-    friend.gone(name="Stop sharing")
+    # The stage changes height as the shared picture gets its shape, and the button goes with it.
+    friend.tap(name="Stop sharing", role="button", still=1.5)
+    try:
+        friend.gone(name="Stop sharing")
+    except FriendError:
+        friend.look("stop-sharing-stayed")
+        raise
 
 
 def watch(friend, sharer):
