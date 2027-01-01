@@ -231,7 +231,12 @@ class RepairingSemanticsUpdateBuilder implements ui.SemanticsUpdateBuilder {
   }) => _nodes[id] = (
     children: childrenInTraversalOrder,
     // A node with a traversal parent of its own is what an overlay draws.
-    place: (rect: rect, transform: transform, overlaid: traversalParent != -1),
+    place: (
+      rect: rect,
+      transform: transform,
+      overlaid: traversalParent != -1,
+      speaks: actions != 0 || '$label$value$hint$tooltip'.isNotEmpty,
+    ),
     send: (to, children, rect, transform) => to.updateNode(
       id: id,
       flags: flags,

@@ -9,8 +9,13 @@ import 'dart:ui' show Offset, Rect;
 
 import 'package:flutter/widgets.dart' show Matrix4, MatrixUtils;
 
-/// Where a node is, as the framework gave it.
-typedef SemanticsPlace = ({Rect rect, Float64List transform, bool overlaid});
+/// Where a node is, as the framework gave it, and whether it [speaks]: has words or actions.
+typedef SemanticsPlace = ({
+  Rect rect,
+  Float64List transform,
+  bool overlaid,
+  bool speaks,
+});
 
 /// The macOS and Windows engine cuts every node off at the box of each node above it,
 /// and an overlay hangs under its anchor. So those boxes are widened to hold it.
@@ -40,23 +45,31 @@ class OverlayRoom {
     ).shift(placeOf(parents[id]!).rect.topLeft);
 
     // The overlay's own node is often as large as the window, so room is made for what it holds.
-    Rect held(int id) {
-      final own = placeOf(id).rect;
+    Rect? held(int id) {
+      final place = placeOf(id);
       final below = children[id] ?? const <int>[];
+      // A hover toolbar stays attached, empty and as large as the pane, once it has been shown.
+      if (below.isEmpty) return place.speaks ? place.rect : null;
       Rect? all;
       for (final child in below) {
-        final rect = placeOf(child).rect;
-        final isWrapper =
-            rect.size == own.size && (children[child]?.isNotEmpty ?? false);
-        final box = up(child, isWrapper ? held(child) : rect);
+        final it = placeOf(child);
+        final isGroup = children[child]?.isNotEmpty ?? false;
+        // A named group, or one smaller than the overlay, is kept whole.
+        final own = isGroup && (it.speaks || it.rect.size != place.rect.size)
+            ? it.rect
+            : held(child);
+        if (own == null) continue;
+        final box = up(child, own);
         all = all?.expandToInclude(box) ?? box;
       }
-      return all ?? own;
+      return all;
     }
 
     final wider = <int, Rect>{};
     for (final id in _overlaid) {
-      var box = held(id);
+      final first = held(id);
+      if (first == null) continue;
+      var box = first;
       for (var at = id; parents[at] != _root && parents[at] != null;) {
         box = up(at, box);
         at = parents[at]!;
