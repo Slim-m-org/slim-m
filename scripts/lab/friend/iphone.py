@@ -21,6 +21,7 @@ from PIL import Image
 
 from driver import Common, NotSeen, run, tidy, waiting
 from mac_sound import BUFFER
+from played import Played
 
 APP = "top.npcserver.slimm"
 HOME = "com.apple.springboard"
@@ -124,6 +125,7 @@ class Driver(Common):
         self.files = Path(os.environ.get("FILES", "."))
         self.finger = Finger()
         self.answered, self.looked, self.tapped, self.tapes, self.begin = [], 0.0, None, {}, time.monotonic()
+        self.played, self.stopped = None, 0.0
 
     def simctl(self, what, *words, **more):
         return simctl(what, self.device, *words, **more)
@@ -377,6 +379,7 @@ class Driver(Common):
         self.do_record_stop()
         self.folder = Path(folder)
         self.folder.mkdir(parents=True, exist_ok=True)
+        self.played = self.played or Played(self.files / "app.err")
         self.tapes = {"ears": Tape(EARS, self.folder / "ears.s16"), "mouth": Tape(MOUTH, self.folder / "mouth.s16")}
 
     def do_record_stop(self):
@@ -385,8 +388,12 @@ class Driver(Common):
         missing = {name: tape.stop() for name, tape in self.tapes.items()}
         starts = {name: tape.start for name, tape in self.tapes.items()}
         (self.folder / "sound.json").write_text(json.dumps({"rate": RATE, "starts": starts, "missing_s": missing}))
-        self.tapes = {}
+        self.tapes, self.stopped = {}, time.time()
         return starts
+
+    def do_handed(self):
+        """The call's sound leaves the app through the phone's voice unit, which the simulator may not bring to EARS."""
+        return self.played.since(self.stopped) if self.played else None
 
     def close(self):
         """A friend that ends in the middle of a call leaves no recording behind."""
