@@ -68,7 +68,7 @@ desk() {
 }
 
 before() {
-  local to=$1 version=0.173.0 sum=f258360ef3ac8d1c0620cf1f336d697662e8006f764a4e91955a1b30760ac24f
+  local to=$1 version=0.177.0 sum=f37f16b8bc3a7334c0dbf791935ce0e89c6a8749264e01cd1d3f2f005762a44f
   local zip="$RUNNER_TEMP/before.zip"
   curl -fsSL --retry 3 -o "$zip" "https://github.com/Slim-m-org/slim-m/releases/download/client-v$version/slim-m-client-$version-macos.zip"
   echo "$sum  $zip" | shasum -a 256 -c -
