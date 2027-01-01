@@ -16,6 +16,7 @@ from PIL import Image
 import eyes
 import mac_api
 import mac_fill
+import mac_first
 import mac_tree
 from driver import Common, NotSeen, run
 from mac_input import Hand, combination
@@ -47,7 +48,7 @@ class Driver(Common):
         super().__init__()
         self.hand, self.sound, self.questions = Hand(mac_api), Sound(), Questions(mac_api, self)
         self.folder = Path(tempfile.mkdtemp(prefix="lab-mac-"))
-        self.pid = self.app = self.pattern = None
+        self.pid = self.app = self.pattern = self.native = None
         self.log, self.since, self.asked_at = self.folder / "app.log", time.time(), 0
         self.size = mac_api.enlarge(1280, 800)
 
@@ -134,6 +135,7 @@ class Driver(Common):
     def close(self):
         self.sound.stop()
         self.do_stop()
+        mac_first.end_native(self)
         if self.pattern:
             self.pattern.terminate()
         shutil.rmtree(self.folder, ignore_errors=True)
@@ -247,6 +249,25 @@ class Driver(Common):
         self.hand.click(x, y, button == 3, hold)
         return {} if over and over["pid"] == self.pid else {"under": over and over["owner"]}
 
+    # The first click into a window that is not the active one.
+    def do_stage(self, active, native=False):
+        return mac_first.stage(self, active, native)
+
+    def do_once(self, x, y, move, hold):
+        self.hand.click(x, y, hold=hold, move=move)
+
+    def do_native(self, kind):
+        return mac_first.open_native(self, kind)
+
+    def do_native_heard(self):
+        return mac_first.heard(self)
+
+    def do_native_end(self):
+        mac_first.end_native(self)
+
+    def do_other_window(self):
+        mac_first.other_window(self)
+
     def do_hover(self, **what):
         item = self.locate(**what)
         mac_api.pointer("move", item["x"] + item["w"] / 2, item["y"] + item["h"] / 2)
@@ -311,9 +332,7 @@ class Driver(Common):
     def do_show_pattern(self):
         """A window of another program with the lab's clock pattern, below the app, for sharing the screen."""
         if not self.pattern or self.pattern.poll() is not None:
-            here = Path(__file__).with_name("mac_window.py")
-            self.pattern = subprocess.Popen([sys.executable, here, str(self.number), "20", str(self.size[1] - 120)])
-            self._until(lambda: any(w["title"] == "Lab pattern" or w["pid"] == self.pattern.pid for w in mac_api.windows()), 15, "no pattern window")
+            mac_first.other_window(self)
             self.do_foreground()
 
     # Sound.

@@ -18,6 +18,7 @@ gh workflow run client-macos-ci.yml --ref lab/apple-mac -f rounds=1 -f steps=1-1
 gh workflow run client-macos-ci.yml --ref lab/apple-mac -f rounds=3 -f steps=1-6 -f built_run=<an earlier run>
 gh workflow run client-macos-ci.yml --ref lab/apple-mac -f only=keys -f built_run=<an earlier run>
 gh workflow run client-macos-ci.yml --ref lab/apple-mac -f only=paste -f rounds=30 -f built_run=<an earlier run>
+gh workflow run client-macos-ci.yml --ref lab/apple-mac -f only=first-click -f rounds=5 -f built_run=<an earlier run>
 ```
 
 On any PC with Chrome, `espeak-ng` and the server's programs, two browsers play the same story, which tries the lab itself:
@@ -34,6 +35,9 @@ When a field takes no cursor, the browser friend's folder gets `focus-..-no-curs
 `focus-..-worked.json` is the same from a time that went well after a picture.
 `only=paste` does just that part, `rounds` times, each on a freshly loaded page and taking turns to paste a picture, pick one from a file or add none; its table and `results.json` tell which kind failed.
 A try takes at least 20 s because of the server's limit on uploads, so up to 60 tries fit into the step's time.
+`only=first-click` clicks once while another window is the active one, and the same with the window under test active as the control.
+It does so in three small native windows (one whose view accepts the first mouse, one whose view refuses it, one that accepts it under a plain view), on three buttons of the app, and on "Stop sharing" with the shared window in front.
+Read the table, then `results.json`: "only on a second" means that the first click was swallowed, "not set up" that the window could not be made inactive.
 
 `OUT/private` holds the database and what is on its way, and is never uploaded.
 
@@ -45,6 +49,7 @@ A try takes at least 20 s because of the server's limit on uploads, so up to 60 
 | `mac_keys.py` | the same key and menu sequences in TextEdit, a bare Flutter field and our app, as one table |
 | `mac_signup.py` | typing on our sign-up page and in bare Flutter forms, screen reader on and off (`only=signup`) |
 | `mac_paste.py` | the browser's message box after a picture, many times over (`only=paste`) |
+| `mac_first_click.py` | one click into a window that is not the active one: native windows, the app's buttons, "Stop sharing" (`only=first-click`) |
 | `mac_probe.py` | what the helper can see and do on this Mac, tried before the story |
 | `slimlab/native.py` | the Space: server, LiveKit and web app as plain programs, on 127.0.0.1 only |
 | `slimlab/relay.py` | one friend's own way to the Space, which can be cut, slowed and made lossy |

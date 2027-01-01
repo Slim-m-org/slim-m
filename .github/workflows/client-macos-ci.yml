@@ -18,7 +18,7 @@ on:
         required: false
         default: '1'
       only:
-        description: keys plays just the key and menu sequences, signup just the sign-up fields, both with the app of built_run; paste tries the browser's message box after a picture, rounds times, with no Mac app.
+        description: keys plays just the key and menu sequences, signup just the sign-up fields, both with the app of built_run; paste tries the browser's message box after a picture, rounds times, with no Mac app; first-click clicks once into the Mac app while another window is the active one, rounds times each kind (at least 5).
         required: false
         default: ''
       built_run:
@@ -167,7 +167,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet -r scripts/lab/requirements.txt
       - name: sound without a loudspeaker
-        if: inputs.only == ''
+        if: inputs.only == '' || inputs.only == 'first-click'
         continue-on-error: true
         timeout-minutes: 8
         run: scripts/lab/friend/mac_setup.sh sound
@@ -220,6 +220,14 @@ jobs:
           for part in web servers; do tar -xf "$RUNNER_TEMP/parts/$part.tar" -C "$RUNNER_TEMP/built"; done
           "$RUNNER_TEMP/venv/bin/python" -u scripts/lab/mac_paste.py "$RUNNER_TEMP/built" "$RUNNER_TEMP/out/paste" \
             --tries "$ROUNDS" --seed "$SEED"
+      - name: one click into a window that is not the active one
+        if: inputs.only == 'first-click'
+        timeout-minutes: 35
+        env:
+          ROUNDS: ${{ inputs.rounds }}
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -u scripts/lab/mac_first_click.py "$RUNNER_TEMP/built" "$RUNNER_TEMP/out/first-click" \
+            --tries "$ROUNDS"
       - name: the story
         if: inputs.only == ''
         timeout-minutes: 28
@@ -244,5 +252,6 @@ jobs:
             ${{ runner.temp }}/out
             !${{ runner.temp }}/out/story/private
             !${{ runner.temp }}/out/paste/private
+            !${{ runner.temp }}/out/first-click/private
             !${{ runner.temp }}/out/private-signup
           retention-days: 7

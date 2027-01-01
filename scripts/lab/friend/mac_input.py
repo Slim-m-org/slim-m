@@ -32,9 +32,10 @@ class Hand:
     def __init__(self, api):
         self.api = api
 
-    def click(self, x, y, right=False, hold=0.05):
-        self.api.pointer("move", x, y)
-        time.sleep(0.05)
+    def click(self, x, y, right=False, hold=0.05, move=True):
+        if move:
+            self.api.pointer("move", x, y)
+            time.sleep(0.05)
         self.api.pointer("down", x, y, right)
         time.sleep(hold)
         self.api.pointer("up", x, y, right)
