@@ -81,7 +81,7 @@ def update(story, recorder, space, built, env):
     put(built / "before/slim-m.app")
     host, old = story.friends[-1], Friend("eve", "macos", recorder, space.way(), 3, {**env, "LAB_APP": str(place)})
     try:
-        acts.to_channels(host)
+        acts.open_channel(host)  # Step 8 leaves the friend on the call's screen, where no message shows.
         with short_computer_name() as renamed:
             try:
                 acts.join(old, space.link(acts.invite(host), old.way), "lab-pass-eve-1")
