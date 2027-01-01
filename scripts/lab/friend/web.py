@@ -137,6 +137,16 @@ class Driver(Common):
     def do_clipboard(self):
         return self.page.evaluate("navigator.clipboard.readText()")
 
+    def do_over(self, **what):
+        """What a pointer meets in the middle of a field instead of the field itself, or nothing."""
+        item = self.settled(0.25, **what)
+        return self.page.evaluate("""([x, y]) => {
+            const top = document.elementFromPoint(x, y);
+            if (!top || top.tagName === 'TEXTAREA' || top.tagName === 'INPUT') return '';
+            const box = top.getBoundingClientRect();
+            return `${top.tagName.toLowerCase()} ${Math.round(box.width)}x${Math.round(box.height)}`;
+        }""", [item["x"] + item["w"] / 2, item["y"] + item["h"] / 2])
+
     def do_focus_log(self, why):
         """Where the focus went on this page so far, into this friend's folder of the run."""
         told = self.page.evaluate("window.labFocus ? labFocus.dump() : null")

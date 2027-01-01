@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+import random
 import sys
 import unittest
 from pathlib import Path
@@ -53,11 +54,45 @@ class Focus(unittest.TestCase):
             self.assertNotIn(never, script)
 
 
+class Menu(unittest.TestCase):
+    def acts_of(self, kind):
+        done = []
+
+        class Friend:
+            def __init__(self, name):
+                self.name, self.phone = name, False
+                self.recorder = type("R", (), {"private": Path("/tmp")})
+
+            def __getattr__(self, what):
+                return lambda *a, **args: done.append(f"{self.name} {what}") or {}
+
+        stand_in = lambda name: lambda *args, **more: done.append(name) or {}
+        kept = {name: getattr(mac_paste.acts, name) for name in ("write", "react", "send_picture", "send")}
+        fresh, mac_paste.fresh_page = mac_paste.fresh_page, lambda friend: None
+        for name in kept:
+            setattr(mac_paste.acts, name, stand_in(name))
+        try:
+            mac_paste.attempt(kind, Friend("cas"), Friend("dee"), random.Random(1), {})
+        finally:
+            mac_paste.fresh_page = fresh
+            for name, act in kept.items():
+                setattr(mac_paste.acts, name, act)
+        return done
+
+    def test_a_menu_kind_reacts_and_writes_before_the_picture_comes(self):
+        done = self.acts_of("menu-paste")
+        self.assertEqual([d for d in done if d in ("write", "react", "send_picture")], ["write", "react", "write", "send_picture"])
+        self.assertIn("dee paste_file", done)
+
+    def test_a_plain_kind_opens_no_menu(self):
+        self.assertNotIn("react", self.acts_of("paste"))
+
+
 class Table(unittest.TestCase):
     def test_each_kind_has_its_own_count(self):
         results = [{"kind": "paste", "outcome": "no cursor"}, {"kind": "file", "outcome": "worked", "taps": 2}, {"kind": "none", "outcome": "other"}]
-        rows = mac_paste.table(results).split("\n")[2:5]
-        self.assertEqual(rows, ["| paste | 1 | 0 | 0 | 1 | 0 |", "| file | 1 | 1 | 1 | 0 | 0 |", "| none | 1 | 0 | 0 | 0 | 1 |"])
+        rows = mac_paste.table(results + [{"kind": "menu-paste", "outcome": "no picture", "covered": "flt-semantics 795x800"}]).split("\n")[2:6]
+        self.assertEqual(rows, ["| paste | 1 | 0 | 0 | 0 | 1 | 0 | 0 |", "| file | 1 | 0 | 1 | 1 | 0 | 0 | 0 |", "| none | 1 | 0 | 0 | 0 | 0 | 0 | 1 |", "| menu-paste | 1 | 1 | 0 | 0 | 0 | 1 | 0 |"])
 
     def test_the_sender_is_counted_apart(self):
         self.assertEqual(mac_paste.outcome("cas: fill: NotSeen: no cursor in x"), "sender: no cursor")

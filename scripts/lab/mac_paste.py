@@ -4,6 +4,7 @@
 
     mac_paste.py BUILT OUT [--tries 20] [--seed 1]
 The typing one starts each try on a freshly loaded page: the other one sends a picture, then this one pastes a picture, picks one from a file or adds none, and types.
+A "menu" kind first does on that page what the story's person did before the box went dead: reacts to a message from its menu, then writes a line.
 """
 import argparse
 import json
@@ -19,12 +20,14 @@ from slimlab.friend import Friend, FriendError
 from slimlab.native import Space
 from slimlab.recorder import Recorder
 
-KINDS = ("paste", "file", "none")
+KINDS = ("paste", "file", "none", "menu-paste", "menu-file", "menu-none")
 EVERY = 20  # The server lets one account upload ten files at once and then one in 20 s.
 
 
 def outcome(error):
     """The sender always pastes, so its own missing cursor says nothing about the kind of the try."""
+    if "'Remove attachment' not seen" in error and error.startswith("dee:"):
+        return "no picture"  # The paste went nowhere, which is how a box without the focus shows before anything is typed.
     if "no cursor in" not in error:
         return "other"
     return "sender: no cursor" if error.startswith("cas:") else "no cursor"
@@ -45,21 +48,36 @@ def fresh_page(friend):
     friend.find(name="Message #general", role="field", timeout=30)
 
 
-def attempt(kind, cas, dee, pick):
+def use_menu(cas, dee, pick):
+    text = f"react {pick.randrange(10**6)}"
+    acts.write(cas, "general", text)
+    dee.find(name=text, timeout=30)
+    acts.react(dee, text, pick.choice(acts.REACTIONS))
+    after = f"after {pick.randrange(10**6)}"
+    acts.write(dee, "general", after)
+    cas.find(name=after, timeout=30)
+
+
+def attempt(kind, cas, dee, pick, seen):
+    """`seen` gets what lay over the box just before it was tapped."""
     """The part of step 5 in which the failing person is: a picture arrives, then the message box is used."""
     fresh_page(dee)
+    menu, _, added = kind.rpartition("-")
+    if menu:
+        use_menu(cas, dee, pick)
     code, caption = pick.randrange(1, 16384), f"seen {pick.randrange(10**6)}"
     acts.send_picture(cas, "general", code, caption)
     dee.find(name=caption, timeout=30)
     path = str(dee.recorder.private / f"picture-{code + 1}.png")
     dee.ask("draw", path=path, code=code + 1)
+    seen["covered"] = dee.ask("over", name="Message #general", role="field")
     dee.tap(name="Message #general", role="field")
     time.sleep(0.4)
-    if kind == "paste":
+    if added == "paste":
         dee.paste_file(path=path)
-    elif kind == "file":
+    elif added == "file":
         dee.attach_file(path=path, name="Attach a file", role="button")
-    if kind != "none":
+    if added != "none":
         dee.find(name="Remove attachment", timeout=15)
     reply = f"back {pick.randrange(10**6)}"
     spot = dee.fill(name="Message #general", role="field", text=reply)
@@ -69,11 +87,12 @@ def attempt(kind, cas, dee, pick):
 
 
 def table(results):
-    lines = ["| added before typing | tries | worked | needed a second tap | no cursor | failed otherwise |", "| --- | --- | --- | --- | --- | --- |"]
+    lines = ["| before typing | tries | box covered | worked | needed a second tap | no cursor | no picture | failed otherwise |", "| --- | --- | --- | --- | --- | --- | --- | --- |"]
     for kind in KINDS:
         of = [r for r in results if r["kind"] == kind]
-        counts = [sum(r["outcome"] == o for r in of) for o in ("worked", "no cursor", "other")]
-        lines.append(f"| {kind} | {len(of)} | {counts[0]} | {sum(r.get('taps') == 2 for r in of)} | {counts[1]} | {counts[2]} |")
+        counts = [sum(r["outcome"] == o for r in of) for o in ("worked", "no cursor", "no picture", "other")]
+        covered, again = sum(bool(r.get("covered")) for r in of), sum(r.get("taps") == 2 for r in of)
+        lines.append(f"| {kind} | {len(of)} | {covered} | {counts[0]} | {again} | {counts[1]} | {counts[2]} | {counts[3]} |")
     senders = sum(r["outcome"] == "sender: no cursor" for r in results)
     return "\n".join([*lines, "", f"The sender, which always pastes, got no cursor {senders} times."])
 
@@ -90,12 +109,14 @@ def play(given, recorder, results):
                 kind = KINDS[(number - 1) % len(KINDS)]
                 result, begun = {"try": number, "kind": kind}, time.monotonic()
                 try:
-                    result.update(outcome="worked", taps=attempt(kind, cas, dee, pick))
+                    result.update(taps=attempt(kind, cas, dee, pick, result), outcome="worked")
                     if kind not in kept:
                         kept.add(kind)
                         dee.ask("focus_log", why=f"worked-{kind}")
                 except FriendError as error:
                     result.update(outcome=outcome(str(error)), told=str(error)[:400])
+                    if result["outcome"] == "no picture":
+                        dee.ask("focus_log", why="no-picture")
                     for friend in (cas, dee):
                         try:
                             friend.look(f"{number:02d}-{kind}")
