@@ -182,6 +182,9 @@ class Driver(Common):
     def do_say(self, path):
         return self.page.evaluate("wave => labMedia.say(wave)", base64.b64encode(Path(path).read_bytes()).decode())
 
+    def do_stats(self):
+        return self.page.evaluate("labMedia.stats()")
+
     def do_record(self, folder):
         self.folder = Path(folder)
         self.folder.mkdir(parents=True, exist_ok=True)

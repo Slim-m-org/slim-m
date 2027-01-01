@@ -3,6 +3,11 @@
 (() => {
   const media = navigator.mediaDevices;
   if (!media || window.labMedia) return;
+  // The app keeps its peer connections to itself, so each one is noted as it is made, to ask it for its numbers.
+  const peers = [], Peer = window.RTCPeerConnection;
+  window.RTCPeerConnection = class extends Peer { constructor(...given) { super(...given); peers.push(this); } };
+  const HEARD = ['jitterBufferDelay', 'jitterBufferTargetDelay', 'jitterBufferMinimumDelay', 'jitterBufferEmittedCount', 'removedSamplesForAcceleration', 'insertedSamplesForDeceleration',
+    'concealedSamples', 'totalSamplesReceived', 'packetsReceived', 'packetsLost', 'packetsDiscarded', 'retransmittedPacketsReceived', 'fecPacketsReceived', 'nackCount'];
   const list = media.enumerateDevices.bind(media);
   const hue = Math.floor(Math.random() * 360);
 
@@ -132,6 +137,19 @@
   };
 
   window.labMedia = {
+    /** What every open connection says of incoming sound, and which way it goes. */
+    async stats() {
+      const told = [];
+      for (const [peer, one] of peers.entries()) {
+        if (one.connectionState === 'closed') continue;
+        const all = [...(await one.getStats()).values()], by = new Map(all.map(s => [s.id, s]));
+        const pair = by.get(all.find(s => s.type === 'transport')?.selectedCandidatePairId);
+        for (const s of all.filter(s => s.type === 'inbound-rtp' && s.kind === 'audio')) {
+          told.push({peer, ssrc: s.ssrc, codec: by.get(s.codecId)?.mimeType, over: by.get(pair?.localCandidateId)?.protocol, ...Object.fromEntries(HEARD.map(k => [k, s[k]]))});
+        }
+      }
+      return told;
+    },
     async say(wave) {
       const {context, wire} = theMouth();
       const player = context.createBufferSource();

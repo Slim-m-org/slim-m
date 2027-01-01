@@ -8,6 +8,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from slimlab import window_checks  # noqa: E402
 from slimlab.friend import FriendError  # noqa: E402
+from slimlab.story import untried_first  # noqa: E402
 
 SPLASH_THEN_FULL = [[0.0, []], [0.9, [[360.0, 260.0]]], [2.3, [[1280.0, 720.0]]]]
 
@@ -76,6 +77,14 @@ class Windows(unittest.TestCase):
                                  ({"red_quits": True}, titles[2]), ({"stays_hidden": True}, titles[2]), ({"choice_ignored": True}, titles[3]), ({"no_quit": True}, titles[4])):
             with self.subTest(faults=faults):
                 self.assertEqual([expected], self.failed(**faults))
+
+
+class Order(unittest.TestCase):
+    def test_what_no_earlier_round_reached_goes_first(self):
+        plan = [(9, "cut"), (11, "away"), (12, "looks"), (7, "camera")]
+        earlier = [[{"number": 9}, {"number": 11}]]
+        self.assertEqual([number for number, _ in untried_first(plan, earlier)], [12, 7, 9, 11])
+        self.assertEqual(untried_first(plan, []), plan)
 
 
 if __name__ == "__main__":

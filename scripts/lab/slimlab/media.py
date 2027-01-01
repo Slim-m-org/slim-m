@@ -3,6 +3,7 @@
 import json
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 from .friend import HELPERS
 
@@ -10,10 +11,19 @@ sys.path.insert(0, str(HELPERS))
 
 
 def sentence(recorder, seed, kind):
-    """A sentence of one's own, from a seed, as a file. Made before anything is recorded: on a busy Mac this alone can take most of a minute."""
-    path = recorder.private / f"say-{seed}.wav"
-    subprocess.run([sys.executable, str(HELPERS / "voices.py"), str(path), str(seed), str(kind)], check=True, timeout=90)
+    """A sentence of one's own, from a seed, as a file. Made once for a whole run: on a busy Mac one alone can take a quarter of a minute."""
+    path = recorder.private.parent / f"say-{seed}-{kind}.wav"
+    if not path.is_file():
+        made = path.with_name(f"part-{path.name}")
+        subprocess.run([sys.executable, str(HELPERS / "voices.py"), str(made), str(seed), str(kind)], check=True, timeout=90)
+        made.replace(path)
     return path
+
+
+def sentences(recorder, count):
+    """`count` sentences, two speakers in turns, made side by side before anything is recorded. Each part of a run says the same ones."""
+    with ThreadPoolExecutor(4) as pool:
+        return list(pool.map(lambda n: sentence(recorder, n, n % 2), range(count)))
 
 
 def speak(friend, path):
@@ -67,6 +77,8 @@ def clip_heard(folder):
 
 BREAKS = ("after-the-cut", "bad-", "away", "locked")  # Parts said right after a break, where a call may speed up to catch up.
 FASTEST_PCT, DELAY_MS = 15, 800
+# Two browsers are back to their usual delay within 11 s of the network's return (delay_after_cut.py) and a phone took 9 s to join again; the rest is margin.
+SETTLE_S = 30
 
 
 def verdict(sentence, cut, broke=False):
@@ -99,14 +111,33 @@ def caught_up(sentences):
     return told
 
 
-def delay_after_break(sentences):
-    """Whether the delay went down again, and the words for it; one sentence cannot show that."""
-    delays = [s["delay_ms"] for s in sentences if s.get("heard")]
-    if len(sentences) < 2 or not delays:
-        return True, "; too few sentences to tell whether the delay goes down"
-    if delays[-1] < DELAY_MS:
+def delay_after_break(sentences, back=None):
+    """Whether the delay went down again, and the words for it. With `back`, when the network returned, every sentence from SETTLE_S on has to be in time.
+    Without it the break had no such moment, so the last of at least two sentences has to be."""
+    heard = [s for s in sentences if s.get("heard")]
+    if back is None:
+        if len(sentences) < 2 or not heard:
+            return True, "; too few sentences to tell whether the delay goes down"
+        judged, since = heard[-1:], "the last sentence came"
+    else:
+        judged = [s for s in heard if s["t"] - back >= SETTLE_S]
+        if not judged:
+            return True, f"; no sentence was said {SETTLE_S} s after the network was back, so the delay was not judged"
+        since = f"{SETTLE_S} s and more after the network was back a sentence came"
+    if (worst := max(s["delay_ms"] for s in judged)) < DELAY_MS:
         return True, ""
-    return False, f"; the delay did not go down: the last sentence came after {delays[-1]} ms, {DELAY_MS} allowed"
+    return False, f"; the delay did not go down: {since} after {worst} ms, {DELAY_MS} allowed"
+
+
+def held(before, after):
+    """How long a listener's jitter buffer held the sound between two readings of its numbers, in ms; None without incoming sound."""
+    then = {(s["peer"], s["ssrc"]): s for s in before or []}
+    times = []
+    for now in after or []:
+        was = then.get((now["peer"], now["ssrc"]), {})
+        if (count := now["jitterBufferEmittedCount"] - was.get("jitterBufferEmittedCount", 0)) > 0:
+            times.append(round((now["jitterBufferDelay"] - was.get("jitterBufferDelay", 0)) / count * 1000))
+    return max(times, default=None)
 
 
 UNSAID = "nothing that was said is on the speaker's own recording, so nothing was measured"
@@ -122,8 +153,9 @@ def unrecorded(sentences, handed):
             sentence["verdict"], sentence["handed_level"] = "unrecorded", level
 
 
-def report(recorder, names, part, cut=None, handed=None):
+def report(recorder, names, part, cut=None, handed=None, back=None):
     """After recording stopped: what each heard of the other in this `part` of the run. `ok` when every sentence was recognised.
+    `back`: when the network returned, for a part said after a cut.
     `handed` asks a listener what its app gave the loudspeaker, for a device whose recording cannot hold a call's sound; None where it can."""
     import voices
     table = voices.table(recorder.folder, names, part)
@@ -143,7 +175,7 @@ def report(recorder, names, part, cut=None, handed=None):
                            f" handed incoming sound to its loudspeaker (peak {max(levels)} of 32767)")
         told[pair] += caught_up(sentences)
         if broke and sentences:
-            down, words = delay_after_break(sentences)
+            down, words = delay_after_break(sentences, back)
             good, told[pair] = good and down, told[pair] + words
         if not sentences:
             told[pair] = UNSAID

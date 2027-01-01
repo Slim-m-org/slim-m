@@ -35,6 +35,7 @@ python3 -m unittest discover -s scripts/lab/tests
 | Place | What it does |
 | --- | --- |
 | `mac_story.py` | the Mac's rounds, step by step, and the table at the end |
+| `delay_after_cut.py` | two browser friends, the network gone for a while: how late each sentence comes before and for 90 s after, and the receivers' numbers |
 | `mac_probe.py` | what the helper can see and do on this Mac, tried before the story |
 | `slimlab/native.py` | the Space: server, LiveKit and web app as plain programs, on 127.0.0.1 only |
 | `slimlab/relay.py` | one friend's own way to the Space, which can be cut, slowed and made lossy |

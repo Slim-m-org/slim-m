@@ -84,21 +84,27 @@ class Steps:
         return json.loads(told) if told else None
 
     # Calls.
-    def talk(self, part, count=2, cut=None):
+    def talk(self, part, count=2, cut=None, back=None):
         """Both speak in turns; what the one said is looked for in what the other heard."""
-        sentences = [media.sentence(self.story.recorder, self.seed(), n % 2) for n in range(count * 2)]
+        sentences = media.sentences(self.story.recorder, count * 2)
         for name in (part, f"{part}-again"):
             for friend in self.both:
                 friend.ask("record", folder=str(friend.files / "sound" / name))
+            # What a browser's buffer held while it listened says on which side a delay sits.
+            web = [f for f in self.both if getattr(f, "platform", None) == "web"]
+            before = {f.name: f.ask("stats", quiet=True) for f in web}
             time.sleep(1.5)
             for n, sentence in enumerate(sentences):
                 media.speak(self.both[n % 2], sentence)
                 time.sleep(6)
             time.sleep(1.5)
+            buffered = {f.name: media.held(before[f.name], f.ask("stats", quiet=True)) for f in web}
             for friend in self.both:
                 friend.ask("record_stop")
             ask = {f.name: f for f in self.both}
-            told = media.report(self.story.recorder, list(ask), name, cut, handed=lambda name: ask[name].ask("handed"))
+            told = media.report(self.story.recorder, list(ask), name, cut, handed=lambda name: ask[name].ask("handed"), back=back)
+            if any(buffered.values()):
+                told["a browser's buffer held ms"] = buffered
             if media.UNSAID not in told.values():
                 break
         return told if name == part else {**told, "said twice": "the first time a speaker's own recording held nothing"}
@@ -214,7 +220,9 @@ class Steps:
         acts.write(self.app, "general", own)
         self.web.find(name=own, timeout=max(20, self.arrive_s))
         in_call = [self.app_in_call(), acts.in_call(self.web)]
-        heard = self.talk("after-the-cut", 2)
+        # Each one's last sentence begins some 14 s into the talk, and has to fall where the delay is judged.
+        time.sleep(max(0, back + media.SETTLE_S - 12 - time.time()))
+        heard = self.talk("after-the-cut", 2, back=back)
         return {"ok": heard.pop("ok") and all(in_call), "how": how, "app said": during, "caught up after s": caught_up, "still in the call": in_call, **heard}
 
     def bad_line(self):

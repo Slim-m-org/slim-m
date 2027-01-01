@@ -64,6 +64,12 @@ class Story:
         self.ends = []
 
 
+def untried_first(plan, earlier):
+    """A round's (number, act) pairs, with what no earlier round had time for ahead of the rest, for the time may end again."""
+    tried = {step["number"] for steps in earlier for step in steps}
+    return sorted(plan, key=lambda entry: entry[0] in tried)
+
+
 def summary(rounds, not_here, platform):
     """The table with one line for each step: in how many rounds it worked, or why it does not apply. Also for GitHub's own summary page."""
     lines = [f"| | step on {platform} | worked | what was told last |", "| --- | --- | --- | --- |"]

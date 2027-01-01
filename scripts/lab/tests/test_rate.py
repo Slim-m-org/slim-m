@@ -81,6 +81,24 @@ class Rate(unittest.TestCase):
         self.assertFalse(media.delay_after_break(late(1900, 900))[0])
         self.assertIn("too few", media.delay_after_break(late(1900))[1])
 
+    def test_after_a_cut_only_what_was_said_once_settled_is_judged(self):
+        said = lambda *pairs: [{"heard": True, "t": 1000 + at, "delay_ms": ms} for at, ms in pairs]
+        late = media.SETTLE_S
+        self.assertEqual(media.delay_after_break(said((5, 1900), (late, 400)), back=1000), (True, ""))
+        # A late last sentence does not excuse one before it that was late after the time was up.
+        down, words = media.delay_after_break(said((late + 1, 900), (late + 7, 400)), back=1000)
+        self.assertFalse(down)
+        self.assertIn("900 ms", words)
+        down, words = media.delay_after_break(said((5, 1900), (late - 1, 1900)), back=1000)
+        self.assertTrue(down)
+        self.assertIn("not judged", words)
+
+    def test_what_the_buffer_held_is_read_from_two_readings(self):
+        reading = lambda ssrc, delay, count: {"peer": 0, "ssrc": ssrc, "jitterBufferDelay": delay, "jitterBufferEmittedCount": count}
+        self.assertEqual(media.held([reading(1, 10.0, 1000)], [reading(1, 50.0, 2000)]), 40)
+        self.assertEqual(media.held([reading(1, 10.0, 1000)], [reading(2, 4.0, 100)]), 40)
+        self.assertIsNone(media.held(None, []))
+
 
 if __name__ == "__main__":
     unittest.main()

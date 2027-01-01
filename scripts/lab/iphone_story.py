@@ -26,7 +26,7 @@ from slimlab.friend import HELPERS, Friend, FriendError
 from slimlab.native import Space
 from slimlab.recorder import Recorder
 from slimlab.steps import Steps
-from slimlab.story import TABLE, Story, summary
+from slimlab.story import TABLE, Story, summary, untried_first
 
 ORDER = (1, 2, 3, 4, 5, 6, 9, 11, 12, 13, 14, 7, 10, 8)  # The most telling first, for the hour may end.
 NOT_HERE = {}  # Step and reason, once a run has shown that the simulator cannot do it.
@@ -414,9 +414,10 @@ def play(number, given):
         keep(given)
         if not came:
             return
-        plan = [(3, steps.messages), (4, steps.reaction), (5, steps.picture), (6, steps.call), (9, lambda: steps.cut(("link", "silent")[number % 2])), (11, steps.away),
-                (11, steps.locked), (0, lambda: steps.clips("lab-pass-dee-1")), (12, steps.looks), (13, steps.reader), (14, steps.cost), (7, steps.camera), (10, steps.bad_line), (8, steps.screen)]
-        for step, act in plan:
+        first = [(3, steps.messages), (4, steps.reaction), (5, steps.picture), (6, steps.call)]
+        rest = [(9, lambda: steps.cut(("link", "silent")[number % 2])), (11, steps.away), (11, steps.locked), (0, lambda: steps.clips("lab-pass-dee-1")), (12, steps.looks),
+                (13, steps.reader), (14, steps.cost), (7, steps.camera), (10, steps.bad_line), (8, steps.screen)]
+        for step, act in first + untried_first(rest, given.told[:-1]):
             if (step or 6) in wanted and (0 < step <= 6 or time.time() < until):
                 if not story.steps[-1]["ok"]:
                     driver_lives(given)
