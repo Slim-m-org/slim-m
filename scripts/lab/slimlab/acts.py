@@ -29,7 +29,9 @@ def found_space(friend, password):
         friend.paste(name="chat.example", role="field", text=friend.way.url)
         friend.tap(name="Continue", role="button")
     _account(friend, password)
-    # Only the founder is asked what the Space is for.
+    # Only the founder is asked where the group is now, where the server can copy one, and then what the Space is for.
+    if friend.find_any(names=["Nowhere yet", "Friends."], timeout=30) == "Nowhere yet":
+        friend.tap(name="Nowhere yet", role="button")
     friend.tap(name="Friends.", role="button", timeout=30)
     friend.tap(name="Continue", role="button")
     friend.find(name="general", role="button", timeout=30)
@@ -51,7 +53,7 @@ def invite(friend):
 def join(friend, link, password):
     if friend.platform == "web":
         friend.ask("start", url=link)
-        friend.tap(name="Open in browser")
+        friend.tap(name="Open in web", role="link", exact=True)
         friend.ask("reader")
     else:
         open_app(friend)

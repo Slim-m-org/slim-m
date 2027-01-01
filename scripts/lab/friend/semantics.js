@@ -5,6 +5,7 @@ every => {
     for (const node of root.querySelectorAll('flt-semantics, input, textarea, a, button, h1')) {
       const box = node.getBoundingClientRect();
       if (box.width < 1 || box.height < 1 || box.right <= 0 || box.bottom <= 0 || box.left >= innerWidth || box.top >= innerHeight) continue;
+      if (getComputedStyle(node).visibility === 'hidden') continue;  // Nobody can tap what is not shown.
       const slider = node.type === 'range', field = !slider && node.matches('input, textarea');
       const own = [...node.childNodes].filter(n => n.nodeType === 3 || (n.nodeType === 1 && n.tagName === 'SPAN')).map(n => n.textContent).join(' ');
       const name = node.getAttribute('aria-label') || own;

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 """python3 -m unittest discover -s scripts/lab/tests"""
+import json
 import socket
 import sys
 import tempfile
@@ -126,6 +127,10 @@ class Relays(unittest.TestCase):
         refused.exception.close()
         self.assertEqual(self.get("/version"), b"come to 127.0.0.1:23100 or 127.0.0.1%3A23100")
         self.assertIn(b"Host: 127.0.0.1:23000", self.asked)
+
+    def test_the_web_app_says_which_build_it_is(self):
+        (Path(self.folder.name) / "version.json").write_text('{"version":"1.0"}\n')
+        self.assertEqual(json.loads(self.get("/app/version.json")), {"version": "1.0", "build": "lab"})
 
     def test_one_answer_can_be_given_instead(self):
         self.way.instead["/soundboard/x/audio"] = ("audio/ogg", b"OggS")

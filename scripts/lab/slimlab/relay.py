@@ -307,6 +307,8 @@ class Way:
         elif file.is_relative_to(self.web.resolve()) and file.is_file():
             kind = {".js": "text/javascript", ".wasm": "application/wasm"}.get(file.suffix) or mimetypes.guess_type(name)[0] or "application/octet-stream"
             status, body = "200 OK", file.read_bytes()
+            if name == "version.json" and b'"build"' not in body:  # Without it the server's pages offer no "Open in web".
+                body = body.rstrip()[:-1] + b',"build":"lab"}'
         else:
             status, kind, body = "404 Not Found", "text/plain", b"not here"
         await self._answer(writer, status, kind, body)
