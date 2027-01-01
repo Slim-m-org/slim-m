@@ -68,6 +68,16 @@ def by_label(fields, seen, name):
     return found
 
 
+def by_row(fields, seen, name):
+    """The message box, when neither the tree nor its pale words tell it: the one nameless field on the row of its own buttons."""
+    beside = next((i for i in seen if i["role"] == "button" and i["name"] == "Attach a file"), None)
+    if not beside or not name.startswith("Message #"):
+        return []
+    middle = beside["y"] + beside["h"] / 2
+    row = [f for f in fields if f["y"] - 12 <= middle <= f["y"] + f["h"] + 12]
+    return [{**row[0], "name": name, "by": "its row"}] if len(row) == 1 else []
+
+
 def by_hint(fields, lines, name):
     """Fields that the tree gives no name, found as a person finds them: by the words in them, or else by those right above."""
     want, found = _letters(name), []

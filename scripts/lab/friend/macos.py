@@ -209,7 +209,7 @@ class Driver(Common):
         fields = [i for i in seen if i["role"] == "field" and not i["name"]]
         if not fields:
             return []
-        return mac_tree.by_label(fields, seen, name) or mac_tree.by_hint(fields, self.words(), name) or self._read_alone(fields, name)
+        return mac_tree.by_label(fields, seen, name) or mac_tree.by_hint(fields, self.words(), name) or self._read_alone(fields, name) or mac_tree.by_row(fields, seen, name)
 
     def field_words(self, fields, scale=2):
         picture = self.picture()

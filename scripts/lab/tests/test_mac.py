@@ -93,6 +93,13 @@ class Tree(unittest.TestCase):
         self.assertEqual([200], [f["y"] for f in mac_tree.by_hint(fields, words, "Password")])
         self.assertEqual([], mac_tree.by_hint(fields, words, "Invite code"))
 
+    def test_the_message_box_is_told_by_the_buttons_on_its_row(self):
+        seen = self.walk(part("AXTextField", 100, 20, 300, 40), part("AXTextField", 100, 700, 300, 32), part("AXButton", 60, 704, 24, 24, Title="Attach a file"))
+        fields = [i for i in seen if i["role"] == "field"]
+        self.assertEqual([(700, "Message #general")], [(f["y"], f["name"]) for f in mac_tree.by_row(fields, seen, "Message #general")])
+        self.assertEqual([], mac_tree.by_row(fields, seen, "Username"))
+        self.assertEqual([], mac_tree.by_row(fields, fields, "Message #general"))
+
     def test_a_field_is_picked_by_the_label_that_the_tree_holds_above_it(self):
         # The account page as the tree of a run told it.
         fields = [{"role": "field", "name": "", "x": 544, "y": y, "w": 452, "h": 24} for y in (232, 376, 448)]
