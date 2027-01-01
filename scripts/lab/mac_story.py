@@ -63,7 +63,18 @@ def update(story, recorder, space, built, env):
     host, old = story.friends[-1], Friend("eve", "macos", recorder, space.way(), 3, {**env, "LAB_APP": str(place)})
     try:
         acts.to_channels(host)
-        acts.join(old, space.link(acts.invite(host), old.way), "lab-pass-eve-1")
+        try:
+            acts.join(old, space.link(acts.invite(host), old.way), "lab-pass-eve-1")
+        except FriendError as error:
+            if "ended by itself" not in str(error):
+                raise
+            # Once or every time, and whether a window of the system was answered just before: the log alone told neither.
+            try:
+                old.start(fresh=False)
+                second = "a second start stays"
+            except FriendError:
+                second = "a second start ends too"
+            raise FriendError(f"{error}; {second}; answered: {old.ask('around')['asked']}") from error
         had = old.ask("version")
         acts.open_channel(old)
         words = [f"{when} {random.Random(story.seed).randrange(10**6)}" for when in ("before", "after")]
