@@ -7,9 +7,21 @@ library;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-typedef _Send = void Function(ui.SemanticsUpdateBuilder to, Int32List children);
+import 'semantics_overlay_room.dart';
 
-typedef SemanticsNodeUpdate = ({Int32List children, _Send send});
+typedef _Send =
+    void Function(
+      ui.SemanticsUpdateBuilder to,
+      Int32List children,
+      ui.Rect rect,
+      Float64List transform,
+    );
+
+typedef SemanticsNodeUpdate = ({
+  Int32List children,
+  SemanticsPlace place,
+  _Send send,
+});
 
 const _root = 0;
 
@@ -29,9 +41,17 @@ class SemanticsTreeRepair {
   final _known = <int, SemanticsNodeUpdate>{};
   final _children = <int, List<int>>{};
   final _parents = <int, int>{};
+  final _room = OverlayRoom();
 
-  void send(int id, List<int> children, ui.SemanticsUpdateBuilder to) =>
-      _known[id]!.send(to, Int32List.fromList(children));
+  void send(int id, List<int> children, ui.SemanticsUpdateBuilder to) {
+    final (:place, :send, children: _) = _known[id]!;
+    send(
+      to,
+      Int32List.fromList(children),
+      _room.rect(id, place.rect),
+      _room.transform(id, place.transform),
+    );
+  }
 
   /// Takes over [update]; [isAlive] says whether the framework still has a node.
   RepairedUpdate plan(
@@ -80,6 +100,15 @@ class SemanticsTreeRepair {
     _parents
       ..clear()
       ..addAll(parents);
+    final refit = _room.fit(
+      {for (final e in update.entries) e.key: e.value.place},
+      parents: _parents,
+      children: _children,
+      placeOf: (id) => _known[id]!.place,
+    );
+    for (final id in refit) {
+      nodes[id] ??= _children[id]!;
+    }
     return (
       detach: detach,
       nodes: nodes,
@@ -201,7 +230,9 @@ class RepairingSemanticsUpdateBuilder implements ui.SemanticsUpdateBuilder {
     required String maxValue,
   }) => _nodes[id] = (
     children: childrenInTraversalOrder,
-    send: (to, children) => to.updateNode(
+    // A node with a traversal parent of its own is what an overlay draws.
+    place: (rect: rect, transform: transform, overlaid: traversalParent != -1),
+    send: (to, children, rect, transform) => to.updateNode(
       id: id,
       flags: flags,
       actions: actions,

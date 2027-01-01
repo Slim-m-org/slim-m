@@ -60,6 +60,16 @@ Upstream: flutter/flutter issues 182444, 193588, 196872 and 198684.
 *Remove it when* the Flutter in use has the engine changes #197435 and #195448 and no longer leaves the tree half changed after a refusal, and the stock half of `test/desktop/semantics_update_repair_test.dart` reports no refusals.
 No stable release had them on 2027-01-01 (3.50.4 has one of the framework's fixes, #193372).
 
+**The engine cut the entries of a message menu down to a sliver. Worked around in the same repair.**
+Measured 2027-01-01 on the lab's Mac: 8 of 8 entries reached the accessibility tree almost without height and in the wrong place, though drawn right.
+The bridge marks every node with children as clipping them (`accessibility_bridge.cc:443`) and counts each node's place from its parent (`accessibility_bridge.cc:206`), so `AXTree::RelativeToTreeBoundsInternal` (`ax_tree.cc:813`) cuts a node off at every box above it.
+An `OverlayPortal`'s content (menu, submenu, toolbar, tooltip, popover) hangs under its anchor in that tree, so it was cut off at the message row.
+`lib/src/desktop/semantics_overlay_room.dart` widens the boxes above such content until they hold it, and takes the room back when it closes; no node moves, so the reading order is the framework's.
+While an overlay shows, a screen reader's frame around the anchor (and around the panes that do not already hold the overlay) is larger than what is drawn there.
+It adds nothing while no overlay shows, and measured about 10 µs an update at 400 nodes and 45 µs at 2400.
+Not yet confirmed on a Mac or on Windows: only against a model of the engine's rule (`test/support/engine_semantics_tree.dart`).
+*Remove it when* the engine no longer clips every parent's children (the TODO above `kClipsChildren`); the stock half of `test/desktop/semantics_overlay_room_test.dart` then fails.
+
 ## Suspected
 
 **No measured performance number exists anywhere for the Vision-framework segmentation path, on macOS or iOS.**
