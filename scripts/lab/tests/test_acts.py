@@ -85,5 +85,35 @@ class Watch(unittest.TestCase):
         self.assertEqual(viewer.tapped, [])
 
 
+class Restarted:
+    """A phone stopped in a call: started anew, the app stands behind its question whether to go back."""
+
+    platform, name, phone = "ios", "cas", True
+
+    def __init__(self):
+        self.shown = ["general", "Rejoin the call?", "Not now"]
+
+    def ask(self, what, **given):
+        pass
+
+    def find(self, name, **given):
+        if name not in self.shown:
+            raise acts.FriendError(f"{name} not seen")
+
+    def tap(self, name, **given):
+        self.find(name)
+        self.shown = ["general"]
+
+    def gone(self, name, **given):
+        assert name not in self.shown
+
+
+class Recover(unittest.TestCase):
+    def test_says_not_now_to_the_question_left_by_the_stop(self):
+        phone = Restarted()
+        acts.recover(phone)
+        self.assertEqual(phone.shown, ["general"])
+
+
 if __name__ == "__main__":
     unittest.main()
