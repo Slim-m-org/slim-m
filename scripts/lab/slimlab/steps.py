@@ -122,11 +122,13 @@ class Steps:
             folder = self.app.files / "sound" / f"clip-{file.split('.')[0]}"
             self.app.ask("record", folder=str(folder))
             time.sleep(1)
+            played = time.time()
             self.server(f"/channels/{call}/voice/soundboard/{clip}/play", b"", token=token)
             time.sleep(6)
             self.app.ask("record_stop")
             found = media.clip_heard(folder)
-            told[title] = {"sounds": found > 0.6, "likeness": found}
+            asked = self.app.way.served.get(f"/soundboard/{clip}/audio")
+            told[title] = {"sounds": found > 0.6, "likeness": found, "the app fetched it after s": round(asked - played, 2) if asked else "never"}
             good = good and found > 0.6
         return {"ok": good, **told}
 
