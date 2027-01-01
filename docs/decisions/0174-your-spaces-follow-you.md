@@ -116,7 +116,7 @@ The app cannot prevent the last two, because every sign-in sends the password. T
 
 ## The profile
 
-- While creating an account, somebody who is signed in to another Space can choose "Use your profile from <Space>". "Start fresh" is selected, so nothing is copied unasked.
+- While creating an account, somebody who is signed in to another Space can choose that profile under "Start from". "New profile" is the other choice, and decision 0175 says when a profile is chosen already.
 - It copies once: display name, pronouns, about text, profile colour, ring, call tile with its own picture where it stands on one, picture and banner. The username is filled in and can be changed.
 - Never the nickname in a Space, the status text, roles, linked accounts or anything about signing in. The new Space is not told where the profile came from.
 - The app reads from one Space and writes to the other through the ordinary profile routes, so older servers work.

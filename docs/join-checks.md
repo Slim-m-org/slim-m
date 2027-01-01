@@ -40,7 +40,7 @@ Until the last one is done the account waits: it exists and is signed in, and ha
 
 Ask `GET /join/status` after every registration and every sign-in where `/version` has `join_checks`.
 `waiting: false` means in.
-`steps: ["rules"]` alone is the join gate as it always was: the socket opens and the rules banner shows.
+`steps: ["rules"]` alone is the join gate as it always was: the socket opens, and the app asks for the rules where the message box stands, or in a banner on screens without one.
 With any other step the account may only use its own routes.
 Everything else, the socket's ticket included, answers 403 with `code: "join_pending"`, so that code means "show the waiting screen" wherever it comes from.
 What works: `/join/status`, `/join/email`, `/space/rules`, `GET` and `PATCH /me`, linking Discord and Slack, the password and two-factor routes, registering for push, signing out, deleting the account, `/account/keep`, and reading the rules channel.

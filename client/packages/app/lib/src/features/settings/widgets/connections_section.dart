@@ -39,15 +39,21 @@ class ConnectionsSection extends ConsumerWidget {
     final offered = ref.watch(connectionsOfferedProvider);
     if (!offered.any) return const LinkOutcomes(child: SizedBox.shrink());
     final openings = ref.watch(claimOpeningsProvider);
+    bool isLeft(api.ImportOrigin origin) =>
+        openings.left?.contains(origin) ?? true;
     final unlinked = [
-      if (offered.discord && discord == null) LinkService.discord.label,
-      if (offered.slack && slack == null) LinkService.slack.label,
+      if (offered.discord &&
+          discord == null &&
+          isLeft(api.ImportOrigin.discord))
+        LinkService.discord.label,
+      if (offered.slack && slack == null && isLeft(api.ImportOrigin.slack))
+        LinkService.slack.label,
     ];
     final copiedFrom = [
       for (final origin in api.ImportOrigin.values)
-        if (openings.from?.contains(origin) ?? false) origin.label,
+        if (openings.left?.contains(origin) ?? false) origin.label,
     ];
-    final canUseCode = openings.from?.isNotEmpty ?? true;
+    final canUseCode = openings.left?.isNotEmpty ?? true;
     final isTrial =
         ref.watch(effectiveMeProvider.select((m) => m?.trial)) ?? false;
 

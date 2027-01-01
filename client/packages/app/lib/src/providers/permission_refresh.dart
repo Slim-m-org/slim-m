@@ -89,6 +89,8 @@ void refreshPermissionsAfterReconnect(Ref ref) {
   _refreshVisibleChannels(ref);
   refreshModuleOffers(ref.container);
   if (ref.exists(rolesProvider)) ref.invalidate(rolesProvider);
+  // The rules may have been accepted on another device while the socket was down.
+  if (ref.exists(spaceRulesProvider)) ref.invalidate(spaceRulesProvider);
 }
 
 /// Refetches what a timeout withheld once it runs out: the server sends no

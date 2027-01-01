@@ -7,15 +7,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../widgets/flush_quiet_button.dart';
-import '../../../providers/effective_me.dart';
 import '../../../providers/server_info.dart';
 import '../../accounts/widgets/from_container.dart';
 import '../../settings/widgets/settings_select_row.dart';
-import '../providers/avatar_subject.dart';
 import '../providers/profile_copy_controller.dart';
 import 'profile_copy_preview.dart';
-import 'user_avatar.dart';
 
 /// Builds with what [source]'s Space calls itself, as its own container knows it.
 class ProfileSourceName extends StatelessWidget {
@@ -32,11 +28,12 @@ class ProfileSourceName extends StatelessWidget {
   Widget build(BuildContext context) => FromContainer(
     container: source.container,
     provider: serverInfoProvider,
-    builder: (context, info) => builder(context, _nameOf(source)),
+    builder: (context, info) => builder(context, profileSourceName(source)),
   );
 }
 
-String _nameOf(ProfileSource source) =>
+/// [source]'s Space by name, or its host until the Space has said.
+String profileSourceName(ProfileSource source) =>
     source.container.read(serverInfoProvider).valueOrNull?.displayName ??
     Uri.parse(source.origin).host;
 
@@ -78,7 +75,10 @@ class ProfileSourcePicker extends ConsumerWidget {
                   value: selected,
                   choices: [
                     for (final source in sources)
-                      SettingsChoice(value: source, label: _nameOf(source)),
+                      SettingsChoice(
+                        value: source,
+                        label: profileSourceName(source),
+                      ),
                   ],
                   onChanged: onChanged,
                 ),
@@ -101,190 +101,6 @@ class ProfileSourcePicker extends ConsumerWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// Past this many Spaces one row with a picker stands for them all.
-const _mostRows = 3;
-
-/// The step while making an account: who to join as.
-class JoinProfileChoice extends ConsumerStatefulWidget {
-  const JoinProfileChoice({
-    super.key,
-    required this.selected,
-    required this.onChanged,
-  });
-
-  /// Null is "Somebody new".
-  final ProfileSource? selected;
-  final ValueChanged<ProfileSource?> onChanged;
-
-  @override
-  ConsumerState<JoinProfileChoice> createState() => _JoinProfileChoiceState();
-}
-
-class _JoinProfileChoiceState extends ConsumerState<JoinProfileChoice> {
-  bool _preview = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final sources = ref.watch(profileSourcesProvider);
-    if (sources.isEmpty) return const SizedBox.shrink();
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final from = widget.selected;
-    final each = sources.length <= _mostRows;
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.s16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.s8,
-        children: [
-          Text(
-            'Join as',
-            style: AppText.caption.copyWith(
-              color: tokens.textPrimary,
-              fontWeight: AppWeights.medium,
-            ),
-          ),
-          if (each)
-            for (final source in sources)
-              _SourceChoice(
-                source: source,
-                chosen: from == source,
-                onTap: () => widget.onChanged(source),
-              )
-          else
-            _Choice(
-              label: 'Use your profile from another Space',
-              chosen: from != null,
-              onTap: () => widget.onChanged(from ?? sources.first),
-            ),
-          _Choice(
-            label: 'Somebody new',
-            leading: each
-                ? const SizedBox.square(
-                    dimension: AppAvatarSize.s32,
-                    child: Icon(AppIcons.add, size: AppSizes.icon16),
-                  )
-                : null,
-            chosen: from == null,
-            onTap: () => widget.onChanged(null),
-          ),
-          if (each && from != null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FlushQuietButton(
-                label: _preview ? 'Hide' : 'See what is copied',
-                onPressed: () => setState(() => _preview = !_preview),
-              ),
-            ),
-          AppRevealBand(
-            child: from == null || (each && !_preview)
-                ? null
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: AppSpacing.s8,
-                    children: [
-                      ProfileSourcePicker(
-                        sources: each ? [from] : sources,
-                        selected: from,
-                        onChanged: widget.onChanged,
-                      ),
-                      Text(
-                        'Copied once. This Space is not told where it came from.',
-                        style: AppText.caption.copyWith(
-                          color: tokens.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// One other Space, as the person it knows them as.
-class _SourceChoice extends StatelessWidget {
-  const _SourceChoice({
-    required this.source,
-    required this.chosen,
-    required this.onTap,
-  });
-
-  final ProfileSource source;
-  final bool chosen;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => FromContainer(
-    container: source.container,
-    provider: effectiveMeProvider,
-    builder: (context, me) => ProfileSourceName(
-      source: source,
-      builder: (context, space) => _Choice(
-        label: me?.displayName ?? 'Your profile from $space',
-        subtitle: me == null ? null : 'Your profile from $space',
-        leading: me == null
-            ? null
-            : UncontrolledProviderScope(
-                container: source.container,
-                child: UserAvatar.known(
-                  name: me.displayName,
-                  userId: me.id,
-                  avatarUpdatedAt: me.avatarUpdatedAt,
-                  subject: AvatarSubject.person,
-                  size: AppAvatarSize.s32,
-                ),
-              ),
-        chosen: chosen,
-        onTap: onTap,
-      ),
-    ),
-  );
-}
-
-class _Choice extends StatelessWidget {
-  const _Choice({
-    required this.label,
-    required this.chosen,
-    required this.onTap,
-    this.subtitle,
-    this.leading,
-  });
-
-  final String label;
-  final String? subtitle;
-  final Widget? leading;
-  final bool chosen;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border.all(color: chosen ? tokens.accent : tokens.borderSubtle),
-        borderRadius: BorderRadius.circular(AppRadii.control),
-      ),
-      child: AppListRow(
-        label: label,
-        subtitle: subtitle,
-        leading: leading,
-        wraps: subtitle == null && leading == null,
-        selected: chosen,
-        stateDescription: chosen ? 'Selected' : null,
-        trailing: chosen
-            ? Icon(AppIcons.check, size: AppSizes.icon16, color: tokens.accent)
-            : null,
-        onTap: () {
-          AppHaptics.selection();
-          onTap();
-        },
       ),
     );
   }

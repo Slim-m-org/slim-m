@@ -23,6 +23,7 @@ import 'package:slimm_test_support/slimm_test_support.dart';
 import '../../support/async_wait.dart';
 import '../../support/mock_app_version.dart';
 import '../../support/sign_in_steps.dart';
+import '../../support/start_from_steps.dart';
 import '../../support/way_in_space.dart' show tapButton;
 import '../members/profile_copy_rig.dart';
 
@@ -164,8 +165,11 @@ void main() {
   ) async {
     final joined = await _open(tester);
     await _toCreateStep(tester);
-    expect(find.text('Somebody new'), findsOneWidget);
+    expect(startingFrom(tester), 'New profile');
+    await openStartFrom(tester);
     expect(find.text(_useOld), findsOneWidget);
+    await tester.tap(find.text('New profile').last);
+    await pumpFrames(tester, frames: 20);
     await _create(tester);
     expect(joined.registered, hasLength(1));
     expect(joined.here.writes, isEmpty);
@@ -175,7 +179,7 @@ void main() {
   testWidgets('one tap brings the whole profile along', (tester) async {
     final joined = await _open(tester);
     await _toCreateStep(tester);
-    await _tap(tester, _useOld);
+    await startFrom(tester, _useOld);
     await _tap(tester, 'See what is copied');
     expect(find.text('Ann of Maps'), findsOneWidget);
     await _create(tester);
@@ -197,20 +201,20 @@ void main() {
     String typed() =>
         tester.widget<AppInput>(signInField('Username')).controller!.text;
     await tapButton(tester, 'Create an account');
-    await _tap(tester, _useOld);
+    await startFrom(tester, _useOld);
     await _settleCopy(tester);
     expect(typed(), 'ann');
-    await _tap(tester, 'Somebody new');
+    await startFrom(tester, 'New profile');
     await tester.enterText(signInField('Username'), 'newcomer');
-    await _tap(tester, _useOld);
+    await startFrom(tester, _useOld);
     expect(typed(), 'newcomer');
   });
 
   testWidgets('back to fresh after a look copies nothing', (tester) async {
     final joined = await _open(tester);
     await _toCreateStep(tester);
-    await _tap(tester, _useOld);
-    await _tap(tester, 'Somebody new');
+    await startFrom(tester, _useOld);
+    await startFrom(tester, 'New profile');
     await _create(tester);
     expect(joined.registered, hasLength(1));
     expect(joined.here.writes, isEmpty);
@@ -219,7 +223,7 @@ void main() {
   testWidgets('with several Spaces another one can be picked', (tester) async {
     final joined = await _open(tester, others: 2);
     await _toCreateStep(tester);
-    await _tap(tester, 'Your profile from Second');
+    await startFrom(tester, 'Your profile from Second');
     await _tap(tester, 'See what is copied');
     expect(find.text('Bea'), findsOneWidget);
     await _create(tester);
@@ -230,12 +234,12 @@ void main() {
     await _open(tester, others: 0);
     await _toCreateStep(tester);
     expect(signInButton('Create account'), findsOneWidget);
-    expect(find.text('Join as'), findsNothing);
+    expect(startFromField, findsNothing);
   });
 
   testWidgets('somebody signing in is not asked', (tester) async {
     await _open(tester);
-    expect(find.text('Somebody new'), findsNothing);
+    expect(startFromField, findsNothing);
   });
 }
 
