@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
 
+import '../../../widgets/shortcut_keycaps.dart';
+
 /// Read from the shared table so a remap moves these with it.
 const _shown = [
   AppAction.quickSwitch,
@@ -42,8 +44,7 @@ class _ShortcutRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final keys = describeAppAction(action);
-    if (keys.isEmpty) return const SizedBox.shrink();
+    if (describeAppAction(action).isEmpty) return const SizedBox.shrink();
     return ConstrainedBox(
       // Grows with the text so the label half keeps room at a large text scale.
       constraints: BoxConstraints(
@@ -65,24 +66,7 @@ class _ShortcutRow extends StatelessWidget {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final (i, key) in keys.indexed) ...[
-                    if (i > 0)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
-                        child: Text(
-                          '+',
-                          style: AppText.micro.copyWith(
-                            color: tokens.textSecondary,
-                          ),
-                        ),
-                      ),
-                    AppKbd(key),
-                  ],
-                ],
-              ),
+              child: ShortcutKeycaps(action),
             ),
           ),
         ],

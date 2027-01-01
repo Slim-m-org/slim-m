@@ -29,6 +29,9 @@ const passwordRule = 'At least $kPasswordMinChars characters.';
 const newAccountPasswordRule =
     'A new password, at least $kPasswordMinChars characters.';
 
+/// The password rule and the button under the field, so both stay above the keyboard.
+const double _roomForButton = 124;
+
 class SignInCredentialFields extends StatelessWidget {
   const SignInCredentialFields({
     super.key,
@@ -91,13 +94,13 @@ class SignInCredentialFields extends StatelessWidget {
             invalid: usernameInvalid,
             onChanged: onEdited,
           ),
-          if (!trial) ..._passwordFields(),
+          if (!trial) ..._passwordFields(context),
         ],
       ),
     );
   }
 
-  List<Widget> _passwordFields() {
+  List<Widget> _passwordFields(BuildContext context) {
     return [
       const SizedBox(height: AppSpacing.s16),
       LabeledField(
@@ -112,6 +115,12 @@ class SignInCredentialFields extends StatelessWidget {
           focusNode: passwordFocus,
           errorText: errorFor(SignInErrorField.password),
           obscureText: true,
+          scrollPadding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.textScalerOf(context).scale(_roomForButton),
+          ),
           autofillHints: [
             creatingAccount
                 ? AutofillHints.newPassword

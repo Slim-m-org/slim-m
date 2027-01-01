@@ -97,6 +97,15 @@ void main() {
     });
   });
 
+  testWidgets('the search field names the key that works on this system', (
+    tester,
+  ) async {
+    await _withShell(tester, AppPointerKind.mouse, () async {
+      expect(find.text('Cmd'), findsOneWidget);
+      expect(find.text('Ctrl'), findsNothing);
+    });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
   testWidgets('the rail keeps its place when the first finger lifts', (
     tester,
   ) async {

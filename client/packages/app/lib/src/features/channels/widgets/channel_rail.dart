@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' show SessionEnd;
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_platform/platform.dart' show AppAction;
 
 import '../../admin_alerts/widgets/admin_alert_rail_notice.dart';
 import '../../../action_labels.dart';
@@ -38,6 +39,7 @@ import '../../palette/widgets/command_palette.dart';
 import '../../../widgets/context_menu_region.dart';
 import '../../../widgets/menu_host.dart';
 import '../../../widgets/pointer_hold.dart';
+import '../../../widgets/shortcut_keycaps.dart';
 import 'create_category_sheet.dart';
 import 'create_channel_sheet.dart';
 import 'rail_notes_button.dart';
@@ -60,7 +62,7 @@ String? routedChannelId(GoRouter router) =>
 /// on every fresh launch.
 final channelRailExpandedProvider = StateProvider<bool>((ref) => true);
 
-/// Below this search-field width the Ctrl+K keycaps are dropped; at
+/// Below this search-field width the shortcut's keycaps are dropped; at
 /// [ChannelRail.compactWidth] they left room for three letters of Search.
 const double _searchHintMinWidth = 200;
 
@@ -177,24 +179,7 @@ class _ChannelRailState extends ConsumerState<ChannelRail> {
                                     context,
                                   ).scale(_searchHintMinWidth)
                           ? null
-                          : Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const AppKbd('Ctrl'),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 2,
-                                  ),
-                                  child: Text(
-                                    '+',
-                                    style: AppText.micro.copyWith(
-                                      color: tokens.textSecondary,
-                                    ),
-                                  ),
-                                ),
-                                const AppKbd('K'),
-                              ],
-                            ),
+                          : const ShortcutKeycaps(AppAction.quickSwitch),
                       semanticLabel: 'Search channels, members and messages',
                     ),
                   ),

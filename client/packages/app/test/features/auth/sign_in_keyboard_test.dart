@@ -188,6 +188,15 @@ void main() {
                   '$keyboardTop',
             );
 
+            if (field == 'Password') {
+              final button = tester.getRect(signInButton('Create account'));
+              expect(
+                button.bottom,
+                lessThanOrEqualTo(keyboardTop),
+                reason: 'Create account ends at ${button.bottom}',
+              );
+            }
+
             await _lowerKeyboard(tester);
           }
         },
