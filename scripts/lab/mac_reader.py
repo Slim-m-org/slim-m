@@ -53,14 +53,17 @@ class Messages:
     def _ask(self, method, path, body=None):
         head = {"Content-Type": "application/json", **({"Authorization": f"Bearer {self.token}"} if self.token else {})}
         request = urllib.request.Request(self.url + path, json.dumps(body).encode() if body else None, head, method=method)
-        with urllib.request.urlopen(request, timeout=20) as answer:
-            text = answer.read()
+        try:
+            with urllib.request.urlopen(request, timeout=20) as answer:
+                text = answer.read()
+        except OSError as error:
+            raise FriendError(f"{method} {path}: {error}") from error
         return json.loads(text) if text else None
 
     def delete(self, text):
         for message in self._ask("GET", f"/channels/{self.channel}/messages"):
             if message.get("content") == text:
-                self._ask("DELETE", f"/messages/{message['id']}")
+                self._ask("DELETE", f"/channels/{self.channel}/messages/{message['id']}")
 
 
 def settle(friend, tries=3):
