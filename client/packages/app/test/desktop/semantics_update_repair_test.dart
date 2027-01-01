@@ -10,35 +10,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:slimm_app/src/desktop/repairing_binding.dart';
 import 'package:slimm_app/src/desktop/semantics_update_repair.dart';
 
 import '../support/engine_semantics_tree.dart';
-
-/// One framework, seen twice: as the stock engine gets it, and repaired.
-class _Binding extends AutomatedTestWidgetsFlutterBinding {
-  var engine = EngineSemanticsTree();
-  void Function(EngineSemanticsTree view)? replayLast;
-
-  @override
-  ui.SemanticsUpdateBuilder createSemanticsUpdateBuilder() => EngineTreeBuilder(
-    super.createSemanticsUpdateBuilder(),
-    (update, names, fields) {
-      engine.commit(update, names, fields);
-      replayLast = (view) => view.commit(update, names, fields);
-    },
-  );
-}
-
-class _RepairedBinding extends _Binding with RepairsSemanticsUpdates {
-  var stock = EngineSemanticsTree();
-
-  @override
-  ui.SemanticsUpdateBuilder createSemanticsUpdateBuilder() => EngineTreeBuilder(
-    super.createSemanticsUpdateBuilder(),
-    (update, names, fields) => stock.commit(update, names, fields),
-  );
-}
+import '../support/repaired_semantics_binding.dart';
 
 /// A window with an engine tree of its own.
 class _Window extends TestFlutterView {
@@ -49,7 +24,7 @@ class _Window extends TestFlutterView {
         display: main.display,
       );
 
-  final _Binding _binding;
+  final SemanticsBindingUnderTest _binding;
   final tree = EngineSemanticsTree();
 
   @override
@@ -95,8 +70,16 @@ class _RenderReadAsOne extends RenderProxyBox {
   }
 }
 
-SemanticsNodeUpdate _node(List<int> children) =>
-    (children: Int32List.fromList(children), send: (_, _) {});
+SemanticsNodeUpdate _node(List<int> children) => (
+  children: Int32List.fromList(children),
+  place: (
+    rect: Rect.zero,
+    transform: Float64List(16),
+    overlaid: false,
+    speaks: false,
+  ),
+  send: (_, _, _, _) {},
+);
 
 /// Plans each update and gives it to the engine's own rules.
 class _Rig {
@@ -119,7 +102,7 @@ class _Rig {
 }
 
 void main() {
-  final binding = _RepairedBinding();
+  final binding = RepairedBinding();
 
   setUp(() {
     binding

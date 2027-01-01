@@ -38,8 +38,8 @@ mixin RepairsSemanticsUpdates on RendererBinding {
   ) {
     final (view, owner) = _sourceOf(update) ?? (null, null);
     if (view == null || owner == null) {
-      for (final node in update.values) {
-        node.send(to, node.children);
+      for (final (:children, :place, :send) in update.values) {
+        send(to, children, place.rect, place.transform);
       }
       return;
     }
