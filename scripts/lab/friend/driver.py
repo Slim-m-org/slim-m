@@ -132,22 +132,25 @@ class Common:
 
     def do_find(self, **what):
         # A long wait says whether the looking was slow (the machine) or the thing came late (the app).
-        real, took, begin = self.matches, [], time.monotonic()
+        took, read, begin = [], [], time.monotonic()
 
-        def timed(*given, **named):
-            at = time.monotonic()
-            try:
-                return real(*given, **named)
-            finally:
-                took.append(time.monotonic() - at)
+        def timed(real, times):
+            def call(*given, **named):
+                at = time.monotonic()
+                try:
+                    return real(*given, **named)
+                finally:
+                    times.append(time.monotonic() - at)
+            return call
 
-        self.matches = timed
+        self.matches, self.words = timed(self.matches, took), timed(self.words, read)
         try:
             item = self.locate(**what)
         finally:
-            del self.matches
+            del self.matches, self.words
         waited = time.monotonic() - begin
-        return {**item, "waited_s": round(waited, 1), "looks": len(took), "longest_look_s": round(max(took, default=0), 1)} if waited > 5 else item
+        return {**item, "waited_s": round(waited, 1), "looks": len(took), "longest_look_s": round(max(took, default=0), 1),
+                "picture_reads_s": [round(s, 1) for s in read]} if waited > 5 else item
 
     def do_find_any(self, names, timeout=10):
         """The first of several things to turn up."""
