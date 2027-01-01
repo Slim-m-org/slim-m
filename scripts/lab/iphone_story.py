@@ -54,7 +54,9 @@ def account(friend, password, founder=False):
     # The first person of a Space is asked where the group is now, where the server can copy one, and what the Space is for. The pages slide over the channels.
     if founder:
         if friend.find_any(names=["Do this later", "What is this Space for?"], timeout=90) == "Do this later":
-            friend.tap(name="Do this later", role="button")
+            # The page had only just come up when a tap on it was lost, so this waits as a reader would, and says so if the page stays.
+            friend.tap(name="Do this later", role="button", still=1.5)
+            friend.gone(name="Do this later", role="button", timeout=30)
         friend.tap(name="Skip", role="button", timeout=90)
         friend.gone(name="Skip", role="button", timeout=30)
     friend.find(name="general", role="button", timeout=90)
