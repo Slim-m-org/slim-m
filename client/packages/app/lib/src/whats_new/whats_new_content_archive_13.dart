@@ -321,4 +321,26 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.179.0',
+    headline: 'Smoother sign-up, steadier with screen readers',
+    points: [
+      WhatsNewPoint(
+        'When you join a Space, one field lets you start from a profile you '
+        'already have or from an empty one.',
+      ),
+      WhatsNewPoint(
+        'Spaces with rules show a bar where you read and accept them, and '
+        'their channels open right after.',
+      ),
+      WhatsNewPoint(
+        'The Mac app no longer crashes while a screen reader is on, and '
+        'screen readers find its menus where they are.',
+      ),
+      WhatsNewPoint(
+        'Stop sharing keeps its place when you come back to slim-m, and '
+        'Create account stays above the phone keyboard.',
+      ),
+    ],
+  ),
 ];
