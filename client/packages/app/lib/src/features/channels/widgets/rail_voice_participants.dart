@@ -231,43 +231,46 @@ class _ParticipantRowState extends ConsumerState<_ParticipantRow> {
         fromChannelId: widget.channelId,
       ),
       member: profile,
-      child: ContextMenuRegion(
-        menuWidth: kParticipantMenuWidth,
-        itemsBuilder: (menuContext, close) => participantCallMenuItems(
-          menuContext,
-          ref,
-          participant: participant,
-          close: close,
-          knownProfile: profile,
-          channelId: widget.channelId,
-        ),
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
-          child: Semantics(
-            container: true,
-            button: true,
-            // The e2e harness reads "<name>, speaking", so the ring's word comes first.
-            label: [
-              participant.name,
-              if (participant.isSpeaking) 'speaking',
-              if (isBot) 'bot',
-              if (hears) kBotHearsLabel,
-              ?participant.awayWord?.toLowerCase(),
-              for (final (_, label) in glyphs) label,
-            ].join(', '),
-            excludeSemantics: true,
-            onTap: () => _open(profile),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+      // The menu's long press and the row's name belong on one screen reader node.
+      child: MergeSemantics(
+        child: ContextMenuRegion(
+          menuWidth: kParticipantMenuWidth,
+          itemsBuilder: (menuContext, close) => participantCallMenuItems(
+            menuContext,
+            ref,
+            participant: participant,
+            close: close,
+            knownProfile: profile,
+            channelId: widget.channelId,
+          ),
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => setState(() => _hovered = true),
+            onExit: (_) => setState(() => _hovered = false),
+            child: Semantics(
+              container: true,
+              button: true,
+              // The e2e harness reads "<name>, speaking", so the ring's word comes first.
+              label: [
+                participant.name,
+                if (participant.isSpeaking) 'speaking',
+                if (isBot) 'bot',
+                if (hears) kBotHearsLabel,
+                ?participant.awayWord?.toLowerCase(),
+                for (final (_, label) in glyphs) label,
+              ].join(', '),
+              excludeSemantics: true,
               onTap: () => _open(profile),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: _hovered ? tokens.surfaceSunken : Colors.transparent,
-                  borderRadius: BorderRadius.circular(AppRadii.control),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _open(profile),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: _hovered ? tokens.surfaceSunken : Colors.transparent,
+                    borderRadius: BorderRadius.circular(AppRadii.control),
+                  ),
+                  child: face,
                 ),
-                child: face,
               ),
             ),
           ),
