@@ -39,6 +39,11 @@
       const context = new AudioContext({sampleRate: 48000});
       ours.add(context);
       mouth = {context, wire: context.createMediaStreamDestination()};
+      // A wire with nothing on it makes no pieces at all, and its silence would read as a hole in the recording.
+      const hush = context.createConstantSource();
+      hush.offset.value = 0;
+      hush.connect(mouth.wire);
+      hush.start();
     }
     mouth.context.resume();
     return mouth;
@@ -57,7 +62,7 @@
 
   // The ears hear what the page would send to the loudspeaker: sound graphs, and elements with their volume.
   const heard = [];
-  const listenTo = (stream, level) => heard.push({stream, level, node: null});
+  const listenTo = (stream, level) => heard.push({stream, level, id: heard.length});
   const outs = new Map(), {connect, disconnect} = AudioNode.prototype;
   AudioNode.prototype.connect = function (to, ...more) {
     const done = connect.call(this, to, ...more);
@@ -81,48 +86,48 @@
     if (stream) listenTo(stream, () => (this.srcObject !== stream || this.muted || this.paused ? 0 : this.volume));
   }});
 
-  const REEL = `registerProcessor('lab-reel', class extends AudioWorkletProcessor {
-    constructor() { super(); this.part = new Int16Array(1280); this.at = 0; }
-    process([input]) {
-      const from = input[0];
-      for (let i = 0; i < 128; i++) this.part[this.at++] = from ? Math.max(-1, Math.min(1, from[i])) * 32767 : 0;
-      if (this.at === this.part.length) { this.port.postMessage({part: this.part, at: Date.now() / 1000}); this.at = 0; }
-      return true;
-    }
-  });`;
+  // No sound graph and no clock of our own under the tape: every piece of a track is read as it was made, and a busy page reads late but loses none.
   const RATE = 16000;
-  let tape = null, reels = null;
-  const reel = name => {
-    const node = new AudioWorkletNode(tape, 'lab-reel', {numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit'});
-    const kept = {node, parts: null, count: 0, lost: 0, start: Infinity, last: 0};
-    node.port.onmessage = ({data: {part, at}}) => {
-      if (!kept.parts) return;
-      // A busy machine's sound clock stands still at times: silence in the gap keeps what follows at its own time.
-      const gap = Math.round((at - kept.start) * RATE) - kept.count - part.length;
-      if (gap > RATE / 4 && kept.count) {
-        kept.parts.push(new Int16Array(gap));
-        kept.count += gap;
-        kept.lost += gap;
+  let taping = null;
+  const sources = new Map();
+  const follow = (key, name, track, level) => {
+    if (sources.has(key)) return;
+    const reader = new MediaStreamTrackProcessor({track, maxBufferSize: 6000}).readable.getReader();
+    // `first` and `start` are the track's own time and the wall time of its first sample.
+    const source = {name, track, reader, parts: [], first: null, start: Infinity, end: 0, lost: 0};
+    sources.set(key, source);
+    (async () => {
+      for (;;) {
+        const {value: frame, done} = await reader.read();
+        if (done) return;
+        const count = frame.numberOfFrames, rate = frame.sampleRate, plane = new Float32Array(count), sum = new Float32Array(count);
+        for (let n = 0; n < frame.numberOfChannels; n++) {
+          frame.copyTo(plane, {planeIndex: n, format: 'f32-planar'});
+          for (let i = 0; i < count; i++) sum[i] += plane[i] / frame.numberOfChannels;
+        }
+        if (source.first === null) source.first = frame.timestamp;
+        // Appended, never laid over what is there: only a real hole in the track's own time moves the rest on.
+        let at = (frame.timestamp - source.first) / 1e6;
+        frame.close();
+        if (at - source.end > 0.25) source.lost += at - source.end;
+        else at = source.end;
+        const part = new Float32Array(Math.round(count * RATE / rate)), loud = level();
+        for (let j = 0; j < part.length; j++) {
+          const from = Math.floor(j * rate / RATE), to = Math.max(from + 1, Math.floor((j + 1) * rate / RATE));
+          let total = 0;
+          for (let i = from; i < to; i++) total += sum[i];
+          part[j] = total / (to - from) * loud;
+        }
+        source.parts.push({at, part});
+        source.end = at + count / rate;
+        source.start = Math.min(source.start, Date.now() / 1000 - source.end);
       }
-      kept.parts.push(part);
-      kept.count += part.length;
-      kept.last = at;
-      // The sound card takes several pieces at once now and then but never late ones early: the earliest reckoning is the right one.
-      kept.start = Math.min(kept.start, at - kept.count / RATE);
-    };
-    connect.call(node, tape.destination);
-    return kept;
+    })().catch(() => {});
   };
   const tick = () => {
-    if (mouth && !mouth.taped) mouth.taped = connect.call(tape.createMediaStreamSource(mouth.wire.stream), reels.mouth.node);
-    for (const one of heard) {
-      if (!one.node && one.stream.getAudioTracks().length) {
-        one.node = tape.createGain();
-        connect.call(tape.createMediaStreamSource(one.stream), one.node);
-        connect.call(one.node, reels.ears.node);
-      }
-      if (one.node) one.node.gain.value = one.level();
-    }
+    if (!taping) return;
+    if (mouth) follow(mouth, 'mouth', mouth.wire.stream.getAudioTracks()[0], () => 1);
+    for (const one of heard) for (const track of one.stream.getAudioTracks()) follow(`${one.id} ${track.id}`, 'ears', track, one.level);
   };
 
   window.labMedia = {
@@ -135,28 +140,42 @@
       return Date.now() / 1000;
     },
     async record() {
-      if (!tape) {
-        // No sound card under the tape: its stalls are not the app's.
-        tape = new AudioContext({sampleRate: RATE, sinkId: {type: 'none'}});
-        ours.add(tape);
-        await tape.audioWorklet.addModule(URL.createObjectURL(new Blob([REEL], {type: 'text/javascript'})));
-        reels = {ears: reel('ears'), mouth: reel('mouth')};
-        setInterval(tick, 50);
-      }
       theMouth();
-      await tape.resume();
-      for (const kept of Object.values(reels)) Object.assign(kept, {parts: [], count: 0, lost: 0, start: Infinity});
-      return tape.state;
+      for (const source of sources.values()) source.reader.cancel();
+      sources.clear();
+      taping = {begin: Date.now() / 1000, clock: taping?.clock ?? setInterval(tick, 50)};
+      tick();
+      return mouth.context.state;
     },
     async stop() {
       const told = {};
-      for (const [name, kept] of Object.entries(reels || {})) {
-        if (!kept.parts) continue;
-        const whole = new Blob(kept.parts), read = new FileReader();
-        await new Promise(done => { read.onload = done; read.readAsDataURL(whole); });
-        told[name] = {start: kept.start, missing: kept.lost / RATE + kept.last - kept.start - kept.count / RATE, data: read.result.split(',')[1] || ''};
-        kept.parts = null;
+      if (!taping) return told;
+      const {begin, clock} = taping, end = Date.now() / 1000;
+      clearInterval(clock);
+      taping = null;
+      // What was made before now may still wait to be read.
+      const behind = () => [...sources.values()].some(s => s.track.readyState === 'live' && !s.track.muted && s.start + s.end < end);
+      while (behind() && Date.now() / 1000 - end < 5) await new Promise(done => setTimeout(done, 20));
+      for (const name of ['ears', 'mouth']) {
+        const mine = [...sources.values()].filter(s => s.name === name && s.parts.length);
+        const whole = new Float32Array(Math.round((end - begin) * RATE));
+        let missing = 0;
+        for (const source of mine) {
+          const first = Math.round((source.start - begin) * RATE);
+          for (const {at, part} of source.parts) {
+            const to = first + Math.round(at * RATE);
+            for (let i = Math.max(0, -to); i < part.length && to + i < whole.length; i++) whole[to + i] += part[i];
+          }
+          const tail = source.track.readyState === 'live' && !source.track.muted ? Math.max(0, end - source.start - source.end) : 0;
+          missing = Math.max(missing, source.lost + tail);
+        }
+        if (name === 'mouth' && !mine.length) missing = end - begin;
+        const read = new FileReader(), pcm = Int16Array.from(whole, v => Math.max(-1, Math.min(1, v)) * 32767);
+        await new Promise(done => { read.onload = done; read.readAsDataURL(new Blob([pcm])); });
+        told[name] = {start: begin, missing, data: read.result.split(',')[1] || ''};
       }
+      for (const source of sources.values()) source.reader.cancel();
+      sources.clear();
       return told;
     },
   };
