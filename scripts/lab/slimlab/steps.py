@@ -93,7 +93,8 @@ class Steps:
         time.sleep(1.5)
         for friend in self.both:
             friend.ask("record_stop")
-        return media.report(self.story.recorder, [f.name for f in self.both], part, cut)
+        ask = {f.name: f for f in self.both}
+        return media.report(self.story.recorder, list(ask), part, cut, handed=lambda name: ask[name].ask("handed"))
 
     def on_call(self):
         """Steps during a call can be played alone, too."""
