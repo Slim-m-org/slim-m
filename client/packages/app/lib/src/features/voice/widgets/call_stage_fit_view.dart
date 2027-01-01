@@ -88,6 +88,33 @@ class _CallStageFitViewState extends State<CallStageFitView> {
   final StageAspects _aspects = StageAspects();
   final Map<String, ValueChanged<double>> _reporters = {};
 
+  @override
+  void initState() {
+    super.initState();
+    localShareCapturedSize.addListener(_onCapturedSize);
+  }
+
+  @override
+  void dispose() {
+    localShareCapturedSize.removeListener(_onCapturedSize);
+    super.dispose();
+  }
+
+  void _onCapturedSize() {
+    if (widget.shares.any((s) => s.isLocal)) _relayout();
+  }
+
+  /// The paused preview of our own share reports no shape; without this its buttons would move on the click that wakes it.
+  double? _capturedAspect(String itemId) {
+    final size = localShareCapturedSize.value;
+    final own = widget.shares.any(
+      (s) => s.isLocal && shareItemId(s.identity) == itemId,
+    );
+    return own && size != null
+        ? steadyStageAspect(size.width / size.height)
+        : null;
+  }
+
   String? get _pinned {
     final ids = [for (final s in widget.shares) s.identity];
     _seen.removeWhere((id) => !ids.contains(id));
@@ -108,9 +135,12 @@ class _CallStageFitViewState extends State<CallStageFitView> {
         (raw) => _onShape(itemId, raw),
   );
 
-  // Reports arrive during build, so the layout moves on the next frame.
   void _onShape(String itemId, double raw) {
-    if (!mounted || !_aspects.report(itemId, raw)) return;
+    if (mounted && _aspects.report(itemId, raw)) _relayout();
+  }
+
+  // Reports arrive during build, so the layout moves on the next frame.
+  void _relayout() {
     final binding = WidgetsBinding.instance;
     if (binding.schedulerPhase == SchedulerPhase.idle) {
       setState(() {});
@@ -155,7 +185,7 @@ class _CallStageFitViewState extends State<CallStageFitView> {
       directPlaying: widget.directStage != null,
       sceneAspect: widget.callScene?.aspect,
       focusChosen: widget.shares.any((s) => s.identity == widget.focused),
-      aspectOf: (id) => _aspects[id],
+      aspectOf: (id) => _aspects[id] ?? _capturedAspect(id),
     );
     final byId = {for (final p in widget.participants) p.identity: p};
     return LayoutBuilder(
