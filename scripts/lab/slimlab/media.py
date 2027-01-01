@@ -68,8 +68,22 @@ def verdict(sentence, cut):
     return "choppy" if sentence["score"] < 0.55 or sentence["gaps_ms"] else "clear"
 
 
-def report(recorder, names, part, cut=None):
-    """After recording stopped: what each heard of the other in this `part` of the run. `ok` when every sentence was recognised."""
+SILENT_DB, LOUD = -80, 1000  # Of a recording with nothing in it, and of 32767 for what an app hands to its loudspeaker.
+
+
+def unrecorded(sentences, handed):
+    """Marks what a listener's recording cannot hold: it is empty, yet the app handed sound to the loudspeaker then. `handed`: begin, end, level."""
+    for sentence in sentences:
+        if sentence["verdict"] != "lost" or sentence.get("level_db", 0) >= SILENT_DB:
+            continue
+        level = max((level for begin, end, level in handed if begin < sentence["t"] + sentence["long"] + 4 and end > sentence["t"]), default=0)
+        if level >= LOUD:
+            sentence["verdict"], sentence["handed_level"] = "unrecorded", level
+
+
+def report(recorder, names, part, cut=None, handed=None):
+    """After recording stopped: what each heard of the other in this `part` of the run. `ok` when every sentence was recognised.
+    `handed` asks a listener what its app gave the loudspeaker, for a device whose recording cannot hold a call's sound; None where it can."""
     import voices
     table = voices.table(recorder.folder, names, part)
     missing = table.pop("recording_missing_s")
@@ -77,9 +91,15 @@ def report(recorder, names, part, cut=None):
     for pair, sentences in table.items():
         for sentence in sentences:
             sentence["verdict"] = verdict(sentence, cut)
+        listener = pair.split(">")[1]
+        if handed and any(s["verdict"] == "lost" and s.get("level_db", 0) < SILENT_DB for s in sentences) and (gave := handed(listener)) is not None:
+            unrecorded(sentences, gave)
         verdicts, delays = [s["verdict"] for s in sentences], [s["delay_ms"] for s in sentences if s.get("heard")]
         good = good and bool(sentences) and "lost" not in verdicts
         told[pair] = f"{len(delays)} of {len(sentences)} recognised, {verdicts.count('clear')} clear" + (f", after {min(delays)} to {max(delays)} ms" if delays else "")
+        if levels := [s["handed_level"] for s in sentences if s["verdict"] == "unrecorded"]:
+            told[pair] += (f"; {len(levels)} NOT recognised: the recording of this device holds no call sound, the only proof is that the app's WebRTC"
+                           f" handed incoming sound to its loudspeaker (peak {max(levels)} of 32767)")
         if not sentences:
             told[pair] = "nothing that was said is on the speaker's own recording, so nothing was measured"
     lacks = {who: gone for who, gone in missing.items() if max(gone.values(), default=0) > 0.3}

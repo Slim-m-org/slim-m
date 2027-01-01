@@ -96,7 +96,8 @@ class Steps:
         time.sleep(1.5)
         for friend in self.both:
             friend.ask("record_stop")
-        return media.report(self.story.recorder, [f.name for f in self.both], part, cut)
+        ask = {f.name: f for f in self.both}
+        return media.report(self.story.recorder, list(ask), part, cut, handed=lambda name: ask[name].ask("handed"))
 
     def leave_chat(self):
         """Where a call's chat hides the call's own buttons, goes back to where they are."""

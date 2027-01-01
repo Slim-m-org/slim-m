@@ -115,6 +115,10 @@ class Common:
     def do_eyes(self, picture):
         self.by_picture = picture
 
+    def do_handed(self):
+        """What the app gave the loudspeaker, where the recording cannot hold it. None: the recording is the proof."""
+        return None
+
     def do_see(self):
         return self.seen()
 
