@@ -30,6 +30,7 @@ class Driver(Common):
         self.play = sync_playwright().start()
         self.context = self.page = None
         self.lines = []
+        self.pasted, self.kept = False, 0
         self.profile = tempfile.mkdtemp(prefix="lab-chrome-")
 
     def do_start(self, url, width=SIZE[0], height=SIZE[1], reader=True, phone=False, scale=1):
@@ -39,6 +40,7 @@ class Driver(Common):
             viewport={"width": width, "height": height}, device_scale_factor=scale, has_touch=phone, is_mobile=phone, permissions=["microphone", "camera", "clipboard-read", "clipboard-write", "notifications"])
         self.context.add_init_script(f"window.labNumber = {self.number}")
         self.context.add_init_script(path=HERE / "page_media.js")
+        self.context.add_init_script(path=HERE / "focus_log.js")
         self.page = self.context.pages[0]
         self.page.on("console", lambda m: self.lines.append(f"{m.type}: {m.text}"))
         self.page.on("pageerror", lambda e: self.lines.append(f"pageerror: {e}"))
@@ -51,6 +53,7 @@ class Driver(Common):
         self._reader_on()
 
     def do_reload(self):
+        self.pasted = False
         self.page.reload(wait_until="load", timeout=60000)
         self._reader_on()
 
@@ -121,6 +124,7 @@ class Driver(Common):
 
     def do_paste_file(self, path):
         """Puts a picture on the clipboard and presses Ctrl+V."""
+        self.pasted = True
         data = base64.b64encode(Path(path).read_bytes()).decode()
         self.page.evaluate("""async d => navigator.clipboard.write([new ClipboardItem({'image/png': await (await fetch('data:image/png;base64,' + d)).blob()})])""", data)
         self.page.keyboard.press("ControlOrMeta+V")
@@ -130,6 +134,22 @@ class Driver(Common):
 
     def do_clipboard(self):
         return self.page.evaluate("navigator.clipboard.readText()")
+
+    def do_focus_log(self, why):
+        """Where the focus went on this page so far, into this friend's folder of the run."""
+        told = self.page.evaluate("window.labFocus ? labFocus.dump() : null")
+        if told:
+            self.kept += 1
+            (Path(os.environ.get("LAB_FILES", ".")) / f"focus-{self.kept:02d}-{why}.json").write_text(json.dumps(told, indent=1))
+        return told and told["now"]
+
+    def focus_record(self, why):
+        # One that worked after a picture, to lay beside one that did not.
+        if why == "worked":
+            if not self.pasted:
+                return
+            self.pasted = False
+        self.do_focus_log(why)
 
     def do_attach_file(self, path, **what):
         with self.page.expect_file_chooser(timeout=10000) as chooser:

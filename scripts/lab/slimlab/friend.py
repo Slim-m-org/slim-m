@@ -32,7 +32,7 @@ class Friend:
         self.files.mkdir()
         self.said = (self.files / "agent.log").open("ab")
         self.pipe = subprocess.Popen([sys.executable, "-u", str(HELPERS / "agent.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.said, text=True, bufsize=1,
-                                     env={**os.environ, "PLATFORM": platform, "NUMBER": str(number), **(env or {})})
+                                     env={**os.environ, "PLATFORM": platform, "NUMBER": str(number), "LAB_FILES": str(self.files), **(env or {})})
         self.answers, self.count, self.lock = queue.Queue(), 0, threading.Lock()
         self.waiting = None  # The helper's last word about a request that takes long.
         threading.Thread(target=self._read, daemon=True).start()
