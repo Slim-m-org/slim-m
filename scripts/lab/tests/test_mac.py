@@ -88,6 +88,15 @@ class Tree(unittest.TestCase):
         self.assertEqual([200], [f["y"] for f in mac_tree.by_hint(fields, words, "Password")])
         self.assertEqual([], mac_tree.by_hint(fields, words, "Invite code"))
 
+    def test_a_field_is_picked_by_the_label_that_the_tree_holds_above_it(self):
+        # The account page as the tree of a run told it.
+        fields = [{"role": "field", "name": "", "x": 544, "y": y, "w": 452, "h": 24} for y in (232, 376, 448)]
+        text = lambda name, y, h=15: {"role": "text", "name": name, "x": 530, "y": y, "w": 60, "h": h}
+        seen = [text("Server", 207), text("The first account", 271, 25), text("Username", 351), text("Password", 423), text("A new password, at least 8 characters.", 483, 17), *fields]
+        for name, y in (("Server", 232), ("Username", 376), ("Password", 448)):
+            self.assertEqual([y], [f["y"] for f in mac_tree.by_label(fields, seen, name)], name)
+        self.assertEqual([], mac_tree.by_label(fields, seen, "Invite code"))
+
 
 class Typing(unittest.TestCase):
     def test_letters_signs_and_what_no_key_has(self):

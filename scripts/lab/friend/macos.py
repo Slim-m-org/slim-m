@@ -196,13 +196,15 @@ class Driver(Common):
         return found if every or not box else mac_tree.inside(found, box)
 
     def matches(self, name=None, role=None, exact=False, seen=None):
-        """The tree gives text fields no name of their own (Flutter leaves it out on a Mac), so those are told apart by the words a person sees in or above them."""
+        """The tree gives text fields no name of their own (Flutter leaves it out on a Mac), so those are told apart by their label in the tree, or else by the words a person sees."""
         seen = self.seen() if seen is None else seen
         found = super().matches(name, role, exact, seen)
         if found or role != "field" or not name or self.by_picture:
             return found
         fields = [i for i in seen if i["role"] == "field" and not i["name"]]
-        return (mac_tree.by_hint(fields, self.words(), name) or self._read_alone(fields, name)) if fields else []
+        if not fields:
+            return []
+        return mac_tree.by_label(fields, seen, name) or mac_tree.by_hint(fields, self.words(), name) or self._read_alone(fields, name)
 
     def field_words(self, fields, scale=2):
         picture = self.picture()

@@ -56,6 +56,18 @@ def _letters(text):
     return "".join(c for c in eyes.fold(text) if c.isalnum())
 
 
+def by_label(fields, seen, name):
+    """Fields that the tree gives no name, by the label that the tree holds as a text of its own right above them."""
+    want, found = _letters(name), []
+    for field in fields:
+        above = [t for t in seen if t["role"] in ("text", "heading") and 0 <= field["y"] - (t["y"] + t["h"]) <= 26 and field["x"] - 16 <= t["x"] < field["x"] + field["w"]]
+        # The nearest one only: a label further up belongs to something else.
+        label = max(above, key=lambda t: t["y"] + t["h"], default=None)
+        if label and want and _letters(label["name"]) == want:
+            found.append({**field, "name": label["name"], "by": "label"})
+    return found
+
+
 def by_hint(fields, lines, name):
     """Fields that the tree gives no name, found as a person finds them: by the words in them, or else by those right above."""
     want, found = _letters(name), []
