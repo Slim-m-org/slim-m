@@ -14,10 +14,14 @@ typedef SemanticsNodeUpdate = ({Int32List children, _Send send});
 const _root = 0;
 
 /// What to send: [detach] first and on its own when it is not empty, then [nodes].
+///
+/// A [missing] node was listed but never sent. A [misplaced] one has a new parent,
+/// but its data still gives its place within the old one.
 typedef RepairedUpdate = ({
   Map<int, List<int>> detach,
   Map<int, List<int>> nodes,
   Set<int> missing,
+  Set<int> misplaced,
 });
 
 /// One view's tree as the engine holds it, and the last data seen per node.
@@ -39,6 +43,7 @@ class SemanticsTreeRepair {
     _known.addAll(update);
     final nodes = <int, List<int>>{};
     final missing = <int>{};
+    final misplaced = <int>{};
     final moved = <int>{};
     final children = <int, List<int>>{};
     final parents = <int, int>{};
@@ -58,6 +63,7 @@ class SemanticsTreeRepair {
           parents[child] = id;
           final before = _parents[child];
           if (before != null && before != id) moved.add(child);
+          if (before != id && !update.containsKey(child)) misplaced.add(child);
           pending.add((id: child, isNew: isNew || before != id));
         }
       }
@@ -74,7 +80,12 @@ class SemanticsTreeRepair {
     _parents
       ..clear()
       ..addAll(parents);
-    return (detach: detach, nodes: nodes, missing: missing);
+    return (
+      detach: detach,
+      nodes: nodes,
+      missing: missing,
+      misplaced: misplaced,
+    );
   }
 
   /// The engine cannot move a node out of a subtree that moves as well, so then all of them leave first.
