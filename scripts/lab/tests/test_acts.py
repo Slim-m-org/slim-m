@@ -53,5 +53,37 @@ class FoundSpace(unittest.TestCase):
         self.assertEqual(founder.tapped, ["Create account", "Friends.", "Continue"])
 
 
+class Viewer:
+    """A friend on the call's screen, with or without the other's shared screen already on it."""
+
+    platform, name, phone = "web", "dee", False
+
+    def __init__(self, button=False, showing=()):
+        self.shown, self.showing, self.tapped = ["Turn on camera"] + (["Watch cas's screen"] if button else []), showing, []
+
+    def visible(self):
+        return [{"name": name} for name in self.shown]
+
+    def ask(self, what, **given):
+        return [[who, 7] for who in self.showing]
+
+    def tap(self, name, **given):
+        self.tapped.append(name)
+
+
+class Watch(unittest.TestCase):
+    CAS = types.SimpleNamespace(name="cas", number=1)
+
+    def test_asks_to_see_a_share_that_waits_for_it(self):
+        viewer = Viewer(button=True)
+        acts.watch(viewer, self.CAS)
+        self.assertEqual(viewer.tapped, ["Watch cas's screen"])
+
+    def test_asks_nothing_when_the_share_is_already_shown(self):
+        viewer = Viewer(showing=[1])
+        acts.watch(viewer, self.CAS)
+        self.assertEqual(viewer.tapped, [])
+
+
 if __name__ == "__main__":
     unittest.main()

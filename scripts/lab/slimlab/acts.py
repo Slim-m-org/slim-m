@@ -175,9 +175,14 @@ def stop_sharing(friend):
 
 
 def watch(friend, sharer):
-    """A shared screen is shown only to those who ask for it."""
+    """A shared screen is shown only to those who ask for it, once in a call: who asked before is shown the same person's next one right away."""
     to_call(friend)
-    friend.tap(name=f"Watch {sharer.name}'s screen", role="button", timeout=20)
+    button, end = f"Watch {sharer.name}'s screen", time.time() + 20
+    while time.time() < end and not any(n.startswith(button) for n in names(friend)):
+        if any(who == sharer.number for who, _ in friend.ask("codes", quiet=True)):
+            return
+        time.sleep(0.5)
+    friend.tap(name=button, role="button")
 
 
 def join_call(friend, name="General"):
