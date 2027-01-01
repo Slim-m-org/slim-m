@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 """The Mac friend's own thinking, tried without a Mac: reading the tree, typing, and answering the system's questions."""
 import json
+import subprocess
+import shutil
 import sys
 import tempfile
 import time
@@ -10,6 +12,7 @@ import wave
 from pathlib import Path
 from unittest import mock
 
+import numpy as np
 from PIL import Image
 
 HELPERS = str(Path(__file__).resolve().parent.parent / "friend")
@@ -18,10 +21,11 @@ import eyes  # noqa: E402
 import mac_tree  # noqa: E402
 from mac_input import Hand, combination, strokes  # noqa: E402
 from mac_questions import Questions  # noqa: E402
-from mac_sound import Recording, Sound  # noqa: E402
+from mac_sound import EARS, MOUTH, Recording, Sound, mix  # noqa: E402
 
 sys.path.insert(0, str(Path(HELPERS).parent))
 from slimlab import media  # noqa: E402
+from slimlab.steps import Steps  # noqa: E402
 
 
 def part(role, x=0, y=0, w=50, h=20, children=(), **facts):
@@ -251,6 +255,51 @@ class Pale(unittest.TestCase):
     def test_a_field_that_takes_nothing_fails(self):
         with self.assertRaisesRegex(Exception, "neither a paste nor typing"):
             self.paste(lambda did: True)
+
+
+@unittest.skipUnless(shutil.which("sox"), "needs sox")
+class EveryChannel(unittest.TestCase):
+    def peak(self, device, wide, channel):
+        with tempfile.TemporaryDirectory() as folder:
+            frames = np.zeros((1600, wide), np.int16)
+            frames[:, channel] = 16000
+            path = str(Path(folder) / "wide.wav")
+            with wave.open(path, "wb") as file:
+                file.setnchannels(wide)
+                file.setsampwidth(2)
+                file.setframerate(16000)
+                file.writeframes(frames.tobytes())
+            heard = subprocess.run(["sox", "-q", "-D", path, "-t", "raw", "-e", "signed", "-b", "16", "-c", "1", "-", *mix(device)], capture_output=True, check=True).stdout
+        return int(np.abs(np.frombuffer(heard, np.int16)).max())
+
+    def test_the_ears_hear_a_sound_on_any_channel_of_their_wire(self):
+        self.assertEqual([self.peak(EARS, 16, channel) for channel in (0, 1, 2, 15)], [8000] * 4)
+        self.assertEqual([self.peak(MOUTH, 2, channel) for channel in (0, 1)], [8000] * 2)
+
+
+class SaidTwice(unittest.TestCase):
+    def talk(self, *reports):
+        friend = lambda name: types.SimpleNamespace(name=name, files=Path(name), ask=lambda *_, **__: None)
+        steps = object.__new__(Steps)
+        steps.both, steps.story, steps.seed = [friend("a"), friend("b")], types.SimpleNamespace(recorder=None), lambda: 1
+        with mock.patch.multiple(media, report=mock.Mock(side_effect=list(reports)), speak=mock.Mock()), mock.patch.object(time, "sleep"):
+            with mock.patch.object(media, "sentence", mock.Mock(return_value=Path("s.wav")), create=True):
+                return steps.talk("part", 1)
+
+    def test_a_sentence_the_speaker_never_said_is_said_again(self):
+        told = self.talk({"ok": False, "a>b": media.UNSAID}, {"ok": True, "a>b": "1 of 1 recognised"})
+        self.assertTrue(told["ok"])
+        self.assertIn("said twice", told)
+
+    def test_a_sentence_that_was_said_and_not_heard_stays_a_failure(self):
+        self.assertFalse(self.talk({"ok": False, "a>b": "0 of 1 recognised"}, AssertionError("said again"))["ok"])
+
+
+class ClipTrouble(unittest.TestCase):
+    def test_the_reason_the_app_wrote_is_kept(self):
+        lines = ["x", "WARNING [voice] A soundboard clip could not play", "PlatformException(play_failed, 1954115647)", "", "y"]
+        self.assertEqual(media.clip_trouble(lines)[1], "PlatformException(play_failed, 1954115647)")
+        self.assertEqual(media.clip_trouble(["quiet"]), [])
 
 
 if __name__ == "__main__":

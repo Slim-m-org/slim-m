@@ -87,17 +87,21 @@ class Steps:
     def talk(self, part, count=2, cut=None):
         """Both speak in turns; what the one said is looked for in what the other heard."""
         sentences = [media.sentence(self.story.recorder, self.seed(), n % 2) for n in range(count * 2)]
-        for friend in self.both:
-            friend.ask("record", folder=str(friend.files / "sound" / part))
-        time.sleep(1.5)
-        for n, sentence in enumerate(sentences):
-            media.speak(self.both[n % 2], sentence)
-            time.sleep(6)
-        time.sleep(1.5)
-        for friend in self.both:
-            friend.ask("record_stop")
-        ask = {f.name: f for f in self.both}
-        return media.report(self.story.recorder, list(ask), part, cut, handed=lambda name: ask[name].ask("handed"))
+        for name in (part, f"{part}-again"):
+            for friend in self.both:
+                friend.ask("record", folder=str(friend.files / "sound" / name))
+            time.sleep(1.5)
+            for n, sentence in enumerate(sentences):
+                media.speak(self.both[n % 2], sentence)
+                time.sleep(6)
+            time.sleep(1.5)
+            for friend in self.both:
+                friend.ask("record_stop")
+            ask = {f.name: f for f in self.both}
+            told = media.report(self.story.recorder, list(ask), name, cut, handed=lambda name: ask[name].ask("handed"))
+            if media.UNSAID not in told.values():
+                break
+        return told if name == part else {**told, "said twice": "the first time a speaker's own recording held nothing"}
 
     def leave_chat(self):
         """Where a call's chat hides the call's own buttons, goes back to where they are."""
@@ -130,7 +134,7 @@ class Steps:
         for title, (file, kind) in media.CLIPS.items():
             clip = self.server(f"/soundboard?name={urllib.parse.quote(title)}", plain, "audio/wav", token)["id"]
             self.app.way.instead[f"/soundboard/{clip}/audio"] = (kind, (HELPERS / "sounds" / file).read_bytes())
-            folder = self.app.files / "sound" / f"clip-{file.split('.')[0]}"
+            folder = self.app.files / "sound" / f"clip-{title.replace(' ', '-')}"
             self.app.ask("record", folder=str(folder))
             time.sleep(1)
             played = time.time()
@@ -141,6 +145,8 @@ class Steps:
             asked = self.app.way.served.get(f"/soundboard/{clip}/audio")
             told[title] = {"sounds": found > 0.6, "likeness": found, "the app fetched it after s": round(asked - played, 2) if asked else "never"}
             good = good and found > 0.6
+        if not good:
+            told["the app said"] = media.clip_trouble(self.app.ask("log"))
         return {"ok": good, **told}
 
     def seen(self, sender, seconds=6):

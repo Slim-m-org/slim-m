@@ -20,7 +20,7 @@ import psutil
 from PIL import Image
 
 from driver import Common, NotSeen, run, tidy, waiting
-from mac_sound import BUFFER
+from mac_sound import BUFFER, mix, tell_failed
 from played import Played
 
 APP = "top.npcserver.slimm"
@@ -72,7 +72,7 @@ class Tape:
 
     def __init__(self, device, path):
         self.path, self.start, self.last, self.count = path, None, 0.0, 0
-        self.process = subprocess.Popen(["sox", "-q", "--buffer", str(BUFFER), "-t", "coreaudio", device, "-t", "raw", "-r", str(RATE), "-e", "signed", "-b", "16", "-c", "1", "-", "remix", "1,2"],
+        self.process = subprocess.Popen(["sox", "-q", "--buffer", str(BUFFER), "-t", "coreaudio", device, "-t", "raw", "-r", str(RATE), "-e", "signed", "-b", "16", "-c", "1", "-", *mix(device)],
                                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
         self.thread = threading.Thread(target=self._drain, daemon=True)
         self.thread.start()
@@ -372,7 +372,7 @@ class Driver(Common):
 
     # Sound: the simulator takes the Mac's own devices, two silent wires (BlackHole): MOUTH is its microphone, and EARS gets what the app plays.
     def do_say(self, path):
-        subprocess.Popen(["sox", "-q", path, "-t", "coreaudio", MOUTH], stdin=subprocess.DEVNULL)
+        self.voices.append(subprocess.Popen(["sox", "-q", path, "-t", "coreaudio", MOUTH], stdin=subprocess.DEVNULL))
         return time.time()
 
     def do_record(self, folder):
@@ -385,6 +385,7 @@ class Driver(Common):
     def do_record_stop(self):
         if not self.tapes:
             return {}
+        tell_failed(self.voices)
         missing = {name: tape.stop() for name, tape in self.tapes.items()}
         starts = {name: tape.start for name, tape in self.tapes.items()}
         (self.folder / "sound.json").write_text(json.dumps({"rate": RATE, "starts": starts, "missing_s": missing}))
