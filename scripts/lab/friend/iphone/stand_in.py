@@ -189,7 +189,7 @@ def sox(words):
     ask("tape", on=True)
 
     def end(*_):
-        sys.stdout.buffer.write(base64.b64decode(ask("tape", on=False).get("ears" if "16ch" in words[3] else "mouth", "")))
+        sys.stdout.buffer.write(base64.b64decode(ask("tape", on=False).get("ears" if any("16ch" in word for word in words) else "mouth", "")))
         sys.stdout.buffer.flush()
         os._exit(0)
     signal.signal(signal.SIGTERM, end)
