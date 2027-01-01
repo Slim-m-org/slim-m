@@ -110,7 +110,7 @@ def recover(friend):
         friend.ask("start", within=300)
         # Stopped in a call, the app asks whether to go back, over everything else; the next step joins by its own way.
         with contextlib.suppress(FriendError):
-            friend.find(name="Rejoin the call?", timeout=20)
+            friend.find(name="Rejoin the call?", timeout=45)
             friend.tap(name="Not now", role="button")
             friend.gone(name="Rejoin the call?")
     else:
