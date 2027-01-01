@@ -240,13 +240,25 @@ class Common:
                 self._until(cursor, 3, "no cursor")
             except NotSeen:
                 spot = {**self.do_tap(**what), "taps": 2}
-                self._until(cursor, 3, f"no cursor in {what} after two taps")
+                try:
+                    self._until(cursor, 3, f"no cursor in {what} after two taps")
+                except NotSeen as error:
+                    raise NotSeen(f"{error}; {self._keys_go()}") from error
         time.sleep(0.1)
         self.do_type(text, delay)
         if not secret and not self.by_picture:
             want = tidy(text)
             self._until(lambda: any(i["focused"] and tidy(i["value"]).endswith(want) for i in self.elements()), 3, f"typed {text!r} but it does not stand in {what}")
         return spot
+
+    def _keys_go(self):
+        """Where the focus is and whether a letter still lands, for a field that took no cursor."""
+        holder = next((i for i in self.elements(True) if i["focused"]), None)
+        self.do_type("q")
+        time.sleep(0.5)
+        landed = any(i["role"] == "field" and i["value"].endswith("q") for i in self.elements())
+        where = f"{holder['role'] or 'a nameless thing'} {holder['name'][:40]!r}, {holder['w']:.0f}x{holder['h']:.0f}" if holder else "nothing"
+        return f"the focus is on {where}, and a typed letter {'lands in a field' if landed else 'lands in no field'}"
 
     def do_paste(self, text, **what):
         """Pastes text that was copied elsewhere."""

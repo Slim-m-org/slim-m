@@ -175,12 +175,19 @@ def share_screen(friend, wanted=()):
 def stop_sharing(friend):
     to_call(friend)
     # The stage changes height as the shared picture gets its shape, and the button goes with it.
+    friend.look("before-stop-sharing")
     friend.tap(name="Stop sharing", role="button", still=1.5)
     try:
         friend.gone(name="Stop sharing")
-    except FriendError:
+    except FriendError as error:
         friend.look("stop-sharing-stayed")
-        raise
+        # A second tap tells a tap that missed from a button that does nothing; the step stays red either way.
+        tapped = friend.tap(name="Stop sharing", role="button", still=1.5)
+        try:
+            friend.gone(name="Stop sharing")
+        except FriendError:
+            raise FriendError(f"{error}; a second tap at {tapped['x']:.0f},{tapped['y']:.0f} did not stop it either") from error
+        raise FriendError(f"{error}; a second tap at {tapped['x']:.0f},{tapped['y']:.0f} stopped it") from error
 
 
 def watch(friend, sharer):
